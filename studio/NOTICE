@@ -1,0 +1,24 @@
+Sandwich Studio
+Copyright © 2026 Dan Almer Jensen / TheTerminalCathedral
+
+Created by Dan Almer Jensen / TheTerminalCathedral.
+
+Sandwich Studio applies the Human Sandwich Model from AI Madpakken,
+created by Dan Almer Jensen.
+Canonical upstream: https://github.com/TheTerminalCathedral/AI-Madpakken
+AI Madpakken is licensed under the Creative Commons Attribution 4.0
+International Public License (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/ . It is provided "as is",
+without warranties; see that licence, Section 5.
+The file HUMAN-SANDWICH.md summarizes "The Human Sandwich Model", adapts its
+FIG. 01 and quotes its role descriptions and one question; those adapted and
+quoted parts remain under CC BY 4.0. Sandwich Studio is not part of, or an
+official version of, AI Madpakken, and is not endorsed by it.
+
+Bundled fonts: Comic Neue, Copyright 2014 The Comic Neue Project Authors,
+licensed under the SIL Open Font License 1.1 (see the OFL.txt next to each
+copy of the font).
+
+Third-party software that is installed separately at setup time (Python and
+npm packages) keeps its own licences; see THIRD_PARTY_NOTICES.md and LICENSES/.
+Attribution details: ATTRIBUTION.md.

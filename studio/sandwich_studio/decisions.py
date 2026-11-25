@@ -1,0 +1,161 @@
+"""Decision requests: an agent asks, the HUMAN answers in the Studio browser.
+
+An agent prepares everything and files a request bound to the exact thing to decide (project, page, version, hashes,
+story proposal, work order). Filing it decides nothing. The HUMAN sees exactly that thing under "Decisions" and answers
+with one confirmation; the same validators as the normal buttons run again at that moment, so anything that changed
+since makes the request STALE. The outcome records how it was decided. No command can answer a request."""
+import contextlib, hashlib, json, os, re, secrets, time
+from sandwich_lettering.english import said
+from . import problems, approvals as ap, story as story_mod, work_orders as wo_mod, workspace as ws
+
+SCHEMA = 'SANDWICH_DECISION_REQUEST/v1'
+ID = re.compile(r'^DR-[0-9]{4}-[0-9A-F]{8}$')
+KINDS = {'PAGE_SELECT': 'approve this exact page version as SELECTED', 'PAGE_WITHDRAW': 'withdraw the active SELECTED approval', 'PAGE_FINAL': 'appoint this exact SELECTED page as FINAL',
+         'STORY_APPOINT': 'appoint this story proposal as the project story source', 'WORK_ORDER_AUTHORIZE': 'authorize this work order', 'WORK_ORDER_ACCEPT': 'accept this work order result as a candidate',
+         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property'}
+ATTESTATION = 'CONFIRMED_IN_A_NATIVE_WINDOW_FOR_THIS_EXACT_DECISION; a safeguard, not proof of identity'
+MAX_OPEN = 20
+
+
+class DecisionError(ValueError):
+    pass
+
+
+def need(ok, code):
+    if not ok: raise DecisionError(code)
+
+
+def seen(r, body): return body.get('looked') is True or r['kind'] in ('PAGE_SELECT', 'PAGE_FINAL') and body.get('shown') is True  # the Studio showed the picture of exactly this version
+
+
+class Decisions:
+    def __init__(self, w, A): self.w, self.A = w, A; self.base = w.root / 'reviews' / 'decision-requests'
+
+    def dir(self, rid):
+        need(isinstance(rid, str) and ID.match(rid) is not None, 'DECISION_ID_INVALID'); d = self.w.within(self.base / rid, 'decision request'); need((d / 'REQUEST.json').is_file(), 'DECISION_NOT_FOUND'); return d
+
+    def request(self, rid):
+        r = ws.read_json(self.dir(rid) / 'REQUEST.json'); need(r.get('schema') == SCHEMA and r['id'] == rid and r['project_id'] == self.w.config['project_id'], 'DECISION_CORRUPT')
+        need(ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r['request_sha256'], 'DECISION_CORRUPT'); return r
+
+    # ---- what exactly would be decided (recomputed at every look and again at the answer) ----
+    def facts(self, kind, args):
+        need(kind in KINDS, 'DECISION_KIND_UNKNOWN: ' + ', '.join(KINDS)); page = args.get('page')
+        if kind in ('PAGE_SELECT', 'PAGE_WITHDRAW', 'PAGE_FINAL'):
+            st, fin = self.A.status(page), self.A.final_status(page)
+            if kind == 'PAGE_SELECT':
+                v, _ = self.A.version(page, args.get('version_id')); d = st['current_draft']
+                need(d.get('state_hash') == v['identity']['state_hash'] and d.get('revision') == v['editor_revision'], 'DRAFT_CHANGED_REVIEW_NEW_VERSION'); need(not v['checks']['blockers'], 'TECHNICAL_BLOCKERS_REMAIN')
+                need(not (st['status'] == 'HUMAN_REVIEW_APPROVED' and st['version_id'] == args['version_id']), 'ALREADY_SELECTED')
+                return {'page': page, 'version_id': args['version_id'], 'editor_revision': v['editor_revision'], 'state_hash': v['identity']['state_hash'], 'composite_sha256': v['identity']['composite_sha256'], 'art_sha256': v['identity']['art_sha256'],
+                        'warnings': [[f['level'], f['code'], f.get('objects') or []] for f in v['checks']['warnings']], 'approval_revision': st['revision'], 'approval_hash': st['hash']}
+            need(st['status'] == 'HUMAN_REVIEW_APPROVED', 'ACTIVE_SELECTED_APPROVAL_REQUIRED')
+            base = {'page': page, 'version_id': st['version_id'], 'editor_revision': st['approved_editor_revision'], 'state_hash': st['approved_state_hash'], 'approval_revision': st['revision'], 'approval_hash': st['hash']}
+            if kind == 'PAGE_WITHDRAW': return base
+            need(st['output_state'] not in ('RECOVERY_REQUIRED', 'NOT_CHECKED'), 'DECISION_COPY_WAITING: ' + str(st.get('output_note'))); need(st['source_still_current'] and st['selected_copy_intact'], 'SELECTED_COPY_OR_SOURCE_CHANGED'); need(not (fin['status'] == 'FINAL_APPOINTED' and fin['matches_current_selected']), 'FINAL_ALREADY_RECORDED_FOR_THIS_SELECTED_COPY')
+            return dict(base, final_revision=fin['revision'], final_hash=fin['hash'])
+        if kind == 'STORY_APPOINT':
+            v = self.w.story_versions(); need(v is not None, 'NO_STORY_PROPOSALS'); p = next((x for x in v['proposals'] if x['proposal_id'] == args.get('proposal_id')), None); need(p is not None, 'STORY_PROPOSAL_MISSING')
+            need(p['state'] == 'PROPOSED_NOT_APPOINTED', 'STORY_PROPOSAL_NOT_APPOINTABLE: ' + p['state'])
+            return {'proposal_id': p['proposal_id'], 'title': p['manifest']['project_title'], 'draft': [p['manifest']['draft_id'], p['manifest']['handoff_version']], 'base_version': v['current'] and v['current']['version_id'],
+                    'diff_sha256': ws.digest(p['diff']), 'consequences': p['consequences']}
+        if kind.startswith('WORK_ORDER_'):
+            O = wo_mod.Orders(self.w); s = O.show(args.get('id')); allowed = {'WORK_ORDER_AUTHORIZE': ('PREPARED', 'REVIEWED'), 'WORK_ORDER_ACCEPT': ('VALIDATED',), 'WORK_ORDER_REJECT': ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED')}[kind]
+            need(s['state'] in allowed, f"WORK_ORDER_STATE_IS_{s['state']}"); need(kind == 'WORK_ORDER_REJECT' or s['currentness']['current'], 'STALE_WORK_ORDER_SOURCE')
+            if kind == 'WORK_ORDER_ACCEPT': need(not O.result_drift(args['id']), 'RESULT_FILES_CHANGED_AFTER_SUBMISSION')
+            return {'id': args['id'], 'operation': s['order']['operation'], 'page': s['order']['scope']['page'], 'order_sha256': s['order']['order_sha256'], 'state': s['state'], 'result_files': (s['result'] or {}).get('files')}
+        d = self.w.page_dir(page); h = ws.read_json(d / 'draft' / 'head.json'); s = self.w._snapshot(d, h['hash']); b = next((b for b in s['balloons'] if b['id'] == args.get('balloon_id')), None)
+        need(b is not None, 'BALLOON_NOT_FOUND'); need(b['locks'].get(args.get('component')) is True, 'COMPONENT_IS_NOT_LOCKED')
+        return {'page': page, 'balloon_id': b['id'], 'component': args['component'], 'text': b['text'], 'head': h['hash'], 'revision': h['revision']}
+
+    def create(self, kind, args, requested_by, note=None):
+        need(note is None or (isinstance(note, str) and len(note) <= 500 and note.isprintable()), 'DECISION_NOTE_INVALID: one line, up to 500 characters')
+        need(isinstance(args, dict) and all(isinstance(v, str) and len(v) <= 200 for v in args.values()), 'DECISION_ARGUMENTS_INVALID'); f = self.facts(kind, args)
+        now = self.list(); need(sum(x['state'] == 'OPEN' for x in now) < MAX_OPEN, 'TOO_MANY_OPEN_REQUESTS: the HUMAN must answer or decline some first')
+        for x in now:  # the same open question is not asked twice
+            if x['state'] == 'OPEN' and x['request']['kind'] == kind and x['request']['facts'] == f: return self.show(x['request']['id'])
+        rid = f'DR-{len(self.ids()) + 1:04d}-{secrets.token_hex(4).upper()}'
+        r = {'schema': SCHEMA, 'id': rid, 'project_id': self.w.config['project_id'], 'kind': kind, 'question': KINDS[kind], 'args': args, 'facts': f, 'requested_by': requested_by, 'note': (note or None), 'created_utc': time.time()}
+        r['request_sha256'] = ws.digest(r); ap.atomic(self.w.within(self.base / rid / 'REQUEST.json', 'decision request'), ws.canonical(r)); return self.show(rid)
+
+    def ids(self): return sorted(p.name for p in self.base.iterdir() if ID.match(p.name) and (p / 'REQUEST.json').is_file()) if self.base.is_dir() else []
+
+    def show(self, rid):
+        r = self.request(rid); op = self.dir(rid) / 'OUTCOME.json'
+        if op.is_file(): o = ws.read_json(op); need(o.get('request_sha256') == r['request_sha256'], 'DECISION_CORRUPT'); return {'request': r, 'state': o['answer'], 'outcome': o}
+        if (self.dir(rid) / 'INTENT.json').is_file(): return {'request': r, 'state': 'INTERRUPTED', 'outcome': None, 'stale_reason': self.effect(r) or 'The answer was interrupted while it was carried out. Look at the page, story or work order itself: it shows whether it took effect.'}
+        try: now = self.facts(r['kind'], r['args']); state, why = ('OPEN', None) if now == r['facts'] else ('STALE', 'What you are asked to decide has changed since the request was made.')
+        except Exception as ex: state, why = 'STALE', said(ex)[:200]
+        return {'request': r, 'state': state, 'outcome': None, 'stale_reason': why}
+
+    def effect(self, r):
+        """For an interrupted answer about a page: what the page's own decision history says."""
+        if r['kind'] == 'LETTERING_UNLOCK':
+            try:
+                if (self.w.page_dir(r['facts']['page']) / 'draft' / 'commit.next.json').exists(): return 'The unlock was interrupted between two files. It is completed or taken back as a whole when the page is next opened. Do not ask for it again before that.'
+                done = any((e.get('provenance') or {}).get('decision_request') == r['id'] for e in self.w.history(r['facts']['page'])); return 'The unlock is recorded in the page history; only the answer of this request was not filed. Do not ask for it again.' if done else 'The unlock was taken back as a whole. The property is still locked.'
+            except (OSError, ValueError, KeyError, TypeError, AttributeError): return None
+        if r['kind'] not in ('PAGE_SELECT', 'PAGE_WITHDRAW', 'PAGE_FINAL'): return None
+        f = r['facts']; final = r['kind'] == 'PAGE_FINAL'
+        try: done = any(e['previous'] == f['final_hash' if final else 'approval_hash'] and e['version_id'] == f['version_id'] and e['status'] == {'PAGE_SELECT': 'HUMAN_REVIEW_APPROVED', 'PAGE_WITHDRAW': 'WITHDRAWN', 'PAGE_FINAL': 'FINAL_APPOINTED'}[r['kind']] for e in (self.A.final_history if final else self.A.history)(f['page']))
+        except (OSError, ValueError, KeyError, TypeError): return None
+        return 'The decision is recorded on the page; only the answer of this request was not filed. Do not ask for it again.' if done else 'The answer was interrupted before the decision was recorded. No decision was made by it.'
+
+    def list(self):
+        out = []
+        for rid in self.ids():
+            try: out.append(self.show(rid))
+            except Exception as ex: out.append({'request': {'id': rid, 'kind': 'UNREADABLE', 'facts': {}, 'question': ''}, 'state': 'DAMAGED', 'outcome': None, 'stale_reason': said(ex)[:200]})
+        return out
+
+    # ---- the HUMAN answer (the server has already checked browser session, origin and the unlocked decision token) ----
+    def check(self, body):
+        """Refuse what cannot be answered before the HUMAN is asked in the window."""
+        s = self.show(body.get('id')); r = s['request']; need(body.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD'); ans = body.get('answer'); need(ans in ('CONFIRM', 'DECLINE'), 'DECISION_ANSWER_INVALID')
+        need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); need(ans == 'DECLINE' or seen(r, body), 'LOOK_AT_IT_FIRST'); need(body.get('reason') is None or (isinstance(body['reason'], str) and len(body['reason']) <= 200 and body['reason'].isprintable()), 'REASON_INVALID: one line, up to 200 characters'); return r
+
+    def answer(self, body, unlock=None):
+        rid = body.get('id'); s = self.show(rid); r, f = s['request'], s['request']['facts']; need(body.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD'); ans = body.get('answer'); need(ans in ('CONFIRM', 'DECLINE'), 'DECISION_ANSWER_INVALID')
+        need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); result = None
+        if ans == 'CONFIRM':
+            need(seen(r, body), 'LOOK_AT_IT_FIRST'); intent = self.w.within(self.dir(rid) / 'INTENT.json', 'decision intent')
+            try: ap.atomic(intent, ws.canonical({'request_sha256': r['request_sha256'], 'at': time.time()}))
+            except OSError as ex: raise ap.NotRecorded('DECISION_NOT_RECORDED: no decision was recorded. ' + problems.explain(ex)) from None
+            try: result = self._carry_out(r['kind'], f, body, unlock, rid)
+            except ValueError as ex:
+                if not hasattr(ex, 'decision_state') and self.took_effect(r['kind'], f): ex.decision_state = 'UNKNOWN'
+                if getattr(ex, 'decision_state', 'NOT_RECORDED') == 'NOT_RECORDED':  # refused by its own check, or not recorded: nothing was decided
+                    with contextlib.suppress(OSError): intent.unlink()
+                raise
+        o = {'schema': 'SANDWICH_DECISION_OUTCOME/v1', 'request_sha256': r['request_sha256'], 'answer': 'CONFIRMED' if ans == 'CONFIRM' else 'DECLINED', 'decided_by': 'HUMAN_BROWSER_CHANNEL', 'attestation': ATTESTATION, 'requested_by': r['requested_by'],
+             'decided_utc': time.time(), 'result': result}
+        try: ap.atomic(self.w.within(self.dir(rid) / 'OUTCOME.json', 'decision outcome'), ws.canonical(json.loads(json.dumps(o, default=str))))
+        except (OSError, ValueError) as ex:
+            if ans == 'DECLINE': raise ap.NotRecorded('DECISION_NOT_RECORDED: your answer was not recorded and nothing was decided. ' + problems.explain(ex)) from None
+            return dict(self.show(rid), result=json.loads(json.dumps(result, default=str)), decision_state='RECORDED', answer_record='NOT_WRITTEN', answer_note='Your decision is recorded. Only the answer of this request could not be filed. ' + problems.explain(ex))
+        return self.show(rid)
+
+    def took_effect(self, k, f):
+        """After an error: may the story or the work order have moved all the same? (Pages say it themselves.)"""
+        try:
+            if k == 'STORY_APPOINT': c = story_mod.Store(self.w.root).current(); return (c and c['version_id']) != f['base_version']
+            if k.startswith('WORK_ORDER_'): return wo_mod.Orders(self.w).show(f['id'])['state'] in {'WORK_ORDER_AUTHORIZE': ('AUTHORIZED', 'EXECUTING'), 'WORK_ORDER_ACCEPT': ('ACCEPTED',), 'WORK_ORDER_REJECT': ('REJECTED',)}[k]
+        except (OSError, ValueError, KeyError, TypeError): return True
+        return False
+
+    def _carry_out(self, k, f, body, unlock, rid):
+        result = None
+        if k == 'PAGE_SELECT': result = self.A.apply(f['page'], {'version_id': f['version_id'], 'approval_revision': f['approval_revision'], 'approval_base_hash': f['approval_hash'], 'confirmation': ap.APPROVE_PHRASE, 'acknowledge_visual_findings': body.get('acknowledge_findings') is True, 'shown': body.get('shown') is True}, 'APPROVE', 'HUMAN_UI')
+        elif k == 'PAGE_WITHDRAW': result = self.A.apply(f['page'], {'version_id': f['version_id'], 'approval_revision': f['approval_revision'], 'approval_base_hash': f['approval_hash'], 'confirmation': ap.WITHDRAW_PHRASE}, 'WITHDRAW', 'HUMAN_UI')
+        elif k == 'PAGE_FINAL': result = self.A.appoint_final(f['page'], {'version_id': f['version_id'], 'approval_event': f['approval_hash'], 'final_revision': f['final_revision'], 'final_base_hash': f['final_hash'], 'confirmation': ap.FINAL_PHRASE,
+                                                              **{x: body.get(x) for x in ('approver', 'layout_reference', 'final_qa_reference')}}, 'HUMAN_UI')
+        elif k == 'STORY_APPOINT': result = story_mod.Store(self.w.root).confirm(f['proposal_id'], f['base_version'], True, 'HUMAN_LOCAL_BROWSER_SESSION')
+        elif k == 'LETTERING_UNLOCK': need(unlock is not None, 'UNLOCK_NOT_AVAILABLE'); result = unlock(f, rid)
+        else:
+            O = wo_mod.Orders(self.w); b = {'id': f['id'], 'order_sha256': f['order_sha256']}
+            if k == 'WORK_ORDER_AUTHORIZE':
+                if f['state'] == 'PREPARED': O.human({**b, 'operation': 'REVIEW'})
+                result = O.human({**b, 'operation': 'AUTHORIZE', 'confirmation': wo_mod.AUTHORIZE_PHRASE})['event']
+            elif k == 'WORK_ORDER_ACCEPT': result = O.human({**b, 'operation': 'ACCEPT', 'confirmation': wo_mod.ACCEPT_PHRASE})['event']
+            else: result = O.human({**b, 'operation': 'REJECT', 'reason': str(body.get('reason') or '')[:500]})['event']
+        return result

@@ -1,0 +1,29 @@
+{
+ "schema": "SANDWICH_STORY_HANDOFF/v1",
+ "handoff_version": 1,
+ "draft_id": "KETTLE-DRAFT-A",
+ "project_title": "The Kettle Lighthouse",
+ "premise": "A lighthouse keeper and a gull replace a broken fog horn with a kettle.",
+ "synopsis": "synopsis.md",
+ "characters": [
+  {"id": "OTTILIE", "name": "Ottilie Brask", "role": "Lighthouse keeper", "description": "Practical and stubborn; yellow oilskin coat, grey knitted cap."},
+  {"id": "PIM", "name": "Pim", "role": "Seagull", "description": "A large white-and-grey gull with an orange beak and strong opinions."}
+ ],
+ "scenes": [
+  {"id": "SC01", "order": 1, "title": "Fog at the lantern", "content": "scenes/SC01.md", "dialogue": [
+   {"id": "SC01_D01", "speaker": "OTTILIE", "text": "Pim! The fog horn is broken again."},
+   {"id": "SC01_D02", "speaker": "PIM", "text": "Squawk? Not my fault this time."},
+   {"id": "SC01_D03", "speaker": "OTTILIE", "text": "Then help me find the spare kettle."}]},
+  {"id": "SC02", "order": 2, "title": "The kettle signal", "content": "scenes/SC02.md", "dialogue": [
+   {"id": "SC02_D01", "speaker": "PIM", "text": "Why a kettle?"},
+   {"id": "SC02_D02", "speaker": "OTTILIE", "text": "It whistles louder than any horn on this coast."},
+   {"id": "SC02_D03", "speaker": "PIM", "text": "Listen. Someone answered!"}]}
+ ],
+ "page_plan": [
+  {"page": "PAGE_001", "title": "Fog at the lantern", "scenes": ["SC01"], "dialogue": ["SC01_D01", "SC01_D02", "SC01_D03"]},
+  {"page": "PAGE_002", "title": "The kettle signal", "scenes": ["SC02"], "dialogue": ["SC02_D01", "SC02_D02", "SC02_D03"]}
+ ],
+ "visual_notes": "visual-notes.md",
+ "source_documents": [],
+ "human_confirmation": {"status": "UNCONFIRMED", "note": "Synthetic example for the product documentation and tests."}
+}

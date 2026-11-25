@@ -1,0 +1,32 @@
+{
+ "family": "Comic Neue",
+ "release": "Version 2.003",
+ "license": "OFL-1.1",
+ "fonts": [
+  {
+   "filename": "ComicNeue-Regular.ttf",
+   "style": "Regular",
+   "sha256": "A0EE5A37C8B27C4DB0700137D928598B1E23B0089E1546A8961909176B779360",
+   "source_url": "https://raw.githubusercontent.com/google/fonts/869789e84da92782c144d83d69b64cec54905b5f/ofl/comicneue/ComicNeue-Regular.ttf"
+  },
+  {
+   "filename": "ComicNeue-Bold.ttf",
+   "style": "Bold",
+   "sha256": "3E7E5FCCFD7E0788F317B43312151C1BD5CF058C9697A8D83EAC3939050BD61E",
+   "source_url": "https://raw.githubusercontent.com/google/fonts/869789e84da92782c144d83d69b64cec54905b5f/ofl/comicneue/ComicNeue-Bold.ttf"
+  },
+  {
+   "filename": "ComicNeue-Italic.ttf",
+   "style": "Italic",
+   "sha256": "E06BFD1552F5C9464C5665733FFD69239B0593885DBB9E059688A5900F78CF98",
+   "source_url": "https://raw.githubusercontent.com/google/fonts/869789e84da92782c144d83d69b64cec54905b5f/ofl/comicneue/ComicNeue-Italic.ttf"
+  },
+  {
+   "filename": "ComicNeue-BoldItalic.ttf",
+   "style": "Bold Italic",
+   "sha256": "5C312C2A2FA64EEE82F3B87FCFAB8F3B12A5E59B043124401D322EB323CFBF16",
+   "source_url": "https://raw.githubusercontent.com/google/fonts/869789e84da92782c144d83d69b64cec54905b5f/ofl/comicneue/ComicNeue-BoldItalic.ttf"
+  }
+ ],
+ "license_source_url": "https://raw.githubusercontent.com/google/fonts/869789e84da92782c144d83d69b64cec54905b5f/ofl/comicneue/OFL.txt"
+}

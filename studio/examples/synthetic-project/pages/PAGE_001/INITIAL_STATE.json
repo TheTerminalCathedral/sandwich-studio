@@ -1,0 +1,160 @@
+{
+ "schema": "HUMAN_EXPRESSIVE_LETTERING_PLAN/v0.1-RESEARCH",
+ "page": "PAGE_001",
+ "status": "TEST_ONLY",
+ "registration": {
+  "schema": "SANDWICH_PAGE_REGISTRATION/v0.1",
+  "status": "SYNTHETIC_FIXTURE",
+  "currentness": "FIXTURE",
+  "source": {
+   "path": "art/PAGE_001_ART.png",
+   "sha256": "29C35B0EDECAE08F485D7973960C332CC927F694DF84053176F858F61D4AAC85"
+  },
+  "source_dimensions": [
+   954,
+   1476
+  ],
+  "art_rect_bleed_pt": [
+   9.0,
+   9.0,
+   477.0,
+   738.0
+  ],
+  "source_to_trim_pt": {
+   "mode": "UNIFORM_CONTAIN_NO_STRETCH",
+   "scale": [
+    0.5,
+    0.5
+   ],
+   "translation": [
+    9.0,
+    9.0
+   ],
+   "crop": null,
+   "aspect_correction": 1
+  },
+  "production": {
+   "trim_pt": [
+    477,
+    738
+   ],
+   "bleed_pt": [
+    9,
+    9
+   ],
+   "dpi": 400
+  },
+  "panels": {
+   "P1": {
+    "source_bounds": [
+     40,
+     40,
+     874,
+     620
+    ],
+    "dimensions_pt": [
+     437.0,
+     310.0
+    ],
+    "origin_bleed_pt": [
+     29.0,
+     29.0
+    ]
+   },
+   "P2": {
+    "source_bounds": [
+     40,
+     700,
+     874,
+     736
+    ],
+    "dimensions_pt": [
+     437.0,
+     368.0
+    ],
+    "origin_bleed_pt": [
+     29.0,
+     359.0
+    ]
+   }
+  }
+ },
+ "registration_hash": "5D92D7A27E4DB2091BDF2CEC6F73B7DF3DD6BA19121CA5EEFE027849A631B5C9",
+ "style": {
+  "path": "lettering/LETTERING_STYLE.json",
+  "sha256": "61CE5728063FF664A1D4E4DAD543101D7896B300096BED5A6AB6CE326DBA5E21"
+ },
+ "font": {
+  "path": "fonts/comic-neue/ComicNeue-Regular.ttf",
+  "sha256": "A0EE5A37C8B27C4DB0700137D928598B1E23B0089E1546A8961909176B779360"
+ },
+ "font_pt": 9.0,
+ "padding_pt": 3.8,
+ "expressive_overrides": {
+  "font_family": {},
+  "font_size_micropt": {}
+ },
+ "regions": [
+  {
+   "id": "P1_CHARACTER_A_HEAD",
+   "panel": "P1",
+   "kind": "SPEAKER_TARGET",
+   "bbox_pt": [
+    270.0,
+    90.0,
+    60.0,
+    60.0
+   ],
+   "authority": "SYNTHETIC_FIXTURE"
+  },
+  {
+   "id": "P1_CHARACTER_A_FACE",
+   "panel": "P1",
+   "kind": "CRITICAL_PROTECTED_FEATURE",
+   "bbox_pt": [
+    280.0,
+    105.0,
+    40.0,
+    35.0
+   ],
+   "authority": "SYNTHETIC_FIXTURE"
+  }
+ ],
+ "balloons": [
+  {
+   "id": "PAGE_001_P1_B1",
+   "panel": "P1",
+   "speaker": "Character A",
+   "text": "Morning! Is the coffee ready yet?",
+   "order": 1,
+   "target_id": "P1_CHARACTER_A_HEAD",
+   "origin_micropt": [
+    130000000,
+    18000000
+   ],
+   "width_micropt": 150000000,
+   "tail_tip_micropt": null,
+   "body_scale_ppm": 1000000,
+   "locks": {
+    "position": false,
+    "width": false,
+    "tail_tip": false,
+    "tail_attachment": false,
+    "body_scale": false
+   },
+   "protected_properties": [],
+   "provenance": {
+    "position": "FIXTURE",
+    "width": "FIXTURE",
+    "tail_tip": "AUTO",
+    "dialogue": "FIXTURE",
+    "auto_eligible": true
+   },
+   "expressive": {
+    "balloon_style": "NORMAL",
+    "spans": [],
+    "text_sha256": "16C1DD2E943A43652D33D21C8731F7E3355A8EE8382750CF1B65E46EB30ACED8"
+   }
+  }
+ ]
+}

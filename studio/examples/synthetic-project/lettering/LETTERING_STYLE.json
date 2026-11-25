@@ -1,0 +1,7 @@
+{
+ "schema": "SANDWICH_LETTERING_STYLE/v0.1",
+ "recommended_text_size": {
+  "value_pt": 9.0
+ },
+ "recommended_padding_pt": 3.8
+}

@@ -1,0 +1,649 @@
+"""The one action layer for agents: every creator operation the Studio offers, under a stable name.
+
+`catalog()` describes the operations; `execute()` runs one against the same validators and writers the Studio uses.
+When a Studio is open on the project the agent command hands the request to that Studio (one writer); otherwise it
+runs here under the project's writer lock. HUMAN decisions are not operations: an agent can only file a decision
+request (decisions.py), which the HUMAN answers in the browser. Nothing here runs a shell or reaches files other than
+the project, the program's own guides and the input files an operation names.
+
+Every operation that changes something needs `instruction`: the words of the HUMAN the agent acts on. They are recorded
+as the agent's claim, not as proof. Such operations are journalled (STARTED, then DONE or FAILED) in a hash-chained
+append-only file; a repeated `request_id` returns the first receipt instead of doing the work twice."""
+import hashlib, hmac, http.client, json, os, re, subprocess, sys, time
+from pathlib import Path
+from sandwich_lettering.english import said
+from sandwich_lettering import draft_store, export_store, safe_files
+from . import workspace as ws
+from .version import VERSION
+
+READ, PREVIEW, EDIT, IMPORT, RUN, REQUEST, UPGRADE = 'READ', 'PREVIEW', 'EDIT_DRAFT', 'IMPORT_SOURCE', 'RUN_WORK_ORDER', 'REQUEST_HUMAN_DECISION', 'UPGRADE_SOFTWARE'
+AUTHORITY = {READ: 'none', PREVIEW: 'none (nothing is saved as a revision)', EDIT: 'a HUMAN instruction in the conversation; reversible; never an approval', IMPORT: 'a HUMAN instruction in the conversation',
+             RUN: 'a HUMAN instruction; start also needs a HUMAN-authorized work order', REQUEST: 'none to ask; only the HUMAN can answer, in the Studio', UPGRADE: 'a HUMAN yes in the conversation for this exact version'}
+RECOVERY = {EDIT: 'lettering.undo returns to the previous revision; nothing is deleted', IMPORT: 'imported files are content-addressed and never overwritten; tell the HUMAN if it was a mistake',
+            RUN: 'the HUMAN can reject the work order', UPGRADE: 'upgrade rollback / restore (UPGRADE.md)'}
+MAX_INSTRUCTION = 500
+SLOW_READS = ('upgrade.preflight', 'upgrade.verify', 'doctor.run')
+PATHS = ('file', 'package', 'result', 'art_file', 'old', 'snapshot')  # arguments that name something outside the request itself
+
+
+def proof(token, nonce, project_id): return hmac.new(token.encode(), f'{nonce}|{project_id}'.encode(), 'sha256').hexdigest()
+OPS = {}
+COMPONENTS = ('position', 'width', 'tail_tip', 'tail_attachment', 'body_scale'); CHOICES = {'to': ('FRONT', 'BACK', 'FORWARD', 'BACKWARD'), 'style': ('REGULAR', 'BOLD', 'ITALIC', 'BOLD_ITALIC')}
+
+
+class ActionError(ValueError):
+    pass
+
+
+def need(ok, code):
+    if not ok: raise ActionError(code)
+
+
+def op(name, cls, help, ui=None, /, **args):
+    """args: name='text*' required, 'text' optional; kinds: text, int, num, bool."""
+    def deco(fn): OPS[name] = {'fn': fn, 'class': cls, 'help': help, 'ui': ui or [], 'args': args}; return fn
+    return deco
+
+
+def catalog():
+    out = {}
+    for n, o in sorted(OPS.items()):
+        mut = o['class'] not in (READ, PREVIEW)
+        out[n] = {'does': o['help'], 'class': o['class'], 'authority': AUTHORITY[o['class']], 'arguments': {**{k: v.rstrip('*') + (' (required)' if v.endswith('*') else ' (optional)') + (': ' + ', '.join(choices(n, k)) if choices(n, k) else ': ' + ', '.join(COMPONENTS) if k == 'component' else '') for k, v in o['args'].items()},
+                  **({'instruction': 'text (required): the HUMAN\'s own words', 'request_id': 'text (optional): repeat safely after a lost answer'} if mut else {})},
+                  'changes_something': mut, 'recovery': RECOVERY.get(o['class']), 'same_as_in_the_studio': o['ui']}
+    return {'version': VERSION, 'operations': out, 'human_decisions': 'An agent can only ask: decision.request. Kinds and bindings: decision.kinds.', 'errors': 'One code, then an explanation. A stale or refused operation is reported to the HUMAN, not retried with a wider scope.'}
+
+
+def choices(name, k): return ('NORMAL', 'JAGGED', 'WHISPER') if name == 'lettering.balloon_style' and k == 'style' else CHOICES.get(k)
+
+
+def coerce(name, given):
+    spec = OPS[name]['args']; out = {}; extra = set(given) - set(spec) - {'instruction', 'request_id'}; need(not extra, 'ARGUMENT_UNKNOWN: ' + ', '.join(sorted(extra)))
+    for k, t in spec.items():
+        kind = t.rstrip('*')
+        if given.get(k) is None: need(not t.endswith('*'), 'ARGUMENT_MISSING: ' + k); continue
+        need(given[k] != '', 'ARGUMENT_EMPTY: ' + k + ' (leave it out instead)')
+        v = given[k]
+        try:
+            if kind == 'int': need(not isinstance(v, (bool, float)), 'x'); v = int(v)
+            elif kind == 'num': v = float(v); need(-100000 < v < 100000, 'x')
+            elif kind == 'bool': v = {'true': True, 'false': False}[str(v).lower()]
+            else: need(isinstance(v, str) and len(v) <= 2000 and all(c.isprintable() or c == '\n' for c in v), 'x')
+            if choices(name, k): v = v.upper(); need(v in choices(name, k), 'x')
+            if k == 'component': v = v.lower(); need(v in COMPONENTS, 'x')
+        except (ValueError, KeyError): raise ActionError(f'ARGUMENT_INVALID: {k} must be ' + (' or '.join(choices(name, k) if choices(name, k) else COMPONENTS if k == 'component' else [kind + ' (printable)' if kind == 'text' else kind])))
+        out[k] = v
+    return out
+
+
+class Context:
+    """What an operation may use. In a Studio: its workspace and its editor. In a one-off command: a fresh workspace."""
+    def __init__(self, w, A, node=None, studio=None): self.w, self.A, self.node, self.studio, self.instruction, self.connection = w, A, node, studio, None, None
+
+    def reload(self):
+        from . import approvals
+        self.w = ws.Workspace(self.w.root); self.A = approvals.Approvals(self.w)
+        if self.studio: self.studio.adopt(self.w, self.A)
+
+    def lettering(self, page, q):
+        """One command in the lettering core: in the open editor of this Studio, or in a one-off process."""
+        from sandwich_lettering.project import place
+        self.w.page_dir(page); q = dict(q, instruction=self.instruction, binding=place(self.w.root, self.w.config['project_id']))
+        if self.studio:
+            r = self.studio.editor_agent(page, q)
+            if r is not None: return r
+        cmd = [sys.executable, '-m', 'sandwich_lettering.agent_ops', '--project', str(self.w.root), '--page', page] + (['--node', self.node] if self.node else [])
+        env = dict(os.environ, PYTHONIOENCODING='utf-8'); env.pop('SANDWICH_STUDIO_PROJECT', None)
+        try: r = subprocess.run(cmd, cwd=str(ws.PRODUCT_ROOT), env=env, input=json.dumps(q).encode(), capture_output=True, timeout=240)
+        except subprocess.TimeoutExpired: raise ActionError('LETTERING_TIMEOUT: look at lettering.show before trying again')
+        if r.returncode: raise ActionError((r.stderr.decode('utf-8', 'replace').strip().splitlines() or ['LETTERING_FAILED'])[-1].removeprefix('lettering: ')[:400])
+        return json.loads(r.stdout.decode('utf-8').strip().splitlines()[-1])
+
+    def rel(self, p): return Path(p).relative_to(self.w.root).as_posix()
+
+
+# ---- journal ----------------------------------------------------------------------------------------------------------
+def journal_path(w): return w.within(w.path('reviews', 'reviews') / 'agent-actions' / 'journal.jsonl', 'agent journal')
+
+
+def journal(w):
+    p = journal_path(w); out, prev = [], None
+    for line in draft_store.lines(p):
+        e = dict(line); h = e.pop('hash'); need(e['previous'] == prev and ws.digest(e) == h, 'AGENT_JOURNAL_CHAIN_BROKEN'); e['hash'] = prev = h; out.append(e)
+    return out
+
+
+def log(w, **body):
+    from .work_orders import locked
+    p = journal_path(w); p.parent.mkdir(parents=True, exist_ok=True)
+    with locked(p.parent / 'LOCK'):
+        evs = journal(w); e = {'n': len(evs) + 1, 'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'previous': evs[-1]['hash'] if evs else None, **body}; e['hash'] = ws.digest(e)
+        draft_store.append(p, ws.canonical(e))  # a torn last line (power loss) was never a record
+    return e
+
+
+def plain_path(v, k):
+    """One ordinary local path: no network or device place, no stream, no name that Windows changes."""
+    need('\n' not in v and '\0' not in v, 'PATH_REFUSED: ' + k); a = os.path.abspath(v); need(not a.startswith(('\\\\', '//')), 'PATH_REFUSED: ' + k); drive, rest = os.path.splitdrive(a)
+    raw = re.split(r'[\\/]', os.path.splitdrive(v)[1]); parts = re.split(r'[\\/]', rest)
+    for x in [x for x in raw + parts if x not in ('', '.', '..')]: need(':' not in x and x == x.rstrip(' .') and not re.match(r'(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9]|conin\$|conout\$)(\.|$)', x), 'PATH_REFUSED: ' + k)
+    if os.name == 'nt' and os.path.realpath(drive + '\\').startswith('\\\\'): raise ActionError('PATH_REFUSED: ' + k + ' is on a network drive')
+    return Path(a)
+
+
+def inside(p, base):
+    """The parts of p below base (the same folder may be spelled in another way, such as a short name), or None."""
+    if p.is_relative_to(base): return p.relative_to(base).parts or None
+    for a in p.parents:  # another spelling of base itself: the links below it are still checked by the caller
+        try:
+            if a != a.parent and os.path.samefile(a, base): return p.relative_to(a).parts or None
+        except OSError: continue
+    real, rb = os.path.realpath(p), os.path.realpath(base)  # the caller has refused network and device places; links below base are checked there
+    return Path(real).relative_to(rb).parts or None if not real.startswith('\\\\') and Path(real).is_relative_to(rb) else None
+
+
+def confine(w, name, a):
+    """Input files come from the project folder or the folder that holds it; a result only from the project folder.
+    Nothing is read through links, from network places, or from another project."""
+    for k in PATHS:
+        if k not in a: continue
+        v = a[k]; p = plain_path(v if os.path.isabs(v) else str(w.root / v), k); base = w.root if k == 'result' else w.root.parent
+        if k == 'old' and p.parent == ws.PRODUCT_ROOT.parent: base = ws.PRODUCT_ROOT.parent
+        rel = inside(p, base); need(rel is not None, f'PATH_OUTSIDE: {k} must be in ' + ('the project folder' if k == 'result' else 'the project folder or the folder that holds it'))
+        real = os.path.realpath(p); need(Path(real).is_relative_to(os.path.realpath(base)), 'LINK_REFUSED: ' + k)
+        q = base
+        for part in rel:
+            q = q / part; need(not (q.is_symlink() or (hasattr(q, 'is_junction') and q.is_junction())), 'LINK_REFUSED: ' + k)
+            need(k == 'snapshot' or not q.is_dir() or os.path.samefile(q, w.root) or not (q / 'sandwich-project.json').is_file(), 'PATH_IN_ANOTHER_PROJECT: ' + k)
+        if p.is_file(): need(p.stat().st_nlink == 1, 'LINK_REFUSED: ' + k)
+        if p.is_dir() and k in ('package', 'result'):
+            n = 0
+            for dp, ds, fs in os.walk(p):
+                for x in ds + fs:
+                    f = Path(dp) / x; n += 1; need(n <= 2000, 'TOO_MANY_FILES: ' + k); need(not (f.is_symlink() or (hasattr(f, 'is_junction') and f.is_junction())) and (f.is_dir() or f.stat().st_nlink == 1), 'LINK_REFUSED: ' + k)
+        a[k] = str(p)
+
+
+def execute(ctx, name, given, project_id):
+    """Run one operation. Raises ActionError (or a product error) with a code; returns a receipt."""
+    need(name in OPS, 'OPERATION_UNKNOWN: see "agent list"'); need(isinstance(given, dict), 'ARGUMENTS_INVALID'); o = OPS[name]; need(project_id == ctx.w.config['project_id'], f"PROJECT_ID_MISMATCH: this project is {ctx.w.config['project_id']}")
+    a = coerce(name, given); confine(ctx.w, name, a); mut = o['class'] not in (READ, PREVIEW); ins = given.get('instruction'); rid = given.get('request_id')
+    need(ins is None or (isinstance(ins, str) and 0 < len(ins.strip()) <= MAX_INSTRUCTION and all(c.isprintable() for c in ins)), 'INSTRUCTION_INVALID: one line, up to 500 characters')
+    need(rid is None or (isinstance(rid, str) and re.match(r'^[A-Za-z0-9_-]{4,64}$', rid) is not None), 'REQUEST_ID_INVALID')
+    from . import project_init
+    if name not in SLOW_READS and (ctx.w.root / 'cache' / project_init.COMMIT).exists():  # an interrupted change is finished before anything looks or builds on it
+        try: project_init.settle(ctx.w.root); ctx.reload()
+        except ValueError:
+            if mut: raise
+    if not mut: ctx.instruction = None; return {'ok': True, 'operation': name, 'project_id': project_id, 'result': o['fn'](ctx, **a)}
+    need(ins is not None, 'INSTRUCTION_REQUIRED: pass instruction="<the words of the HUMAN>"; do not change anything the HUMAN did not ask for')
+    key = ws.digest({'operation': name, 'args': a})
+    if rid:
+        prior = [e for e in journal(ctx.w) if e.get('request_id') == rid]
+        if prior:
+            need(all(e['request'] == key for e in prior), 'REQUEST_ID_REUSED_FOR_ANOTHER_REQUEST'); done = [e for e in prior if e['state'] == 'DONE']
+            if done: return dict(done[-1]['receipt'], repeated=True)
+            need(prior[-1]['state'] == 'FAILED', 'OUTCOME_UNKNOWN: an earlier attempt did not finish; look at the current state (page.show, project.status) before trying again with a new request_id')
+    common = {'operation': name, 'class': o['class'], 'actor': 'AGENT', 'claimed_human_instruction': ins.strip(), 'instruction_verified': False, 'request_id': rid, 'request': key, 'args': {k: Path(v).name if k in PATHS else v for k, v in a.items()}, 'project_id': project_id, **({'connection': ctx.connection} if ctx.connection else {})}
+    log(ctx.w, state='STARTED', **common); ctx.instruction = ins.strip()
+    try: r = o['fn'](ctx, **a)
+    except Exception as ex: log(ctx.w, state='FAILED', **common, error=said(ex)[:300]); raise
+    receipt = {'ok': True, 'operation': name, 'project_id': project_id, 'result': json.loads(json.dumps(r, default=str))}; e = log(ctx.w, state='DONE', **common, receipt=receipt)
+    return dict(receipt, journal={'n': e['n'], 'hash': e['hash']})
+
+
+# ---- project, guides, diagnostics ----------------------------------------------------------------------------------------
+def language(w): return (w.studio.get('content_language') or 'en')
+
+
+@op('project.status', READ, 'Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps.', ['Start', 'Pages list', 'header'])
+def _status(c):
+    from . import decisions, project_init, work_orders
+    s = c.w.summary(); pages = []
+    for p in s['pages']:
+        try: b = c.A.brief(p['id'])
+        except Exception as ex: b = {'error': said(ex)[:120]}
+        h = [] if p.get('problem') else c.w.history(p['id']); last = h[-1].get('timestamp') if h else None
+        pages.append({'id': p['id'], 'title': p['title'], 'state': b.get('review_state'), 'draft_revision': p['head_revision'], 'saved_previews': p['saved'], 'newer_draft_than_selected': b.get('newer_working_version'), 'last_edit_utc': last, 'story_source': p['story_source']['state'], 'artwork_current': p['artwork']['current'], **({'incomplete_previews': p['incomplete_previews']} if p.get('incomplete_previews') else {}), **({'problem': p['problem']} if p.get('problem') else {}), **({'error': b['error']} if 'error' in b else {})})
+    last = max((p for p in pages if p['last_edit_utc']), key=lambda p: p['last_edit_utc'], default=None); dec = decisions.Decisions(c.w, c.A).list(); sv = c.w.story_versions()
+    orders = [{'id': x['order']['id'], 'operation': x['order']['operation'], 'page': x['order']['scope']['page'], 'state': x['state'], 'current': x['currentness']['current']} for x in work_orders.Orders(c.w).list()['work_orders']]
+    return {'studio_version': VERSION, 'project_id': c.w.config['project_id'], 'name': c.w.studio['display_name'], 'content_language': language(c.w), 'pages': pages, 'last_worked_on': last and {'page': last['id'], 'revision': last['draft_revision']},
+            'story_appointed': bool(sv and sv['current']), 'story_proposals_waiting': sum(p['state'] == 'PROPOSED_NOT_APPOINTED' for p in (sv or {}).get('proposals', [])), 'masters': len(c.w.masters()['masters']), 'work_orders': orders,
+            'refused_changes': project_init.refused(c.w.root), 'character_catalog_as_committed': c.w.masters()['catalog']['current'], 'decisions_waiting_for_the_human': [{'id': d['request']['id'], 'question': d['request']['question'], 'about': d['request']['facts']} for d in dec if d['state'] == 'OPEN'], 'studio_open': bool(c.studio), 'editor': c.studio.editor_status() if c.studio else {'state': 'EDITOR_STOPPED'},
+            'next_authorized_work_orders': [x['id'] for x in orders if x['state'] == 'AUTHORIZED' and x['current']]}
+
+
+@op('project.set_language', EDIT, 'Set the content language of this project (a tag such as en, fr, pt-BR) for results people read.', language='text*')
+def _lang(c, language):
+    from . import project_init
+    need(re.match(r'^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$', language) is not None, 'LANGUAGE_TAG_INVALID'); project_init.settle(c.w.root)
+    w = ws.Workspace(c.w.root); w.studio['content_language'] = language; project_init.save_config(w.root, w.config)  # a copy of its own: what the Studio shows changes only with the saved project
+    try: c.reload()
+    except (OSError, ValueError): c.w.studio['content_language'] = language  # saved; the project just cannot be read again at this moment
+    return {'content_language': c.w.studio['content_language']}
+
+
+@op('guide.list', READ, 'The product guides.', ['Start: Guides'])
+def _guides(c):
+    from .server import DOCS
+    return sorted(DOCS)
+
+
+@op('guide.read', READ, 'Read one product guide.', ['Start: a guide'], name='text*')
+def _guide(c, name):
+    from .server import DOCS
+    need(name in DOCS, 'GUIDE_UNKNOWN'); return (ws.PRODUCT_ROOT / name).read_text(encoding='utf-8')
+
+
+@op('doctor.run', READ, 'Check the installation and this project.', ['start window: doctor'])
+def _doctor(c):
+    from . import doctor
+    return doctor.run(str(c.w.root))
+
+
+@op('studio.version', READ, 'Name and verify the installed program.', ['Start: version'])
+def _version(c):
+    from .version import identity
+    return identity(ws.PRODUCT_ROOT)
+
+
+@op('agent.journal', READ, 'What agents did in this project (append-only, hash-chained).')
+def _journal(c): return [{k: e.get(k) for k in ('n', 'at', 'operation', 'state', 'claimed_human_instruction', 'error')} for e in journal(c.w)][-100:]
+
+
+# ---- pages, previews ------------------------------------------------------------------------------------------------------
+@op('page.list', READ, 'The pages.', ['Pages list'])
+def _pages(c): return c.w.summary()['pages']
+
+
+@op('page.show', READ, 'One page: artwork, draft, saved revisions, decisions.', ['Pages: a page', 'Refresh', 'Page review & decisions'], page='text*')
+def _page(c, page):
+    p = c.w.page(page); p['lettering']['revisions'] = p['lettering']['revisions'][-30:]
+    return dict(p, selected=c.A.status(page), final=c.A.final_status(page))
+
+
+@op('page.history', READ, 'All revisions and decisions of a page.', ['Revision history', 'Decision history'], page='text*')
+def _hist(c, page): return {'revisions': c.w.page(page)['lettering']['revisions'], 'selected': c.A.history(page), 'final': c.A.final_history(page)}
+
+
+@op('page.preview', READ, 'Image files to look at: artwork, the latest saved preview, SELECTED, FINAL (paths inside the project).', ['Artwork', 'Review preview', 'review version preview'], page='text*')
+def _preview(c, page):
+    p = c.w.page(page); h = p['lettering']['head']; out = {'artwork': p['artwork']['path'], 'initial_artwork': p['artwork']['initial']['path'], 'draft_revision': h and h['revision'], 'saved': []}
+    for r in [r for r in p['saved_revisions'] if r['verified']]:  # only whole, committed previews
+        d = c.rel(export_store.locate(c.w.page_dir(page) / 'exports', r['state_hash'])); out['saved'].append({'revision': r['head_revision'], 'state_hash': r['state_hash'], 'verified': r['verified'], 'is_current_draft': bool(h) and h['hash'] == r['state_hash'] and h['revision'] == r['head_revision'], 'review_image': d + '/REVIEW.png', 'composite': d + '/COMPOSITE_400DPI.png', 'svg': d + '/lettering.svg'})
+    if p['incomplete_previews']: out['incomplete_previews'] = p['incomplete_previews']
+    for k in ('selected', 'final'):
+        f = c.w.root / k / f'{page}.png'
+        if f.is_file(): out[k] = c.rel(f)
+    if not any(s['is_current_draft'] for s in out['saved']): out['note'] = 'The current draft has no saved preview. lettering.save_preview makes one.'
+    return out
+
+
+@op('revision.show', READ, 'A saved revision with its consistency checks and findings.', ['Review of a saved revision'], page='text*', state_hash='text*')
+def _rev(c, page, state_hash): return c.w.saved_revision(page, state_hash)
+
+
+@op('revision.compare', READ, 'Two saved revisions side by side: image files and what differs in the lettering.', ['Review of two revisions'], page='text*', before='text*', after='text*')
+def _cmp(c, page, before, after):
+    d = c.w.page_dir(page); a, b = c.w._snapshot(d, before), c.w._snapshot(d, after); ia = {x['id']: x for x in a['balloons']}; known = {'protected_properties', 'provenance'}
+    return {'images': [c.rel(export_store.locate(d / 'exports', h) / 'REVIEW.png') if export_store.complete(export_store.locate(d / 'exports', h), h) else None for h in (before, after)], 'artwork_changed': a['registration']['source'] != b['registration']['source'],
+            'balloons_changed': {x['id']: {k: [ia.get(x['id'], {}).get(k), x.get(k)] for k in sorted((set(x) | set(ia.get(x['id'], {}))) - known) if ia.get(x['id'], {}).get(k) != x.get(k)} for x in b['balloons'] if ia.get(x['id']) != x},
+            'page_changed': {k: [a.get(k), b.get(k)] for k in ('bubble_layer_order', 'bubble_connections', 'expressive_overrides') if a.get(k) != b.get(k)}}
+
+
+@op('page.versions', READ, 'Prepared review versions of a page.', ['Review versions'], page='text*')
+def _vers(c, page): return [{'version_id': v['version_id'], 'editor_revision': v['editor_revision'], 'state_hash': v['identity']['state_hash'], 'blockers': v['checks']['blockers'], 'warnings': v['checks']['warnings'], 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png"} for v in c.A.versions(page)]
+
+
+@op('page.prepare_review', EDIT, 'Prepare an immutable review version of the current draft (needs a saved preview). Not an approval.', ['Prepare review version'], page='text*', state_hash='text*', revision='int*')
+def _prep(c, page, state_hash, revision):
+    v = c.A.prepare(page, state_hash, revision); return {'version_id': v['version_id'], 'blockers': v['checks']['blockers'], 'warnings': v['checks']['warnings'], 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png", 'next': 'decision.request kind=PAGE_SELECT; the HUMAN then sees before and after in the Studio and decides there'}
+
+
+@op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text')
+def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogue=None, panels=None, assign=None):
+    from . import authoring
+    with authoring.held(c.w.root): r = authoring.add_page(c.w.root, page, title, art=art_file, art_asset=art_asset, panels=panels, dialogue=dialogue, from_plan=from_plan, assign=assign)
+    try: c.reload()
+    except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
+    return r
+
+
+# ---- story, masters, artwork ------------------------------------------------------------------------------------------------
+@op('story.show', READ, 'The story source, proposals with differences and consequences, history.', ['Story', 'Before/after', 'Version history'])
+def _story(c): return c.w.story()
+
+
+@op('story.read_file', READ, 'Read one text file of a story version or proposal.', ['Show scene text'], source='text*', path='text*')
+def _sfile(c, source, path): return c.w.story_file(source, path).decode('utf-8')
+
+
+@op('story.validate', READ, 'Check a story handoff package folder.', package='text*')
+def _sval(c, package):
+    from . import story
+    m, files = story.read_package(package); return {'valid': True, 'package_id': story.package_id(files), 'missing_optional': story.missing_optional(m), 'note': 'Valid is not approved.'}
+
+
+@op('story.import', IMPORT, 'Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT).', package='text*')
+def _simp(c, package):
+    from . import story
+    return story.Store(c.w.root).propose(package, actor='AGENT_ACTION')
+
+
+@op('masters.list', READ, 'Characters and reference images.', ['Masters'])
+def _mast(c): return c.w.masters()
+
+
+@op('character.add', IMPORT, 'Add a character (never overwrites).', id='text*', name='text*', role='text', description='text')
+def _cadd(c, id, name, role=None, description=None):
+    from . import authoring
+    with authoring.held(c.w.root): r = authoring.add_character(c.w.root, id, name, role, description)
+    try: c.reload()
+    except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
+    return r
+
+
+@op('character.from_story', IMPORT, 'Add the appointed story\'s missing characters.')
+def _cfs(c):
+    from . import authoring
+    with authoring.held(c.w.root): r = authoring.characters_from_story(c.w.root)
+    try: c.reload()
+    except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
+    return r
+
+
+@op('reference.add', IMPORT, 'Copy a reference image for a character.', character='text*', file='text*')
+def _radd(c, character, file):
+    from . import authoring
+    with authoring.held(c.w.root): r = authoring.add_reference(c.w.root, character, file)
+    try: c.reload()
+    except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
+    return r
+
+
+@op('artwork.import', IMPORT, 'Copy a local PNG/JPEG into the project as a candidate (no page changes).', ['Replace artwork: choose a file'], file='text*')
+def _aimp(c, file):
+    from . import authoring, artwork
+    need(Path(file).is_file(), 'IMAGE_FILE_MISSING'); return artwork.stage(c.w, authoring.read_image(file)[0], Path(file).name)
+
+
+@op('artwork.candidates', READ, 'Artwork files a page could use.', ['Replace artwork: candidates'], page='text*')
+def _acand(c, page):
+    from . import artwork
+    return artwork.candidates(c.w, page)
+
+
+def picture(c, name, source, svg, rect):
+    """A throw-away picture (artwork with lettering on top) in the project's cache. Not a saved revision."""
+    import shutil
+    from sandwich_lettering.raster_errors import raster_reason
+    out = c.w.path('cache', 'cache') / 'agent-preview' / name; node = c.node or os.environ.get('SANDWICH_STUDIO_NODE') or shutil.which('node'); pkg = ws.PRODUCT_ROOT / 'sandwich_lettering'
+    try:
+        with safe_files.folder(out), safe_files.work_folder(out, '.drawing-') as work:  # drawn in a new folder; only the finished picture takes its name
+            work = Path(work); (work / 'raster-input.json').write_bytes(ws.canonical({'source': source, 'svg': svg, 'art_rect_bleed_pt': rect}))
+            try: r = subprocess.run([node, str(pkg / 'raster.cjs'), str(work), str(c.w.root)], cwd=str(pkg), capture_output=True, timeout=90)
+            except (OSError, TypeError, subprocess.TimeoutExpired): raise ActionError('PREVIEW_PICTURE_FAILED: run doctor.run')
+            need(r.returncode == 0 and (work / 'REVIEW.png').is_file(), 'PREVIEW_PICTURE_FAILED: ' + raster_reason(r.stderr)); safe_files.put(out / 'REVIEW.png', (work / 'REVIEW.png').read_bytes())
+    except OSError as ex: from . import problems; raise ActionError('PREVIEW_PICTURE_FAILED: cache/agent-preview cannot be written. ' + problems.explain(ex))
+    return c.rel(out / 'REVIEW.png')
+
+
+@op('artwork.preview_replacement', PREVIEW, 'Check a replacement: images of the page before and after, with the current lettering on top, and whether it fits technically.', ['Replace artwork: Preview'], page='text*', candidate='text*')
+def _aprev(c, page, candidate):
+    from . import artwork
+    if c.studio: c.studio.require_no_editor()
+    p = artwork.preview(c.w, page, candidate, c.node); svg = p.pop('svg'); p.pop('phrase'); shot = lambda name, source: picture(c, f"{page}-{p['preview_digest'][:16]}-{name}", source, svg, p['art_rect_bleed_pt'])
+    def before():
+        try: return shot('before', p['current']['path'])
+        except ActionError as ex: return 'not available: ' + said(ex)  # the present artwork cannot be drawn; its replacement can
+    return dict(p, before_image=before(), after_image=shot('after', p['candidate']), before_artwork=p['current']['path'], after_artwork=p['candidate'], note='Look at both. The check cannot judge whether the balloons fit the new drawing.')
+
+
+@op('artwork.replace', EDIT, 'Use the previewed artwork in a new draft revision; balloons and dialogue stay identical.', ['Replace artwork: apply'], page='text*', candidate='text*', state_hash='text*', revision='int*', preview_digest='text*')
+def _arep(c, page, candidate, state_hash, revision, preview_digest):
+    from . import artwork
+    if c.studio: c.studio.require_no_editor()
+    return artwork.apply(c.w, page, {'candidate': candidate, 'expected_state_hash': state_hash, 'expected_revision': revision, 'preview_digest': preview_digest, 'confirmation': artwork.PHRASE}, c.node,
+                         {'actor': 'AGENT', 'property': 'registration.source', 'channel': 'AGENT_ACTION_LAYER', 'claimed_human_instruction': c.instruction, 'instruction_verified': False})
+
+
+# ---- lettering ------------------------------------------------------------------------------------------------------------------
+def micro(v): return round(v * 1e6)
+
+
+def edit(name, operation, help, ui, build, cls=EDIT, /, **args):
+    @op(name, cls, help, ui, page='text*', state_hash='text*', revision='int*', **args)
+    def fn(c, page, state_hash, revision, **a): return c.lettering(page, {'operation': operation, 'base_hash': state_hash, 'revision': revision, **build(a)})
+
+
+B = {'balloon': 'text*'}
+def bal(a, **k): return {'balloon_id': a['balloon'], **k}
+
+
+@op('lettering.show', READ, 'Balloons, positions, styles, locks, findings and the current state_hash + revision of a page draft (starts the draft at revision 0 if there is none).', ['Lettering editor: page, balloon list, findings, locks'], page='text*')
+def _lshow(c, page): return c.lettering(page, {'operation': 'GET_STATE'})
+
+
+edit('lettering.move', 'MOVE', 'Move a balloon (points inside its panel).', ['drag a balloon', 'arrow keys'], lambda a: bal(a, origin_micropt=[micro(a['x_pt']), micro(a['y_pt'])]), **B, x_pt='num*', y_pt='num*')
+edit('lettering.resize', 'RESIZE', 'Set the balloon width (15-450 pt); the text reflows.', ['width handle', 'Body width'], lambda a: bal(a, width_micropt=micro(a['width_pt'])), **B, width_pt='num*')
+edit('lettering.body_scale', 'BODY_SCALE', 'Set the body size (90-120 %).', ['body size handle and slider'], lambda a: bal(a, value_ppm=round(a['percent'] * 10000)), **B, percent='num*')
+
+
+def xy(a):
+    need(('x_pt' in a) == ('y_pt' in a), 'ARGUMENT_MISSING: give both x_pt and y_pt, or neither for automatic'); return [micro(a['x_pt']), micro(a['y_pt'])] if 'x_pt' in a else None
+
+
+edit('lettering.tail_tip', 'TAIL_TIP', 'Move the tail tip; without x_pt and y_pt: automatic.', ['tail tip handle', 'Automatic tail tip'], lambda a: bal(a, tip_micropt=xy(a)), **B, x_pt='num', y_pt='num')
+edit('lettering.tail_attachment', 'TAIL_ATTACHMENT', 'Attach the tail to a body segment number; without it: automatic.', ['tail attachment handle', 'Automatic tail attachment'], lambda a: bal(a, segment_index=a.get('segment')), **B, segment='int')
+def span(a):
+    need(('start' in a) == ('end' in a) and not ('words' in a and 'start' in a), 'ARGUMENT_INVALID: give words, or start and end, or neither for the whole balloon'); return bal(a, style=a['style'], words=a.get('words'), start=a.get('start'), end=a.get('end'))
+
+
+edit('lettering.text_style', 'SET_TEXT_STYLE', 'REGULAR, BOLD, ITALIC or BOLD_ITALIC for a balloon or for part of it (the exact words, or start/end characters).', ['Bold', 'Italic', 'Regular'], lambda a: span(a), **B, style='text*', words='text', start='int', end='int')
+edit('lettering.balloon_style', 'SET_BALLOON_STYLE', 'NORMAL, JAGGED or WHISPER.', [], lambda a: bal(a, style=a['style']), **B, style='text*')
+edit('lettering.font_size', 'SET_FONT_SIZE', 'Text size of one balloon in points (6-24); without it: the page default.', [], lambda a: bal(a, scope='balloon', value=micro(a['size_pt']) if 'size_pt' in a else None), **B, size_pt='num')
+edit('lettering.font_family', 'SET_FONT_FAMILY', 'Font family id (lettering.show: faces) of one balloon; without it: the default.', [], lambda a: bal(a, scope='balloon', value=a.get('family')), **B, family='text')
+
+
+def layer(a): need(a['to'] in ('FRONT', 'BACK', 'FORWARD', 'BACKWARD'), 'ARGUMENT_INVALID: to'); return a['to']
+
+
+@op('lettering.layer', EDIT, 'Stacking: to FRONT, BACK, FORWARD or BACKWARD.', ['To front', 'Forward', 'Backward', 'To back'], page='text*', state_hash='text*', revision='int*', balloon='text*', to='text*')
+def _layer(c, page, state_hash, revision, balloon, to):
+    return c.lettering(page, {'operation': {'FRONT': 'BRING_TO_FRONT', 'BACK': 'SEND_TO_BACK', 'FORWARD': 'BRING_FORWARD', 'BACKWARD': 'SEND_BACKWARD'}[layer({'to': to})], 'base_hash': state_hash, 'revision': revision, 'balloon_id': balloon})
+
+
+edit('lettering.connect', 'CONNECT_BUBBLES', 'Allow a balloon to join the balloon its tail tip is in.', ['Allow connection'], lambda a: bal(a), **B)
+edit('lettering.disconnect', 'DISCONNECT_BUBBLES', 'Disconnect a balloon.', ['Disconnect'], lambda a: bal(a), **B)
+edit('lettering.preview_compact', 'PREVIEW_COMPACT_BALLOON', 'A more compact proposal for a balloon, with a picture of the page as it would be. Refused when it would need smaller text.', ['Make compact…'], lambda a: bal(a), PREVIEW, **B)
+edit('lettering.apply_compact', 'APPLY_COMPACT_BALLOON', 'Apply exactly the previewed compact proposal.', ['Apply proposal'], lambda a: bal(a, proposal_hash=a['proposal_hash']), **B, proposal_hash='text*')
+edit('lettering.lock', 'SET_LOCK', 'Lock position, width, tail_tip, tail_attachment or body_scale. (Unlocking is a HUMAN decision: decision.request kind=LETTERING_UNLOCK.)', ['Lock …'], lambda a: bal(a, component=a['component'], locked=True), **B, component='text*')
+edit('lettering.undo', 'UNDO', 'Back to the previous revision.', ['Undo'], lambda a: {})
+edit('lettering.redo', 'REDO', 'Forward again.', ['Redo'], lambda a: {})
+
+
+@op('lettering.save_preview', EDIT, 'Save a checkpoint with a rendered preview of the current draft (or of exactly state_hash/revision).', ['Save checkpoint + preview'], page='text*', state_hash='text*', revision='int*')
+def _save(c, page, state_hash, revision):
+    r = c.lettering(page, {'operation': 'EXPORT', 'base_hash': state_hash, 'revision': revision}); d = f"pages/{page}/exports/{r['state_hash']}"; return {'state_hash': r['state_hash'], 'revision': r['revision'], 'review_image': d + '/REVIEW.png', 'note': 'A saved revision. Not approved.'}
+
+
+# ---- work orders --------------------------------------------------------------------------------------------------------------------
+def orders(c):
+    from . import work_orders
+    return work_orders.Orders(c.w)
+
+
+@op('workorder.list', READ, 'Work orders and their states.', ['Work orders'])
+def _wl(c): return orders(c).list()['work_orders']
+
+
+@op('workorder.show', READ, 'One work order.', ['Work orders: an order'], id='text*')
+def _ws(c, id): return orders(c).show(id)
+
+
+@op('workorder.task', READ, 'The same text as COPY CODEX TASK, or why there is none.', ['COPY CODEX TASK'], id='text*')
+def _wt(c, id):
+    from . import codex_task
+    return codex_task.build(orders(c), id)
+
+
+@op('workorder.read_result', READ, 'A submitted result file: text, or the path of an image.', ['Show result'], id='text*', path='text*')
+def _wr(c, id, path):
+    f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
+
+
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE).', ['Prepare work order'], operation='text*', page='text', note='text', language='text')
+def _wp(c, operation, page=None, note=None, language=None):
+    need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
+    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language)
+
+
+@op('workorder.start', RUN, 'Start a HUMAN-authorized work order.', id='text*')
+def _wst(c, id): return orders(c).start(id, actor='AGENT_ACTION')
+
+
+@op('workorder.submit', RUN, 'Submit the result file or folder (write it to cache/agent-results/<id>/ in the project first).', id='text*', result='text*')
+def _wsu(c, id, result):
+    spec = orders(c).show(id)['order']['operation']
+    if spec == 'PAGE_LETTERING_REVIEW_NOTES': need(Path(result).is_dir() or Path(result).name == 'NOTES.md', 'RESULT_MUST_BE_EXACTLY_NOTES.md')
+    return orders(c).submit(id, result, actor='AGENT_ACTION')
+
+
+@op('workorder.validate', RUN, 'Let the product check the submitted result.', id='text*')
+def _wv(c, id): return orders(c).validate(id)
+
+
+# ---- HUMAN decisions: an agent asks -----------------------------------------------------------------------------------------------------
+def dec(c):
+    from . import decisions
+    return decisions.Decisions(c.w, c.A)
+
+
+@op('decision.kinds', READ, 'What can be asked, and the arguments each kind needs.')
+def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component']}
+
+
+@op('decision.request', REQUEST, 'Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop.',
+    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', note='text')
+def _dr(c, kind, note=None, **args):
+    s = dec(c).create(kind, args, 'AGENT', note); r = s['request']
+    return {'id': r['id'], 'state': s['state'], 'question': r['question'], 'about': r['facts'], 'link': c.studio.url() + '#decision=' + r['id'] if c.studio else None,
+            'tell_the_human': ('Open the link' if c.studio else 'Open the Studio (studio.open tells how)') + (' to see the page before and after' if kind == 'PAGE_SELECT' else ' and answer under "Decisions"') + '. Only you can decide; I cannot answer it for you.'}
+
+
+@op('decision.list', READ, 'Decision requests and their answers.', ['Decisions'])
+def _dl(c): return [{'id': d['request']['id'], 'kind': d['request']['kind'], 'state': d['state'], 'about': d['request']['facts'], 'why_stale': d.get('stale_reason')} for d in dec(c).list()]
+
+
+@op('decision.show', READ, 'One decision request and its answer.', ['Decisions: a request'], id='text*')
+def _ds(c, id): return dec(c).show(id)
+
+
+# ---- Studio and editor windows ---------------------------------------------------------------------------------------------------------------
+@op('studio.open', READ, 'The address of the open Studio, or the command the HUMAN runs in their own window to open it.', ['opening the Studio'])
+def _open(c):
+    if c.studio: return {'open': True, 'url': c.studio.url()}
+    try: loc = os.path.relpath(c.w.root, ws.PRODUCT_ROOT)
+    except ValueError: loc = str(c.w.root)  # another drive
+    run = f'powershell -ExecutionPolicy Bypass -File scripts\\start-studio.ps1 -Project "{loc}"' if (ws.PRODUCT_ROOT.parent / 'ACTIVE_STUDIO.json').is_file() else f'.venv\\Scripts\\python -m sandwich_studio serve --project "{loc}"'
+    return {'open': False, 'human_double_clicks': 'Start-Sandwich-Studio.cmd in ' + ws.PRODUCT_ROOT.name, 'human_runs': run, 'from': f'the Studio program folder, {ws.PRODUCT_ROOT.name}, in the HUMAN\'s own PowerShell window', 'why': 'The HUMAN confirms decisions in a window of the Studio, so the HUMAN starts it.'}
+
+
+@op('editor.status', READ, 'The observed state of the lettering editor.', ['header: editor status'])
+def _es(c): return c.studio.editor_status() if c.studio else {'state': 'EDITOR_STOPPED', 'note': 'No Studio is open; lettering operations work without the editor.'}
+
+
+def needs_studio(c): need(c.studio is not None, 'STUDIO_NOT_OPEN: the HUMAN opens it (studio.open); lettering operations work without the editor'); return c.studio
+
+
+@op('editor.open', EDIT, 'Open the lettering editor for a page so the HUMAN can look and edit.', ['Open in lettering editor'], page='text*')
+def _eo(c, page): return needs_studio(c).open_editor(page)
+
+
+@op('editor.restart', EDIT, 'Restart the lettering editor this Studio started.', ['Restart editor'], page='text*')
+def _er(c, page): return needs_studio(c).open_editor(page, restart=True)
+
+
+@op('editor.close', EDIT, 'Close the lettering editor (every edit is already saved).', ['Close editor'])
+def _ec(c): s = needs_studio(c); s.stop_editor(); return s.editor_status()
+
+
+# ---- upgrade -------------------------------------------------------------------------------------------------------------------------------------
+@op('upgrade.preflight', READ, 'Can this project be used with this installed version? Changes nothing. (--from: the old program folder.)', old='text*')
+def _up(c, old):
+    from . import upgrade
+    if c.studio is None: return upgrade.preflight(old, [str(c.w.root)], ignore_own_lease=True)
+    r = subprocess.run([sys.executable, '-m', 'sandwich_studio', 'upgrade', 'preflight', '--from', old, '--project', str(c.w.root)], cwd=str(ws.PRODUCT_ROOT), env=dict(os.environ, PYTHONIOENCODING='utf-8'), capture_output=True, timeout=300); need(r.returncode in (0, 1) and r.stdout.lstrip()[:1] == b'{', 'PREFLIGHT_FAILED: ' + r.stderr.decode('utf-8', 'replace').strip()[-300:]); return json.loads(r.stdout)
+
+
+@op('upgrade.verify', READ, 'Compare this project with a snapshot.', snapshot='text*')
+def _uv(c, snapshot):
+    from . import upgrade
+    return upgrade.verify_quiet(c.w.root, snapshot)
+
+
+# ---- transport ---------------------------------------------------------------------------------------------------------------------------------------
+CHANNEL = 'AGENT_CHANNEL.json'
+
+
+def studio_channel(root):
+    """(port, token) of a Studio that is open on this project right now, or None."""
+    p = Path(root) / 'cache' / CHANNEL
+    try: d = json.loads(p.read_text(encoding='utf-8')); port, tok = int(d['port']), str(d['token'])
+    except (OSError, ValueError, KeyError, TypeError): return None
+    try:
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=4); c.connect(); n = os.urandom(16).hex(); pid = json.loads((Path(root) / 'sandwich-project.json').read_text(encoding='utf-8'))['project_id']; c.request('GET', '/agent/hello?nonce=' + n, headers={'Host': f'127.0.0.1:{port}'}); r = c.getresponse(); d = json.loads(r.read(4096)); ok = r.status == 200 and hmac.compare_digest(str(d.get('proof')).encode(), proof(tok, n, pid).encode()); c.close()
+        return (port, tok) if ok else None
+    except (OSError, http.client.HTTPException, ValueError, KeyError, AttributeError): return None
+
+
+def call(root, name, given, project_id, code=None):
+    """One request from the agent command: through the open Studio if there is one, otherwise here. The connection is checked
+    before anything else: a wrong project is not opened, recovered, locked or written."""
+    from . import connection
+    root = Path(root).resolve(); check_active(root); cid = connection.check(root, code); pid = connection.facts(root)['project_id']; need(project_id == pid, f'PROJECT_ID_MISMATCH: this project is {pid}. Nothing was changed.'); ch = studio_channel(root)
+    if ch:
+        body = json.dumps({'operation': name, 'arguments': given, 'project_id': project_id, 'connection': code}).encode(); need(len(body) < 60000, 'REQUEST_TOO_LARGE')
+        c = http.client.HTTPConnection('127.0.0.1', ch[0], timeout=300)
+        try: c.request('POST', '/agent/action', body, {'Host': f'127.0.0.1:{ch[0]}', 'X-Agent': ch[1], 'Content-Type': 'application/json'}); r = c.getresponse(); out = json.loads(r.read())
+        except (OSError, http.client.HTTPException, ValueError): raise ActionError('OUTCOME_UNKNOWN: the Studio did not answer; look at the current state before trying again')
+        finally: c.close()
+        if r.status != 200: raise ActionError(out.get('error', 'REFUSED'))
+        return out
+    from . import approvals, upgrade
+    until = time.time() + 25
+    while True:  # another agent command may be finishing
+        held = upgrade.lease(root)
+        try: w = held.__enter__(); break
+        except Exception as ex:
+            if 'SINGLE_WORKSPACE_WRITER_ALREADY_RUNNING' not in str(ex): raise
+            need(time.time() < until, 'PROJECT_BUSY: a Studio of another version, or another command, has this project open'); time.sleep(.5)
+    try:
+        from . import artwork
+        artwork.recover_drafts(w)
+        if name in OPS and name not in SLOW_READS: from . import authoring; authoring.complete_fonts(w)
+        connection.check(root, code)  # also now that the project is ours: it may have been ended while this waited
+        c = Context(w, approvals.Approvals(w)); c.connection = cid; return execute(c, name, given, project_id)
+    finally: held.__exit__(None, None, None)
+
+
+def check_active(root):
+    """In a home folder that names an active version, only that version works on the projects beside it."""
+    for home in {ws.PRODUCT_ROOT.parent, Path(root).parent}:
+        f = home / 'ACTIVE_STUDIO.json'
+        if f.is_file() and ws.PRODUCT_ROOT.parent == home:
+            try: name = json.loads(f.read_text(encoding='utf-8'))['active']['folder']
+            except (OSError, ValueError, KeyError, TypeError): raise ActionError('ACTIVE_STUDIO_FILE_DAMAGED: tell the HUMAN')
+            need(name == ws.PRODUCT_ROOT.name, 'NOT_THE_ACTIVE_VERSION: this is ' + ws.PRODUCT_ROOT.name + '; the HUMAN chose ' + str(name) + '. Use the scripts folder there.')
+
+
+def locate(started_in, project=None):
+    """The project for an agent that was started in `started_in`. Refuses instead of guessing."""
+    here = Path(started_in).resolve(); hint = 'Start Codex in your comic project folder (the one with sandwich-project.json) or in the folder that directly holds it. Nothing was changed.'
+    def is_p(d): return (d / 'sandwich-project.json').is_file()
+    if is_p(here): need(project is None or Path(project).resolve() == here or (here / project).resolve() == here, 'WRONG_START_FOLDER: you are inside another project. ' + hint); return here
+    if project:
+        p = (here / project).resolve() if not Path(project).is_absolute() else Path(project).resolve(); need(p.parent == here and is_p(p), 'WRONG_START_FOLDER: the project is not directly in this folder. ' + hint); return p
+    kids = [d for d in here.iterdir() if d.is_dir() and is_p(d)] if here.is_dir() else []
+    need(kids, 'WRONG_START_FOLDER: no Sandwich Studio project here. ' + hint); need(len(kids) == 1, 'SEVERAL_PROJECTS: pass --project with one of: ' + ', '.join(sorted(k.name for k in kids))); return kids[0].resolve()

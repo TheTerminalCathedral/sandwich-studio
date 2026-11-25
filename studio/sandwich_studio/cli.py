@@ -1,0 +1,148 @@
+"""Command line for setup, authoring and Codex work orders. Every command prints JSON on success and a single
+`sandwich-studio <command>: <CODE>: detail` line on failure (exit code 2). None of these commands can approve, select,
+finalize, appoint a story source, authorize or accept anything: those are HUMAN decisions in the Studio browser."""
+import argparse, json, os, sys
+from pathlib import Path
+from . import problems
+
+COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'work-order', 'version', 'upgrade', 'project-note', 'agent')
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog='python -m sandwich_studio')
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    d = sub.add_parser('doctor', help='check this installation (and optionally a project); reads only'); d.add_argument('--project'); d.add_argument('--port', type=int, default=47870)
+    st = sub.add_parser('story', help='story handoff packages').add_subparsers(dest='sub', required=True)
+    x = st.add_parser('validate', help='validate a handoff package folder (no project needed)'); x.add_argument('--package', required=True)
+    x = st.add_parser('import', help='import a package as a PROPOSAL (not an appointment)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
+    x = st.add_parser('status', help='appointed source, proposals and their differences'); x.add_argument('--project', required=True)
+    ch = sub.add_parser('character', help='characters (masters)').add_subparsers(dest='sub', required=True)
+    x = ch.add_parser('add'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--name', required=True); x.add_argument('--role'); x.add_argument('--description')
+    x = ch.add_parser('from-story', help='add the appointed story\'s characters that are missing (never overwrites)'); x.add_argument('--project', required=True)
+    rf = sub.add_parser('reference', help='character reference images').add_subparsers(dest='sub', required=True)
+    x = rf.add_parser('add'); x.add_argument('--project', required=True); x.add_argument('--character', required=True); x.add_argument('--file', required=True)
+    ar = sub.add_parser('art', help='local artwork').add_subparsers(dest='sub', required=True)
+    x = ar.add_parser('import', help='copy a local PNG/JPEG into the project (the original is never changed)'); x.add_argument('--project', required=True); x.add_argument('--file', required=True)
+    pg = sub.add_parser('page', help='pages').add_subparsers(dest='sub', required=True)
+    x = pg.add_parser('add', help='new page from artwork + dialogue of the appointed story')
+    x.add_argument('--project', required=True); x.add_argument('--page', required=True); x.add_argument('--title', required=True)
+    g = x.add_mutually_exclusive_group(required=True); g.add_argument('--art'); g.add_argument('--art-asset')
+    x.add_argument('--panels', help='x,y,w,h;x,y,w,h in artwork pixels (default: one panel = whole artwork)')
+    g2 = x.add_mutually_exclusive_group(required=True); g2.add_argument('--dialogue', help='comma-separated story dialogue ids'); g2.add_argument('--from-plan', action='store_true')
+    x.add_argument('--assign', help='DIALOGUE_ID=P2,... (default: all in P1)')
+    wo = sub.add_parser('work-order', help='Codex work orders (agent side only)').add_subparsers(dest='sub', required=True)
+    x = wo.add_parser('prepare'); x.add_argument('--project', required=True); x.add_argument('--operation', required=True); x.add_argument('--page'); x.add_argument('--note'); x.add_argument('--language', help='language of the result, for example en or fr (default: the language of the project)')
+    for name in ('list', 'show', 'start', 'validate'):
+        x = wo.add_parser(name); x.add_argument('--project', required=True)
+        if name != 'list': x.add_argument('--id', required=True)
+    x = wo.add_parser('submit'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--result', required=True)
+    for g, names in ((st, ('import',)), (ch, ('add', 'from-story')), (rf, ('add',)), (ar, ('import',)), (pg, ('add',)), (wo, ('prepare', 'start', 'submit', 'validate'))):
+        for name in names: g.choices[name].add_argument('--connection', help='the code from Connect Codex in the Studio: it names the project this may change')
+    ag = sub.add_parser('agent', help='project operations for Codex and other agents (use scripts/studio.ps1)'); ag.add_argument('--started-in', required=True); ag.add_argument('--project', help='project folder name, when several are here'); ag.add_argument('--connection', help='the code from Connect Codex in the Studio')
+    agx = ag.add_subparsers(dest='sub', required=True); agx.add_parser('status', help='where this project stands and what is waiting'); agx.add_parser('list', help='every operation')
+    x = agx.add_parser('describe', help='one operation'); x.add_argument('operation'); x = agx.add_parser('run', help='run one operation: key=value ...'); x.add_argument('operation'); x.add_argument('arguments', nargs='*'); x.add_argument('--json-file', help='arguments as a JSON file instead')
+    v = sub.add_parser('version', help='name and verify an installed or unpacked version (reads only)'); v.add_argument('--install', help='product folder (default: this one)')
+    pn = sub.add_parser('project-note', help='write SANDWICH-STUDIO.md into a project so a fresh Codex can find its way (never overwrites)'); pn.add_argument('--project', required=True); pn.add_argument('--connection', help='the code from Connect Codex in the Studio: it names the project this may change'); pn.add_argument('--create-agents', action='store_true', help='also create AGENTS.md, only if the project has none')
+    up = sub.add_parser('upgrade', help='side-by-side upgrade of the program; see UPGRADE.md').add_subparsers(dest='sub', required=True)
+    x = up.add_parser('verify-package', help='check an unpacked release (reads only)'); x.add_argument('--package', required=True); x.add_argument('--expect-identity', required=True)
+    x = up.add_parser('preflight', help='what would happen; changes nothing'); x.add_argument('--from', dest='old', required=True); x.add_argument('--project', required=True, action='append')
+    x = up.add_parser('snapshot', help='verified copy of a project into a new folder'); x.add_argument('--project', required=True); x.add_argument('--to', required=True)
+    x = up.add_parser('select', help='make this installation the active one (needs the typed confirmation of the HUMAN)'); x.add_argument('--home', required=True); x.add_argument('--from', dest='old', required=True); x.add_argument('--project', required=True, action='append'); x.add_argument('--snapshot', required=True, action='append'); x.add_argument('--expect-identity', required=True); x.add_argument('--confirm', default='')
+    x = up.add_parser('verify', help='compare a project with its snapshot (reads only)'); x.add_argument('--project', required=True); x.add_argument('--snapshot', required=True)
+    x = up.add_parser('restore', help='copy a snapshot into a new folder'); x.add_argument('--snapshot', required=True); x.add_argument('--to', required=True)
+    x = up.add_parser('rollback', help='make the previous installation active again (needs the typed confirmation of the HUMAN)'); x.add_argument('--home', required=True); x.add_argument('--confirm', default='')
+    x = up.add_parser('status', help='which installation is active (reads only)'); x.add_argument('--home', required=True)
+    if argv and argv[0] == 'agent':  # one JSON object, also for a wrong command line; --project is accepted anywhere
+        argv = list(argv)
+        if '--from-launcher' in argv:  # scripts/studio.ps1: words arrive exactly, and nobody else names the start folder
+            try: given = json.loads(__import__('base64').b64decode(os.environ.get('SANDWICH_AGENT_ARGS', '')).decode('utf-8')); argv = ['agent', '--started-in', os.environ['SANDWICH_AGENT_STARTED'], *[str(x) for x in given]] if argv == ['agent', '--from-launcher'] and isinstance(given, list) else ['agent']
+            except (ValueError, KeyError): argv = ['agent']
+        if sum(x.startswith('--s') for x in argv) != 1: argv = ['agent']  # nobody else names the start folder
+        for word in ('--project', '--connection'):
+            if word in argv[:-1]: k = argv.index(word); v = argv[k:k + 2]; del argv[k:k + 2]; argv[1:1] = v
+        try: a = ap.parse_args(argv)
+        except SystemExit as ex:
+            if ex.code: print(json.dumps({'ok': False, 'error': 'USAGE', 'detail': 'status | list | describe <operation> | run <operation> key=value ... [--json-file FILE] [--project NAME] --connection CODE'}))
+            return ex.code
+    else: a = ap.parse_args(argv)
+    if a.cmd == 'agent': return agent(a)
+    try: out = run(a)
+    except Exception as ex:
+        print(f'sandwich-studio {a.cmd}: {problems.explain(ex)}', file=sys.stderr); return 2
+    print(json.dumps(out, indent=1, ensure_ascii=False, default=str)); return 0 if not (isinstance(out, dict) and out.get('overall') in ('BLOCKED', 'INTEGRITY_OR_MIGRATION_FAILURE', 'UNEXPECTED_APPLICATION_CHANGE', 'RECOVERABLE_INCOMPLETE_TRANSACTION')) else 1
+
+
+def read_json_file(f):
+    from . import actions
+    actions.need(f.is_file() and f.stat().st_size < 60000, 'JSON_FILE_INVALID: not found or too large')
+    try: return json.loads(f.read_bytes().decode('utf-8-sig'))
+    except ValueError: raise actions.ActionError('JSON_FILE_INVALID: save one JSON object as UTF-8')
+
+
+def agent(a):
+    """Always one JSON object on standard output; exit code 0 or 2."""
+    from . import actions, connection, problems
+    root = None; code = a.connection
+    try:
+        if a.sub == 'list': out = {'ok': True, **{k: v for k, v in actions.catalog().items() if k != 'operations'}, 'operations': {n: f"[{o['class']}] {o['does']}" for n, o in actions.catalog()['operations'].items()}, 'next': 'describe <operation>'}
+        elif a.sub == 'describe':
+            o = actions.catalog()['operations'].get(a.operation); actions.need(o is not None, 'OPERATION_UNKNOWN: see list'); out = {'ok': True, 'operation': a.operation, **o}
+        else:
+            root = actions.locate(a.started_in, a.project); pid = json.loads((root / 'sandwich-project.json').read_text(encoding='utf-8'))['project_id']; args = {}
+            if a.sub == 'run':
+                if a.json_file: f = actions.plain_path(str(Path(a.started_in).resolve() / a.json_file), 'json-file'); args = read_json_file(f); actions.need(isinstance(args, dict), 'ARGUMENTS_INVALID')
+                for x in a.arguments:
+                    k, sep, v = x.partition('='); actions.need(bool(sep) and k.isidentifier() and k not in args, 'ARGUMENTS_INVALID: use key=value, each once, quoted as a whole ("instruction=two words"). Text with double quotes: write all arguments as a JSON object in a file and use --json-file'); args[k] = v
+                for k in actions.PATHS:  # relative to where the agent was started
+                    if isinstance(args.get(k), str) and args[k] and not Path(args[k]).is_absolute(): args[k] = str(Path(a.started_in).resolve() / args[k])
+                given = args.pop('project_id', None); own = args.pop('connection', None); actions.need(not (own and code and own != code), 'CONNECTION_GIVEN_TWICE: give one connection'); code = code or own; connection.check(root, code); cls = actions.OPS.get(a.operation, {}).get('class')
+                actions.need(cls in (None, 'READ', 'PREVIEW') or given is not None, f'PROJECT_ID_REQUIRED: pass project_id={pid} to confirm that this is the project you mean')
+                pid = given or pid
+            f = connection.facts(root)
+            if a.sub == 'status' and not code: out = {'ok': True, 'operation': 'project.status', 'project_id': f['project_id'], 'result': {'connected': False, **f, 'studio_version': actions.VERSION, 'what_next': connection.HOW}}  # names the project; opens nothing
+            else:
+                out = actions.call(root, 'project.status' if a.sub == 'status' else a.operation, args, pid, code)
+                if a.sub == 'status': out['result'] = {'connected': True, **out['result']}
+            out = {'you_are_in': f'{connection.here(f)} - Sandwich Studio {actions.VERSION}', **out, 'project_folder': root.name}
+        print(json.dumps(out, indent=1, ensure_ascii=False, default=str)); return 0
+    except Exception as ex:
+        code, _, detail = problems.explain(ex, root).partition(':'); print(json.dumps({'ok': False, 'error': code.strip()[:200] or type(ex).__name__, 'detail': detail.strip()[:600], 'next': 'Look at the current state (status, page.show, lettering.show) before trying again.', **problems.guide(code.strip())}, indent=1, ensure_ascii=False)); return 2
+
+
+def run(a):
+    if hasattr(a, 'connection'):  # before the project is opened; one folder, named once
+        from . import connection
+        a.project = str(Path(a.project).resolve()); connection.check(a.project, a.connection)
+    if a.cmd in ('version', 'upgrade', 'project-note'):  # standard library only: these also work before the new version is installed
+        from . import upgrade
+        return upgrade.run(a)
+    from . import authoring, story, work_orders, workspace as ws
+    if a.cmd == 'doctor':
+        from . import doctor; return doctor.run(a.project, a.port)
+    if a.cmd == 'story':
+        if a.sub == 'validate':
+            m, files = story.read_package(a.package)
+            return {'valid': True, 'package_id': story.package_id(files), 'draft': [m['draft_id'], m['handoff_version']], 'declared_human_confirmation': m['human_confirmation'],
+                    'missing_optional': story.missing_optional(m), 'note': 'Valid is not approved. Import creates a proposal; HUMAN appoints it in the Studio.'}
+        if a.sub == 'import':
+            w = authoring.open_project(a.project); return story.Store(w.root).propose(a.package, actor='CLI_AGENT')
+        if a.sub == 'status':
+            w = ws.Workspace(a.project); v = w.story_versions() or {'current': None, 'proposals': [], 'versions': []}
+            return {'current': v['current'] and {'version_id': v['current']['version_id'], 'title': v['current']['manifest']['project_title']},
+                    'proposals': [{'proposal_id': p['proposal_id'], 'state': p['state'], 'draft': [p['manifest']['draft_id'], p['manifest']['handoff_version']], 'diff': p['diff'], 'consequences': p['consequences']} for p in v['proposals']],
+                    'versions': [x['version_id'] for x in v['versions']]}
+    if a.cmd == 'character':
+        if a.sub == 'add': return authoring.add_character(a.project, a.id, a.name, a.role, a.description)
+        return authoring.characters_from_story(a.project)
+    if a.cmd == 'reference': return authoring.add_reference(a.project, a.character, a.file)
+    if a.cmd == 'art': return authoring.import_art(a.project, a.file)
+    if a.cmd == 'page': return authoring.add_page(a.project, a.page, a.title, art=a.art, art_asset=a.art_asset, panels=a.panels, dialogue=a.dialogue, from_plan=a.from_plan, assign=a.assign)
+    if a.cmd == 'work-order':
+        w = ws.Workspace(a.project); o = work_orders.Orders(w)
+        if a.sub == 'prepare': return o.prepare(a.operation, a.page, a.note, actor='CLI_AGENT', language=a.language)
+        if a.sub == 'list': return o.list()
+        if a.sub == 'show': return o.show(a.id)
+        if a.sub == 'start': return o.start(a.id, actor='CLI_AGENT')
+        if a.sub == 'submit': return o.submit(a.id, a.result, actor='CLI_AGENT')
+        if a.sub == 'validate': return o.validate(a.id)
+    raise ValueError('UNKNOWN_COMMAND')

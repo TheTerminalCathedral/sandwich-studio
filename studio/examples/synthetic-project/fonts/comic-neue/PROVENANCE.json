@@ -1,0 +1,14 @@
+{
+ "family": "Comic Neue",
+ "release": "Version 2.003",
+ "license": "OFL-1.1",
+ "fonts": [
+  {
+   "filename": "ComicNeue-Regular.ttf",
+   "style": "Regular",
+   "sha256": "A0EE5A37C8B27C4DB0700137D928598B1E23B0089E1546A8961909176B779360",
+   "source_url": "https://raw.githubusercontent.com/google/fonts/869789e84da92782c144d83d69b64cec54905b5f/ofl/comicneue/ComicNeue-Regular.ttf"
+  }
+ ],
+ "license_source_url": "https://raw.githubusercontent.com/google/fonts/869789e84da92782c144d83d69b64cec54905b5f/ofl/comicneue/OFL.txt"
+}

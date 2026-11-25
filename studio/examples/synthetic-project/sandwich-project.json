@@ -1,0 +1,20 @@
+{
+ "schema": "SANDWICH_STUDIO_PROJECT/v0.1-EXPERIMENT",
+ "project_id": "DEMO_PROJECT_001",
+ "title": "Synthetic demo project",
+ "lettering": {
+  "style": {
+   "path": "lettering/LETTERING_STYLE.json",
+   "sha256": "61CE5728063FF664A1D4E4DAD543101D7896B300096BED5A6AB6CE326DBA5E21"
+  },
+  "font": {
+   "path": "fonts/comic-neue/ComicNeue-Regular.ttf",
+   "sha256": "A0EE5A37C8B27C4DB0700137D928598B1E23B0089E1546A8961909176B779360"
+  }
+ },
+ "pages": {
+  "PAGE_001": {
+   "workspace": "pages/PAGE_001"
+  }
+ }
+}

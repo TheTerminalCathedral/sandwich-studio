@@ -1,0 +1,305 @@
+"""Project authoring for a new user's own comic: characters, reference images, local artwork
+import and new pages built from the appointed (HUMAN-confirmed) story source.
+
+Rules:
+- Every write goes into the project folder and takes the project's writer lease, so it never runs while a Studio is
+  open on the same project (SINGLE_WORKSPACE_WRITER_ALREADY_RUNNING). Paths stay relative.
+- Imported files are read once, validated from those bytes (format, size, dimensions), copied into the project under
+  their SHA-256 and recorded with provenance. The original file is never modified, moved or opened for writing.
+- A new page takes its dialogue only from the appointed story version, text byte for byte, and records which story
+  version and dialogue ids it came from. Nothing is generated or invented.
+- Initial balloon positions, speaker targets and tails are MECHANICAL DEFAULTS (provenance DEFAULT_PLACEMENT), not a
+  design: HUMAN arranges them in the editor. The page format is fixed (one supported format, see PROJECTS.md)."""
+import contextlib, hashlib, io, json, os, re, subprocess, sys, time
+from pathlib import Path
+from sandwich_lettering import draft_store, safe_files
+from . import workspace as ws
+from . import problems, project_init
+from .story import Store, StoryError
+
+ART_TYPES = {'PNG': '.png', 'JPEG': '.jpg'}
+MAX_ART_BYTES = 40 * 1024 * 1024
+MAX_ART_PIXELS = 60_000_000
+MIN_SIDE, MAX_SIDE = 200, 12000
+PAGE_FORMAT = {'id': 'US_COMIC_6.625x10.25_BLEED', 'trim_pt': [477, 738], 'bleed_pt': [9, 9], 'art_rect_bleed_pt': [9.0, 9.0, 477.0, 738.0], 'dpi': 400}
+RECEIPT = 'BOLD_FACE_QUALIFICATION.json'
+CHAR_ID = re.compile(r'^[A-Z][A-Z0-9_]{1,47}$')
+
+
+class AuthoringError(ValueError):
+    pass
+
+
+def need(ok, code):
+    if not ok: raise AuthoringError(code)
+
+
+def sha(b): return hashlib.sha256(b).hexdigest().upper()
+
+
+HELD = None
+
+
+@contextlib.contextmanager
+def held(root):
+    """The caller already holds this project's writer lock."""
+    global HELD
+    HELD, old = Path(root).resolve(), HELD
+    try: yield
+    finally: HELD = old
+
+
+def open_project(root):
+    """Workspace + writer lease (refuses while a Studio or another authoring command holds the project)."""
+    from . import server
+    if HELD is not None and Path(root).resolve() == HELD: project_init.settle(root); return ws.Workspace(root)
+    w = ws.Workspace(root); server.take_writer_lease(w); return ws.Workspace(root)
+
+
+def read_image(src, max_bytes=MAX_ART_BYTES):
+    """Read a local image file ONCE and validate it from those bytes. Returns (bytes, format, (w, h))."""
+    from PIL import Image
+    p = Path(src); need(p.is_file(), 'IMAGE_FILE_MISSING'); need(p.stat().st_size <= max_bytes, 'IMAGE_FILE_TOO_LARGE')
+    with open(p, 'rb') as f: data = f.read(max_bytes + 1)
+    return read_image_bytes(data, max_bytes)
+
+
+def read_image_bytes(data, max_bytes=MAX_ART_BYTES):
+    """Validate image bytes already in memory (format, dimensions, full decode). Returns (bytes, format, (w, h))."""
+    from PIL import Image
+    need(len(data) <= max_bytes, 'IMAGE_FILE_TOO_LARGE')
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            fmt, size = im.format, im.size
+            need(fmt in ART_TYPES, 'IMAGE_FORMAT_UNSUPPORTED: PNG or JPEG only')
+            need(MIN_SIDE <= min(size) and max(size) <= MAX_SIDE and size[0] * size[1] <= MAX_ART_PIXELS, f'IMAGE_DIMENSIONS_OUT_OF_RANGE: {size[0]}x{size[1]}')
+            im.verify()
+        with Image.open(io.BytesIO(data)) as im: im.load()  # full decode; a truncated or corrupt file is refused here
+    except AuthoringError: raise
+    except Exception as ex: raise AuthoringError('IMAGE_UNREADABLE: ' + type(ex).__name__)
+    return data, fmt, size
+
+
+def upright(data):
+    """Artwork is placed by its stored pixels; a rotation flag would show it one way on screen and another way in the page."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(data)) as im: o = im.getexif().get(274)
+    except Exception: raise AuthoringError('IMAGE_METADATA_UNREADABLE: save a new copy of the image and use that copy')
+    need(o not in range(2, 9), 'IMAGE_IS_ROTATED_BY_EXIF: open the image, save an upright copy, and use that copy')
+
+
+def store_image(w, data, fmt, kind, original_name):
+    """Copy validated bytes into assets/<kind>/<SHA>.<ext> (content-addressed, never overwritten) + provenance line."""
+    if kind == 'art': upright(data)
+    h = sha(data); rel = f'assets/{kind}/{h}{ART_TYPES[fmt]}'; dest = w.root / rel; w.within(dest.parent, 'asset folder')
+    with safe_files.folder(dest.parent): pass
+    if dest.exists(): need(sha(dest.read_bytes()) == h, 'ASSET_EXISTS_WITH_OTHER_BYTES')
+    else: safe_files.put(dest, data)
+    log = w.root / 'assets' / 'IMPORTS.jsonl'
+    draft_store.append(log, json.dumps({'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'kind': kind, 'path': rel, 'sha256': h, 'format': fmt, 'original_name': Path(original_name).name[:120],
+                            'note': 'copied from a user-selected local file; the original was not modified'}, ensure_ascii=False).encode('utf-8'))
+    return {'path': rel, 'sha256': h}
+
+
+def import_art(root, src):
+    w = open_project(root); data, fmt, size = read_image(src); r = store_image(w, data, fmt, 'art', src); return dict(r, dimensions=list(size), format=fmt)
+
+
+# ---- characters / masters --------------------------------------------------------------------------------------
+def _masters(w):
+    p = w.path(w.studio['masters']['path']); return p, json.loads(p.read_text(encoding='utf-8'))
+
+
+def _save(w, masters=None):
+    project_init.save_config(w.root, w.config, masters)
+
+
+def add_character(root, cid, name, role=None, description=None):
+    w = open_project(root); need(CHAR_ID.match(cid or '') is not None, 'CHARACTER_ID_INVALID'); need(isinstance(name, str) and name.strip() and len(name) <= 120, 'CHARACTER_NAME_INVALID')
+    _, m = _masters(w); need(cid not in m['masters'], 'CHARACTER_EXISTS: never overwritten')
+    m['masters'][cid] = {'name': name, 'role': role or '', 'description': description or '', 'assets': []}; _save(w, m); return {'character': cid}
+
+
+def characters_from_story(root):
+    """Add the appointed story's characters that the project does not have yet (never overwrites an existing entry)."""
+    w = open_project(root); cur = Store(w.root).current(); need(cur is not None, 'NO_APPOINTED_STORY_SOURCE')
+    _, m = _masters(w); added = []; skipped = []
+    for c in cur['version']['manifest']['characters']:
+        cid = c['id'].replace('-', '_')
+        if not CHAR_ID.match(cid) or cid in m['masters']: skipped.append({'story_id': c['id'], 'reason': 'EXISTS' if cid in m['masters'] else 'ID_NOT_USABLE_AS_CHARACTER_ID'}); continue
+        m['masters'][cid] = {'name': c['name'], 'role': c.get('role') or '', 'description': c.get('description') or '', 'assets': [],
+                             'story_source': {'version_id': cur['version_id'], 'character_id': c['id']}}; added.append(cid)
+    _save(w, m); return {'added': added, 'skipped': skipped, 'story_version': cur['version_id']}
+
+
+def add_reference(root, cid, src):
+    w = open_project(root); _, m = _masters(w); need(cid in m['masters'], 'CHARACTER_NOT_FOUND')
+    data, fmt, _ = read_image(src, 20 * 1024 * 1024); r = store_image(w, data, fmt, 'masters', src)
+    if r not in m['masters'][cid]['assets']: m['masters'][cid]['assets'].append(r)
+    _save(w, m); return {'character': cid, 'asset': r}
+
+
+# ---- pages -------------------------------------------------------------------------------------------------------
+def _panels(spec, size):
+    w, h = size
+    if not spec: return {'P1': [0, 0, w, h]}
+    out = {}
+    for i, part in enumerate(spec.split(';'), 1):
+        try: x, y, bw, bh = [int(v) for v in part.split(',')]
+        except ValueError: raise AuthoringError('PANELS_INVALID: use x,y,w,h;x,y,w,h in artwork pixels')
+        need(x >= 0 and y >= 0 and bw >= 40 and bh >= 40 and x + bw <= w and y + bh <= h, f'PANEL_OUTSIDE_ARTWORK: P{i}'); out[f'P{i}'] = [x, y, bw, bh]
+    need(len(out) <= 12, 'TOO_MANY_PANELS'); return out
+
+
+def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialogue=None, from_plan=False, assign=None, python=None):
+    w = open_project(root); need(ws.PAGE_ID.match(page_id or '') is not None, 'PAGE_ID_INVALID'); need(page_id not in w.config['pages'], 'PAGE_EXISTS: never overwritten')
+    need(isinstance(title, str) and title.strip() and len(title) <= 120, 'PAGE_TITLE_INVALID')
+    cur = Store(w.root).current(); need(cur is not None, 'NO_APPOINTED_STORY_SOURCE: confirm a story handoff in the Studio first')
+    man = cur['version']['manifest']; idx = {d['id']: dict(d, scene=s['id']) for s in man['scenes'] for d in s.get('dialogue', [])}
+    chars = {c['id']: c for c in man['characters']}
+    if from_plan:
+        plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None); need(plan is not None, 'PAGE_NOT_IN_STORY_PAGE_PLAN')
+        ids = list(plan.get('dialogue', []))
+    else: ids = [x for x in (dialogue or '').split(',') if x]
+    need(ids and len(ids) == len(set(ids)) and len(ids) <= 40, 'PAGE_DIALOGUE_SELECTION_INVALID'); need(all(i in idx for i in ids), 'PAGE_DIALOGUE_NOT_IN_APPOINTED_STORY')
+    need((art is None) != (art_asset is None), 'GIVE_EITHER_ART_OR_ART_ASSET')
+    if art: data, fmt, size = read_image(art); a = store_image(w, data, fmt, 'art', art)
+    else:
+        p = w.path(art_asset, 'artwork asset'); need(p.is_file(), 'ART_ASSET_MISSING'); data, fmt, size = read_image(p); upright(data); a = {'path': art_asset, 'sha256': sha(data)}
+        need(Path(art_asset).name.startswith(a['sha256']), 'ART_ASSET_NAME_NOT_CONTENT_ADDRESSED')
+    boxes = _panels(panels, size); amap = {}
+    for part in (assign or '').split(','):
+        if part:
+            k, _, v = part.partition('='); need(k in ids and v in boxes, 'ASSIGN_INVALID: use DIALOGUE_ID=P2'); amap[k] = v
+    font = w.config['lettering']['font']; style = w.config['lettering']['style']
+    from fontTools.ttLib import TTFont
+    cmap = TTFont(w.path(font['path'])).getBestCmap(); corpus = ''.join(idx[i]['text'] for i in ids)
+    missing = sorted({ch for ch in corpus if ord(ch) not in cmap and ch not in '\n'}); need(not missing, 'FONT_MISSING_GLYPHS: ' + ''.join(missing)[:40])
+    W_, H_ = size; ax, ay, aw, ah = PAGE_FORMAT['art_rect_bleed_pt']; s = min(aw / W_, ah / H_); ox = ax + (aw - W_ * s) / 2; oy = ay + (ah - H_ * s) / 2
+    reg = {'schema': 'SANDWICH_PAGE_REGISTRATION/v0.1', 'status': 'USER_ARTWORK', 'currentness': 'CURRENT_AT_CREATION', 'source': a, 'source_dimensions': [W_, H_],
+           'art_rect_bleed_pt': [round(ox, 4), round(oy, 4), round(W_ * s, 4), round(H_ * s, 4)],
+           'source_to_trim_pt': {'mode': 'UNIFORM_CONTAIN_NO_STRETCH', 'scale': [s, s], 'translation': [round(ox, 4), round(oy, 4)], 'crop': None, 'aspect_correction': 1},
+           'production': {'trim_pt': PAGE_FORMAT['trim_pt'], 'bleed_pt': PAGE_FORMAT['bleed_pt'], 'dpi': PAGE_FORMAT['dpi'], 'format': PAGE_FORMAT['id']},
+           'panels': {k: {'source_bounds': b, 'dimensions_pt': [b[2] * s, b[3] * s], 'origin_bleed_pt': [ox + b[0] * s, oy + b[1] * s]} for k, b in boxes.items()}}
+    regions, balloons, entries, src_entries = [], [], [], []
+    per_panel = {}
+    for n, did in enumerate(ids, 1):
+        d = idx[did]; panel = amap.get(did, 'P1'); per_panel.setdefault(panel, []).append((n, d))
+    for panel, items in per_panel.items():
+        pw, ph = reg['panels'][panel]['dimensions_pt']; speakers = list(dict.fromkeys(d['speaker'] for _, d in items))
+        for k, sp in enumerate(speakers):  # placeholder speaker targets, spread along the lower part of the panel
+            bw = min(30.0, pw / (len(speakers) + 1)); cx = pw * (k + 1) / (len(speakers) + 1)
+            regions.append({'id': f'{panel}_{sp}_TARGET'.replace('-', '_'), 'panel': panel, 'kind': 'SPEAKER_TARGET', 'bbox_pt': [round(cx - bw / 2, 4), round(ph * .62, 4), round(bw, 4), round(min(30.0, ph * .2), 4)],
+                            'authority': 'DEFAULT_PLACEHOLDER_NOT_REVIEWED'})
+        for j, (n, d) in enumerate(items):
+            width = max(60.0, min(150.0, pw - 16)); x = 8 + (j % 2) * max(0.0, min(pw - width - 16, pw / 2)); y = 8 + (j // 2) * 46.0
+            bid = f'{page_id}_{panel}_B{n}'; who = chars[d['speaker']]['name']
+            entries.append({'entry_id': bid, 'panel': int(panel[1:]), 'reading_order': n, 'speaker': who, 'text': d['text']})
+            src_entries.append({'entry_id': bid, 'story_dialogue_id': d['id'], 'speaker_id': d['speaker'], 'text': d['text']})
+            balloons.append({'id': bid, 'panel': panel, 'speaker': who, 'text': d['text'], 'order': n, 'target_id': f'{panel}_{d["speaker"]}_TARGET'.replace('-', '_'),
+                             'origin_micropt': [round(x * 1e6), round(min(y, max(8.0, ph - 40)) * 1e6)], 'width_micropt': round(width * 1e6), 'tail_tip_micropt': None, 'body_scale_ppm': 1000000,
+                             'locks': {'position': False, 'width': False, 'tail_tip': False, 'tail_attachment': False, 'body_scale': False}, 'protected_properties': [],
+                             'provenance': {'position': 'DEFAULT_PLACEMENT', 'width': 'DEFAULT_PLACEMENT', 'tail_tip': 'AUTO', 'dialogue': 'STORY_SOURCE', 'auto_eligible': True},
+                             'expressive': {'balloon_style': 'NORMAL', 'spans': [], 'text_sha256': sha(d['text'].encode())}})
+    page = w.root / 'pages' / page_id
+    try:
+        if page.is_dir() and not (page / 'draft' / 'head.json').exists() and not (page / 'exports').exists(): safe_files.move(page, page.with_name(f'.incomplete-{page_id}-{time.time_ns()}'))  # an interrupted page creation; kept aside
+    except OSError as ex: raise AuthoringError('PAGE_NOT_CREATED: the folder of an earlier attempt is still in use, so this attempt did not start. Nothing was changed and your work is safe. ' + problems.explain(ex)) from None
+    need(not page.exists(), 'PAGE_FOLDER_EXISTS: a folder for this page is already there but the project does not use it. Nothing was changed; choose another page id.')
+    try:
+        with safe_files.folder(page.parent): page.mkdir()
+    except OSError as ex: raise AuthoringError('PAGE_NOT_CREATED: its folder could not be made. Nothing was changed and your work is safe. ' + problems.explain(ex)) from None
+    try:
+        return _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python)
+    except BaseException as ex:  # the page counts from the last step on, and only then
+        try: there = page_id in json.loads((w.root / 'sandwich-project.json').read_bytes().decode('utf-8'))['pages']
+        except (OSError, ValueError, KeyError, TypeError): raise AuthoringError('PAGE_STATE_UNKNOWN: creating the page was interrupted and the project file cannot be read now. Your earlier work is safe. Close programs that use the project, run status and look whether the page is there before you try again.') from None
+        if there: raise  # it was committed: never take a page away
+        import shutil
+        shutil.rmtree(page, ignore_errors=True)
+        if isinstance(ex, (OSError, project_init.InitError, AuthoringError, subprocess.TimeoutExpired)):
+            why = 'the lettering fonts could not be checked in time.' if isinstance(ex, subprocess.TimeoutExpired) else problems.explain(ex)
+            raise AuthoringError(('PAGE_NOT_CREATED: the page was not added. Your work is safe and unchanged. Solve this, then create the page again: ' + why)[:560]) from None
+        raise
+
+
+CHECK = 'TEMPORARY_PAGE_CHECK.txt'
+
+
+def copy_file(src, dst):
+    import shutil
+    try: shutil.copyfile(src, dst)
+    except OSError as ex:
+        if ex.filename is None: ex.filename = str(src)  # a part of it is locked: Windows does not name the file
+        raise
+
+
+def copy_folder(src, dst, skip=lambda name: False):
+    """Copy ordinary files. The first file that cannot be read is the error, under its own name."""
+    dst.mkdir(parents=True, exist_ok=True)
+    for x in sorted(Path(src).iterdir()):
+        if skip(x.name): continue
+        need(not safe_files.is_link(x), 'LINK_REFUSED: ' + x.name + ' is a link')
+        copy_folder(x, dst / x.name) if x.is_dir() else copy_file(x, dst / x.name)
+
+
+def qualify(w, page_id, config, python=None):
+    """The lettering font check of one page, made in a separate copy of what it needs, so that the project only ever
+    receives a whole result. `config` is the project as it will be with this page. Returns the bytes of the result."""
+    import shutil
+    cache = w.path('cache', 'cache'); cache.mkdir(exist_ok=True)
+    for x in cache.glob('page-check-*'):  # left by a check that was ended; only a folder that says itself that it is one
+        try: mine = not safe_files.is_link(x) and (x / CHECK).read_text(encoding='utf-8') == x.name
+        except (OSError, ValueError): mine = False
+        if mine: shutil.rmtree(x, ignore_errors=True)
+    with safe_files.work_folder(cache, 'page-check-') as t:
+        t = Path(t); (t / CHECK).write_text(t.name, encoding='utf-8')
+        for rel in ('sources/lettering', Path(config['lettering']['font']['path']).parent.as_posix(), Path(config['lettering']['style']['path']).parent.as_posix(), 'sources/story'):
+            if (w.root / rel).is_dir(): copy_folder(w.path(rel), t / rel)
+        src = w.root / 'pages' / page_id; copy_folder(src, t / 'pages' / page_id, lambda n: n in ('draft', 'exports', RECEIPT) or n.startswith('BOLD_FACE_QUALIFICATION.'))
+        art = json.loads((src / 'INITIAL_STATE.json').read_bytes())['registration']['source']['path']; (t / art).parent.mkdir(parents=True, exist_ok=True); copy_file(w.path(art), t / art)
+        for d in ws.DIRS: (t / d).mkdir(exist_ok=True)
+        project_init.write(t / 'sandwich-project.json', dict(config, pages={page_id: config['pages'][page_id]}))
+        r = subprocess.run([python or sys.executable, '-m', 'sandwich_lettering.qualify_faces', '--project', str(t), '--page', page_id], cwd=str(ws.PRODUCT_ROOT), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600)
+        need(r.returncode == 0, 'FACE_QUALIFICATION_FAILED: ' + ((r.stderr or '').strip().splitlines() or ['?'])[-1][:200])
+        out = (t / 'pages' / page_id / RECEIPT).read_bytes(); need(json.loads(out)['page'] == page_id, 'FACE_QUALIFICATION_FAILED: no result'); return out
+
+
+def complete_fonts(w):
+    """Under the writer lock: pages that earlier versions left without a whole font check result (an interrupted page
+    creation) get it now, so bold and italic work. Pages that have one are never touched."""
+    done, failed = [], []
+    for p in w.page_ids():
+        f = w.root / 'pages' / p / RECEIPT
+        try:
+            if f.is_file():
+                try:
+                    r = json.loads(f.read_bytes().decode('utf-8'))
+                    if isinstance(r, dict) and isinstance(r.get('faces'), dict): continue
+                except (ValueError, RecursionError): pass
+            elif os.path.lexists(f): continue
+            out = qualify(w, p, w.config)
+            if f.exists(): safe_files.move(f, f.with_name(f'BOLD_FACE_QUALIFICATION.damaged-{time.time_ns()}.json'))
+            draft_store.durable(f, out); done.append(p)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as ex: failed.append({'page': p, 'why': problems.explain(ex)[:200]})
+    return done, failed
+
+
+def _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python):
+    project_init.write(page / 'DIALOGUE_BINDING.json', {'schema': 'SANDWICH_DIALOGUE_BINDING/v0.1', 'page': page_id, 'entries': entries,
+                       'story_source': {'version_id': cur['version_id'], 'entries': src_entries}})
+    fonts_rel = Path(font['path']).parent.as_posix(); q_rel = f'sources/lettering/FONT_TEST_QUALIFICATION_{page_id}.json'
+    project_init.write(w.root / q_rel, [{'font_sha256': font['sha256'], 'status': 'QUALIFIED_FOR_TEST_USE', 'scope': 'GLYPH_COVERAGE_OF_PAGE_DIALOGUE_ONLY', 'corpus_sha256': sha(corpus.encode())}])
+    project_init.write(page / 'FONT_SOURCE_BINDING.json', {'scope': 'PROJECT_FONTS', 'qualified_regular_evidence': q_rel,
+                       'manifests': [{'path': fonts_rel + '/PROVENANCE.json', 'sha256': ws.sha(w.root / fonts_rel / 'PROVENANCE.json')}]})
+    project_init.write(page / 'INITIAL_STATE.json', {'schema': 'HUMAN_EXPRESSIVE_LETTERING_PLAN/v0.1-RESEARCH', 'page': page_id, 'status': 'TEST_ONLY', 'registration': reg,
+                       'registration_hash': ws.digest(reg), 'style': style, 'font': font, 'font_pt': json.loads(w.path(style['path']).read_text(encoding='utf-8'))['recommended_text_size']['value_pt'],
+                       'padding_pt': json.loads(w.path(style['path']).read_text(encoding='utf-8'))['recommended_padding_pt'],
+                       'expressive_overrides': {'font_family': {}, 'font_size_micropt': {}}, 'regions': regions, 'bubble_connections': {}, 'balloons': balloons})
+    order = max([p['order'] for p in w.config['pages'].values()] + [0]) + 1
+    w.config['pages'][page_id] = {'workspace': 'pages/' + page_id, 'title': title, 'order': order, 'story_beat': ', '.join(dict.fromkeys(idx[i]['scene'] for i in ids)),
+                                  'masters': [], 'story_source': {'version_id': cur['version_id'], 'dialogue': ids}}
+    draft_store.durable(page / RECEIPT, qualify(w, page_id, w.config, python))
+    _save(w)  # the page counts from here on, with everything it needs
+    return {'page': page_id, 'artwork': a, 'balloons': len(balloons), 'story_version': cur['version_id'], 'placement': 'DEFAULT_PLACEMENT (arrange in the editor)'}

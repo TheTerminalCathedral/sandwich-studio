@@ -1,0 +1,10 @@
+{
+ "scope": "PROJECT_TEST_FONTS",
+ "qualified_regular_evidence": "fonts/FONT_TEST_QUALIFICATION.json",
+ "manifests": [
+  {
+   "path": "fonts/comic-neue/PROVENANCE.json",
+   "sha256": "381684E1440987C86BE6F566087EBB84C9185CCE05C1A7A75BE92288F880645D"
+  }
+ ]
+}

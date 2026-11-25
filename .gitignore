@@ -1,0 +1,39 @@
+# Positive list: nothing at the top of this folder is tracked unless it is named here, so a comic or a snapshot placed
+# there is ignored. Inside the named folders, tools/verify_repository.py checks the exact files.
+/*
+!/.gitattributes
+!/.gitignore
+!/.github/
+!/AGENTS.md
+!/CHANGELOG.md
+!/CONTRIBUTING.md
+!/LICENSE
+!/NOTICE
+!/README.md
+!/docs/
+!/provenance/
+!/studio/
+!/tools/
+
+# Inside the allowed folders
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.env
+.env.*
+*.log
+*.lock
+!/studio/third_party/canvas-0.1.100.RECONSTRUCTED.Cargo.lock
+*.zip
+*.key
+*.pem
+*.tmp
+*.pending
+AGENT_CHANNEL.json
+AGENT_CONNECTION.json
+SERVICE_SESSION.json
+ACTIVE_STUDIO.json
+FACE_CATALOG.json
+DISTRIBUTION_MANIFEST.json
+!/provenance/*/DISTRIBUTION_MANIFEST.json

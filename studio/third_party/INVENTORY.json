@@ -1,0 +1,3589 @@
+{
+ "schema": "SANDWICH_THIRD_PARTY_INVENTORY/v1",
+ "scope": "Windows x64 native canvas stack used by the lettering core: @napi-rs/canvas 0.1.100 + @napi-rs/canvas-win32-x64-msvc 0.1.100",
+ "not_in_scope": [
+  "sharp 0.35.5 / @img/sharp-win32-x64 0.35.5 (libvips 8.18.7 and its bundled libraries): package-level only, see THIRD_PARTY_NOTICES.md",
+  "Python wheels (uharfbuzz, fonttools, pillow)"
+ ],
+ "status_values": [
+  "CONFIRMED_IN_DISTRIBUTION",
+  "CONFIRMED_IN_BUILD",
+  "SOURCE_DEPENDENCY_ONLY",
+  "LIKELY_BUT_UNVERIFIED",
+  "NOT_INCLUDED",
+  "UNKNOWN"
+ ],
+ "packages": [
+  {
+   "name": "@napi-rs/canvas",
+   "version": "0.1.100",
+   "integrity": "sha512-xglYA6q3XO5P3BNJYxVZ1IV7DLVjp1Py6nwag88YntrS+3vKHyYcMqXVS4ZztJmwz2uGvz1FWhI/4LgbR5uQDA==",
+   "license_declared": "MIT"
+  },
+  {
+   "name": "@napi-rs/canvas-win32-x64-msvc",
+   "version": "0.1.100",
+   "integrity": "sha512-MyT1j3mHC2+Lu4pBi9mKyMJhtP6U7k7EldY7sj/uS5gJA65gTXt8MefJQXLJo5d/vZbuWmfxzkEUNc/urV3pHA==",
+   "license_declared": "MIT",
+   "files": {
+    "skia.win32-x64-msvc.node": "0f76fb0648fbff832856f6ce202059fc3fa38be7ad925300e96935906ea11132",
+    "icudtl.dat": "9ae98c06cbb0ea43c5cd6b5725310c008c65e46072421a1118cb88e1de9a8b92"
+   },
+   "source_revision": "db337893b9b53483050ca7b24c6d306e4da06741",
+   "skia_revision": "fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "rust_toolchain": "1.94.1",
+   "target": "x86_64-pc-windows-msvc",
+   "engines": {
+    "node": ">= 10"
+   }
+  }
+ ],
+ "components": [
+  {
+   "name": "libaom",
+   "kind": "native",
+   "version": "3.11.0 (vendored in libaom-sys 0.17.2)",
+   "source_url": "https://aomedia.googlesource.com/aom",
+   "checksum": null,
+   "license_expression": "BSD-2-Clause + Alliance for Open Media Patent License 1.0 (PATENTS)",
+   "license_texts": [
+    "LICENSES/native-avif/libaom/LICENSE",
+    "LICENSES/native-avif/libaom/PATENTS"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED_WITH_PATENT_TERMS",
+   "unresolved": [
+    "Patent licence 1.0 includes a defensive termination clause; applicability needs HUMAN/legal review"
+   ],
+   "evidence": [
+    "E-BIN-AOM-VERSION",
+    "E-AOM-BUILDRS"
+   ]
+  },
+  {
+   "name": "libaom third_party/fastfeat",
+   "kind": "native",
+   "version": "as vendored in libaom 3.11.0",
+   "source_url": "https://aomedia.googlesource.com/aom",
+   "checksum": null,
+   "license_expression": "see reproduced file(s)",
+   "license_texts": [
+    "LICENSES/native-avif/libaom-third_party/fastfeat/LICENSE"
+   ],
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "compiled into the AV1 encoder/common code by libaom CMake when CONFIG_AV1_ENCODER is on (default); not separately visible in the stripped binary"
+   ],
+   "evidence": [
+    "E-AOM-CMAKE"
+   ]
+  },
+  {
+   "name": "libaom third_party/vector",
+   "kind": "native",
+   "version": "as vendored in libaom 3.11.0",
+   "source_url": "https://aomedia.googlesource.com/aom",
+   "checksum": null,
+   "license_expression": "see reproduced file(s)",
+   "license_texts": [
+    "LICENSES/native-avif/libaom-third_party/vector/LICENSE"
+   ],
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "compiled into the AV1 encoder/common code by libaom CMake when CONFIG_AV1_ENCODER is on (default); not separately visible in the stripped binary"
+   ],
+   "evidence": [
+    "E-AOM-CMAKE"
+   ]
+  },
+  {
+   "name": "libaom third_party/x86inc",
+   "kind": "native",
+   "version": "as vendored in libaom 3.11.0",
+   "source_url": "https://aomedia.googlesource.com/aom",
+   "checksum": null,
+   "license_expression": "see reproduced file(s)",
+   "license_texts": [
+    "LICENSES/native-avif/libaom-third_party/x86inc/LICENSE"
+   ],
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "compiled into the AV1 encoder/common code by libaom CMake when CONFIG_AV1_ENCODER is on (default); not separately visible in the stripped binary"
+   ],
+   "evidence": [
+    "E-AOM-CMAKE"
+   ]
+  },
+  {
+   "name": "libaom third_party/SVT-AV1",
+   "kind": "native",
+   "version": "as vendored in libaom 3.11.0",
+   "source_url": "https://aomedia.googlesource.com/aom",
+   "checksum": null,
+   "license_expression": "see reproduced file(s)",
+   "license_texts": [
+    "LICENSES/native-avif/libaom-third_party/SVT-AV1/LICENSE.md",
+    "LICENSES/native-avif/libaom-third_party/SVT-AV1/PATENTS.md"
+   ],
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED_WITH_PATENT_TERMS",
+   "unresolved": [
+    "compiled into the AV1 encoder/common code by libaom CMake when CONFIG_AV1_ENCODER is on (default); not separately visible in the stripped binary"
+   ],
+   "evidence": [
+    "E-AOM-CMAKE"
+   ]
+  },
+  {
+   "name": "libaom third_party/libyuv",
+   "kind": "native",
+   "version": "as vendored in libaom 3.11.0",
+   "source_url": "https://aomedia.googlesource.com/aom",
+   "checksum": null,
+   "license_expression": "n/a",
+   "license_texts": [],
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [
+    "libaom adds it only to example/tool targets (ENABLE_EXAMPLES=0, ENABLE_TOOLS=0) or with CONFIG_TUNE_BUTTERAUGLI (default 0); judged from build configuration, not from a rebuild"
+   ],
+   "evidence": [
+    "E-AOM-CMAKE"
+   ]
+  },
+  {
+   "name": "libaom third_party/libwebm",
+   "kind": "native",
+   "version": "as vendored in libaom 3.11.0",
+   "source_url": "https://aomedia.googlesource.com/aom",
+   "checksum": null,
+   "license_expression": "n/a",
+   "license_texts": [],
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [
+    "libaom adds it only to example/tool targets (ENABLE_EXAMPLES=0, ENABLE_TOOLS=0) or with CONFIG_TUNE_BUTTERAUGLI (default 0); judged from build configuration, not from a rebuild"
+   ],
+   "evidence": [
+    "E-AOM-CMAKE"
+   ]
+  },
+  {
+   "name": "libavif",
+   "kind": "native",
+   "version": "1.0.4 (vendored in libavif-sys 0.17.0)",
+   "source_url": "https://github.com/AOMediaCodec/libavif",
+   "checksum": null,
+   "license_expression": "BSD-2-Clause (file also contains third-party notices)",
+   "license_texts": [
+    "LICENSES/native-avif/libavif/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-BIN-AVIF-STRINGS",
+    "E-AVIF-BUILDRS"
+   ]
+  },
+  {
+   "name": "mimalloc",
+   "kind": "native",
+   "version": "2.3.1 (vendored in libmimalloc-sys2 0.1.54, v2 tree; feature v3 not enabled)",
+   "source_url": "https://github.com/microsoft/mimalloc",
+   "checksum": null,
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/mimalloc/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "version taken from the vendored source header; the binary carries no version string"
+   ],
+   "evidence": [
+    "E-BIN-MIMALLOC",
+    "E-MIMALLOC-BUILDRS"
+   ]
+  },
+  {
+   "name": "@napi-rs/canvas (Rust crate \"canvas\" + skia-c wrapper)",
+   "kind": "native",
+   "version": "0.1.100 @ db337893b9b53483050ca7b24c6d306e4da06741",
+   "source_url": "https://github.com/Brooooooklyn/canvas",
+   "checksum": null,
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/native-canvas/napi-rs-canvas/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-NPM-PROVENANCE",
+    "E-PE"
+   ]
+  },
+  {
+   "name": "Skia (core, PDF, SVG, Skottie, SkParagraph, SkShaper, SkUnicode, skcms, SkSL)",
+   "kind": "native",
+   "version": "fe2718df5f53a681087be6f0539045ca1b4b8c09 (m148)",
+   "source_url": "https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "BSD-3-Clause",
+   "license_texts": [
+    "LICENSES/native-canvas/skia/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-SKIA-PATHS"
+   ]
+  },
+  {
+   "name": "ICU (code + icudtl.dat)",
+   "kind": "native",
+   "version": "74.2 (data icudt74l)",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "Unicode-3.0 (+ third-party data terms in the same file)",
+   "license_texts": [
+    "LICENSES/native-canvas/icu/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-ICU",
+    "E-ICUDAT"
+   ]
+  },
+  {
+   "name": "FreeType",
+   "kind": "native",
+   "version": "Skia DEPS 264b5fbf",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "FTL OR GPL-2.0-or-later (licensee choice)",
+   "license_texts": [
+    "LICENSES/native-canvas/freetype/LICENSE.TXT",
+    "LICENSES/native-canvas/freetype/FTL.TXT",
+    "LICENSES/native-canvas/freetype/GPLv2.TXT"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "dual licence: the option relied on is a HUMAN/legal decision"
+   ],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-FREETYPE"
+   ]
+  },
+  {
+   "name": "HarfBuzz",
+   "kind": "native",
+   "version": "Skia DEPS 9cb1fee5",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "MIT-Modern-Variant (\"Old MIT\")",
+   "license_texts": [
+    "LICENSES/native-canvas/harfbuzz/COPYING"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-HARFBUZZ"
+   ]
+  },
+  {
+   "name": "Expat",
+   "kind": "native",
+   "version": "Skia DEPS 6154446f",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/native-canvas/expat/COPYING"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-EXPAT"
+   ]
+  },
+  {
+   "name": "libjpeg-turbo",
+   "kind": "native",
+   "version": "3.1.0",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "IJG AND BSD-3-Clause AND Zlib",
+   "license_texts": [
+    "LICENSES/native-canvas/libjpeg-turbo/LICENSE.md",
+    "LICENSES/native-canvas/libjpeg-turbo/README.ijg"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-JPEG"
+   ]
+  },
+  {
+   "name": "libpng",
+   "kind": "native",
+   "version": "1.6.56",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "libpng-2.0",
+   "license_texts": [
+    "LICENSES/native-canvas/libpng/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-PNG"
+   ]
+  },
+  {
+   "name": "libwebp",
+   "kind": "native",
+   "version": "Skia DEPS 845d5476",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "BSD-3-Clause + patent grant",
+   "license_texts": [
+    "LICENSES/native-canvas/libwebp/COPYING",
+    "LICENSES/native-canvas/libwebp/PATENTS"
+   ],
+   "inclusion_status": "CONFIRMED_IN_BUILD",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "no libwebp-unique string in the stripped binary; \"VP8L\" markers are not unique to libwebp"
+   ],
+   "evidence": [
+    "E-SKIA-LIBS"
+   ]
+  },
+  {
+   "name": "Wuffs",
+   "kind": "native",
+   "version": "Skia DEPS e3f919cc",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "Apache-2.0",
+   "license_texts": [
+    "LICENSES/native-canvas/wuffs/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-WUFFS"
+   ]
+  },
+  {
+   "name": "zlib (Chromium copy, incl. Chromium SIMD/optimisation files)",
+   "kind": "native",
+   "version": "1.3.0.1 (Skia DEPS 646b7f56)",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "Zlib AND BSD-3-Clause (Chromium-authored files)",
+   "license_texts": [
+    "LICENSES/native-canvas/zlib/LICENSE",
+    "LICENSES/native-canvas/zlib/CHROMIUM_LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "Chromium-authored files (cpu_features.c, crc32_simd.c, contrib/optimizations/*) point to the Chromium source repository LICENSE, which is not pinned by Skia; reproduced from chromium/src @ 0b7aaa4be0a3a541f4bb4af578cd372ac7399c4a (main at fetch time, 2026-11-20)"
+   ],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-ZLIB",
+    "E-ZLIB-CHROMIUM"
+   ]
+  },
+  {
+   "name": "libjxl (decoder)",
+   "kind": "native",
+   "version": "Skia DEPS a205468b",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "BSD-3-Clause + patent grant",
+   "license_texts": [
+    "LICENSES/native-canvas/libjxl/LICENSE",
+    "LICENSES/native-canvas/libjxl/PATENTS"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-JXL"
+   ]
+  },
+  {
+   "name": "Highway",
+   "kind": "native",
+   "version": "Skia DEPS 42436025",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "Apache-2.0",
+   "license_texts": [
+    "LICENSES/native-canvas/highway/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_BUILD",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "2 objects in the Skia library; no unique string in the stripped binary"
+   ],
+   "evidence": [
+    "E-SKIA-LIBS"
+   ]
+  },
+  {
+   "name": "Brotli (decoder)",
+   "kind": "native",
+   "version": "Skia DEPS 6d03dfbe",
+   "source_url": "see Skia DEPS at https://github.com/google/skia/tree/fe2718df5f53a681087be6f0539045ca1b4b8c09",
+   "checksum": null,
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/native-canvas/brotli/LICENSE"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-SKIA-LIBS",
+    "E-BIN-BROTLI"
+   ]
+  },
+  {
+   "name": "Rust standard library (std/core/alloc, panic_unwind, unwind)",
+   "kind": "native",
+   "version": "1.94.1 (rustc e408947bfd200af42db322daf0fadfe7e26d3bd1)",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1",
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0 (see COPYRIGHT for exceptions)",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-BIN-RUSTC",
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "Microsoft Visual C++ runtime (vcruntime) and C++ standard library (statically linked, +crt-static)",
+   "kind": "native",
+   "version": "MSVC; linker 14.44; Rich header lists object builds 33145, 35207 and 35225 (more than one toolset version)",
+   "source_url": "https://visualstudio.microsoft.com/",
+   "checksum": null,
+   "license_expression": "Microsoft proprietary redistribution terms (not reproduced); MSVC STL source is published as Apache-2.0 WITH LLVM-exception",
+   "license_texts": [],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "MISSING_HUMAN_REVIEW",
+   "unresolved": [
+    "static CRT/STL code is inside the binary (no vcruntime/msvcp/ucrtbase imports); the applicable Microsoft distributable-code terms were not retrieved and need HUMAN/legal review"
+   ],
+   "evidence": [
+    "E-PE"
+   ]
+  },
+  {
+   "name": "Universal C Runtime (UCRT), statically linked (+crt-static)",
+   "kind": "native",
+   "version": "Windows SDK version not determined",
+   "source_url": "https://learn.microsoft.com/cpp/windows/universal-crt-deployment",
+   "checksum": null,
+   "license_expression": "Windows SDK licence terms (not reproduced)",
+   "license_texts": [],
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "MISSING_HUMAN_REVIEW",
+   "unresolved": [
+    "no ucrtbase/api-ms-win-crt imports, so the UCRT is linked statically; the applicable Windows SDK terms were not retrieved and need HUMAN/legal review"
+   ],
+   "evidence": [
+    "E-PE"
+   ]
+  },
+  {
+   "name": "LLVM/clang runtime pieces used when compiling Skia with clang-cl",
+   "kind": "native",
+   "version": "unknown",
+   "source_url": "https://llvm.org",
+   "checksum": null,
+   "license_expression": "Apache-2.0 WITH LLVM-exception (if present)",
+   "license_texts": [],
+   "inclusion_status": "UNKNOWN",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "NOT_DETERMINED",
+   "unresolved": [
+    "Skia was compiled with clang-cl; whether any compiler-rt objects were linked is not determinable from the stripped binary"
+   ],
+   "evidence": [
+    "E-SKIA-BUILD-FLAGS"
+   ]
+  },
+  {
+   "name": "aho-corasick",
+   "kind": "rust-crate",
+   "version": "1.1.4",
+   "source_url": "https://crates.io/crates/aho-corasick/1.1.4",
+   "repository": "https://github.com/BurntSushi/aho-corasick",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "ddd31a130427c27518df266943a5308ed92d4b226cc639f5a8f1002816174301"
+   },
+   "license_expression": "Unlicense OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/aho-corasick-1.1.4/COPYING",
+    "LICENSES/rust-crates/aho-corasick-1.1.4/LICENSE-MIT",
+    "LICENSES/rust-crates/aho-corasick-1.1.4/UNLICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "anyhow",
+   "kind": "rust-crate",
+   "version": "1.0.102",
+   "source_url": "https://crates.io/crates/anyhow/1.0.102",
+   "repository": "https://github.com/dtolnay/anyhow",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "7f202df86484c868dbad7eaa557ef785d5c66295e41b460ef922eca0723b842c"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/anyhow-1.0.102/LICENSE-APACHE",
+    "LICENSES/rust-crates/anyhow-1.0.102/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "base64-simd",
+   "kind": "rust-crate",
+   "version": "0.8.0",
+   "source_url": "https://crates.io/crates/base64-simd/0.8.0",
+   "repository": "https://github.com/Nugine/simd",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "339abbe78e73178762e23bea9dfd08e697eb3f3301cd4be981c0f78ba5859195"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/base64-simd-0.8.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "bitflags",
+   "kind": "rust-crate",
+   "version": "2.11.1",
+   "source_url": "https://crates.io/crates/bitflags/2.11.1",
+   "repository": "https://github.com/bitflags/bitflags",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "c4512299f36f043ab09a583e57bceb5a5aab7a73db1805848e8fef3c9e8c78b3"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/bitflags-2.11.1/LICENSE-APACHE",
+    "LICENSES/rust-crates/bitflags-2.11.1/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "bytemuck",
+   "kind": "rust-crate",
+   "version": "1.25.0",
+   "source_url": "https://crates.io/crates/bytemuck/1.25.0",
+   "repository": "https://github.com/Lokathor/bytemuck",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "c8efb64bd706a16a1bdde310ae86b351e4d21550d98d056f22f8a7f7a2183fec"
+   },
+   "license_expression": "Zlib OR Apache-2.0 OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/bytemuck-1.25.0/LICENSE-APACHE",
+    "LICENSES/rust-crates/bytemuck-1.25.0/LICENSE-MIT",
+    "LICENSES/rust-crates/bytemuck-1.25.0/LICENSE-ZLIB"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "byteorder",
+   "kind": "rust-crate",
+   "version": "1.5.0",
+   "source_url": "https://crates.io/crates/byteorder/1.5.0",
+   "repository": "https://github.com/BurntSushi/byteorder",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
+   },
+   "license_expression": "Unlicense OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/byteorder-1.5.0/COPYING",
+    "LICENSES/rust-crates/byteorder-1.5.0/LICENSE-MIT",
+    "LICENSES/rust-crates/byteorder-1.5.0/UNLICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "cc",
+   "kind": "rust-crate",
+   "version": "1.2.61",
+   "source_url": "https://crates.io/crates/cc/1.2.61",
+   "repository": "https://github.com/rust-lang/cc-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "d16d90359e986641506914ba71350897565610e87ce0ad9e6f28569db3dd5c6d"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "cfb",
+   "kind": "rust-crate",
+   "version": "0.7.3",
+   "source_url": "https://crates.io/crates/cfb/0.7.3",
+   "repository": "https://github.com/mdsteele/rust-cfb",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "d38f2da7a0a2c4ccf0065be06397cc26a81f4e528be095826eee9d4adbb8c60f"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/cfb-0.7.3/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "cmake",
+   "kind": "rust-crate",
+   "version": "0.1.58",
+   "source_url": "https://crates.io/crates/cmake/0.1.58",
+   "repository": "https://github.com/rust-lang/cmake-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "color_quant",
+   "kind": "rust-crate",
+   "version": "1.1.0",
+   "source_url": "https://crates.io/crates/color_quant/1.1.0",
+   "repository": "https://github.com/image-rs/color_quant.git",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/color_quant-1.1.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "convert_case",
+   "kind": "rust-crate",
+   "version": "0.11.0",
+   "source_url": "https://crates.io/crates/convert_case/0.11.0",
+   "repository": "https://github.com/rutrum/convert-case",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "affbf0190ed2caf063e3def54ff444b449371d55c58e513a95ab98eca50adb49"
+   },
+   "license_expression": "MIT",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "cssparser",
+   "kind": "rust-crate",
+   "version": "0.37.0",
+   "source_url": "https://crates.io/crates/cssparser/0.37.0",
+   "repository": "https://github.com/servo/rust-cssparser",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "8c9cdaae01d5ed7882b04d795e7f752f46ff52d2fa3b50a20d28c464510bba98"
+   },
+   "license_expression": "MPL-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/cssparser-0.37.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "MPL-2.0 file-level copyleft: source-availability and notice terms for the covered files need HUMAN/legal review for binary redistribution"
+   ],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "cssparser-color",
+   "kind": "rust-crate",
+   "version": "0.5.0",
+   "source_url": "https://crates.io/crates/cssparser-color/0.5.0",
+   "repository": "https://github.com/servo/rust-cssparser",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "bbaa233e1dcd9c13a5d3e3a8a2c0f5a727bac380398345dbcb31db4597edc86b"
+   },
+   "license_expression": "MPL-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/cssparser-color-0.5.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "MPL-2.0 file-level copyleft: source-availability and notice terms for the covered files need HUMAN/legal review for binary redistribution"
+   ],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "cssparser-macros",
+   "kind": "rust-crate",
+   "version": "0.7.0",
+   "source_url": "https://crates.io/crates/cssparser-macros/0.7.0",
+   "repository": "https://github.com/servo/rust-cssparser",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "10a2a99df6e410a8ff4245aa2006499ea662245f967cc7c0a38c83ef8eb44dbf"
+   },
+   "license_expression": "MPL-2.0",
+   "license_texts": [],
+   "role": "PROC_MACRO",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "ctor",
+   "kind": "rust-crate",
+   "version": "0.10.1",
+   "source_url": "https://crates.io/crates/ctor/0.10.1",
+   "repository": "https://github.com/mmastrac/rust-ctor",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "83cf0d42651b16c6dfe68685716d18480d18a9c39c62d76e8cf3eb6ed5d8bcbf"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/ctor-0.10.1/LICENSE-APACHE",
+    "LICENSES/rust-crates/ctor-0.10.1/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "ctor-proc-macro",
+   "kind": "rust-crate",
+   "version": "0.0.13",
+   "source_url": "https://crates.io/crates/ctor-proc-macro/0.0.13",
+   "repository": "https://github.com/mmastrac/rust-ctor",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "7a949c44fcacbbbb7ada007dc7acb34603dd97cd47de5d054f2b6493ecebb483"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [],
+   "role": "PROC_MACRO",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "dtoa",
+   "kind": "rust-crate",
+   "version": "1.0.11",
+   "source_url": "https://crates.io/crates/dtoa/1.0.11",
+   "repository": "https://github.com/dtolnay/dtoa",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/dtoa-1.0.11/LICENSE-APACHE",
+    "LICENSES/rust-crates/dtoa-1.0.11/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "dtoa-short",
+   "kind": "rust-crate",
+   "version": "0.3.5",
+   "source_url": "https://crates.io/crates/dtoa-short/0.3.5",
+   "repository": "https://github.com/upsuper/dtoa-short",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87"
+   },
+   "license_expression": "MPL-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/dtoa-short-0.3.5/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "MPL-2.0 file-level copyleft: source-availability and notice terms for the covered files need HUMAN/legal review for binary redistribution"
+   ],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "dtor",
+   "kind": "rust-crate",
+   "version": "0.8.1",
+   "source_url": "https://crates.io/crates/dtor/0.8.1",
+   "repository": "https://github.com/mmastrac/rust-ctor",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/dtor-0.8.1/LICENSE-APACHE",
+    "LICENSES/rust-crates/dtor-0.8.1/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "dtor-proc-macro",
+   "kind": "rust-crate",
+   "version": "0.0.13",
+   "source_url": "https://crates.io/crates/dtor-proc-macro/0.0.13",
+   "repository": "https://github.com/mmastrac/rust-ctor",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "2647271c92754afcb174e758003cfd1cbf1e43e5a7853d7b1813e63e19e39a73"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [],
+   "role": "PROC_MACRO",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "fastrand",
+   "kind": "rust-crate",
+   "version": "2.4.1",
+   "source_url": "https://crates.io/crates/fastrand/2.4.1",
+   "repository": "https://github.com/smol-rs/fastrand",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "find-msvc-tools",
+   "kind": "rust-crate",
+   "version": "0.1.9",
+   "source_url": "https://crates.io/crates/find-msvc-tools/0.1.9",
+   "repository": "https://github.com/rust-lang/cc-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "fnv",
+   "kind": "rust-crate",
+   "version": "1.0.7",
+   "source_url": "https://crates.io/crates/fnv/1.0.7",
+   "repository": "https://github.com/servo/rust-fnv",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
+   },
+   "license_expression": "Apache-2.0 / MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/fnv-1.0.7/LICENSE-APACHE",
+    "LICENSES/rust-crates/fnv-1.0.7/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "8b147ee9d1f6d097cef9ce628cd2ee62288d963e16fb287bd9286455b241382d"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/futures-0.3.32/LICENSE-APACHE",
+    "LICENSES/rust-crates/futures-0.3.32/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures-channel",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures-channel/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "07bbe89c50d7a535e539b8c17bc0b49bdb77747034daa8087407d655f3f7cc1d"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/futures-channel-0.3.32/LICENSE-APACHE",
+    "LICENSES/rust-crates/futures-channel-0.3.32/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures-core",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures-core/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "7e3450815272ef58cec6d564423f6e755e25379b217b0bc688e295ba24df6b1d"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/futures-core-0.3.32/LICENSE-APACHE",
+    "LICENSES/rust-crates/futures-core-0.3.32/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures-executor",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures-executor/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "baf29c38818342a3b26b5b923639e7b1f4a61fc5e76102d4b1981c6dc7a7579d"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/futures-executor-0.3.32/LICENSE-APACHE",
+    "LICENSES/rust-crates/futures-executor-0.3.32/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures-io",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures-io/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "cecba35d7ad927e23624b22ad55235f2239cfa44fd10428eecbeba6d6a717718"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/futures-io-0.3.32/LICENSE-APACHE",
+    "LICENSES/rust-crates/futures-io-0.3.32/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures-macro",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures-macro/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "e835b70203e41293343137df5c0664546da5745f82ec9b84d40be8336958447b"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "PROC_MACRO",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures-sink",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures-sink/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "c39754e157331b013978ec91992bde1ac089843443c49cbc7f46150b0fad0893"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/futures-sink-0.3.32/LICENSE-APACHE",
+    "LICENSES/rust-crates/futures-sink-0.3.32/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures-task",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures-task/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "037711b3d59c33004d3856fbdc83b99d4ff37a24768fa1be9ce3538a1cde4393"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/futures-task-0.3.32/LICENSE-APACHE",
+    "LICENSES/rust-crates/futures-task-0.3.32/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "futures-util",
+   "kind": "rust-crate",
+   "version": "0.3.32",
+   "source_url": "https://crates.io/crates/futures-util/0.3.32",
+   "repository": "https://github.com/rust-lang/futures-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "389ca41296e6190b48053de0321d02a77f32f8a5d2461dd38762c0593805c6d6"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/futures-util-0.3.32/LICENSE-APACHE",
+    "LICENSES/rust-crates/futures-util-0.3.32/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "gif",
+   "kind": "rust-crate",
+   "version": "0.14.2",
+   "source_url": "https://crates.io/crates/gif/0.14.2",
+   "repository": "https://github.com/image-rs/image-gif",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/gif-0.14.2/LICENSE-APACHE",
+    "LICENSES/rust-crates/gif-0.14.2/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "imagesize",
+   "kind": "rust-crate",
+   "version": "0.14.0",
+   "source_url": "https://crates.io/crates/imagesize/0.14.0",
+   "repository": "https://github.com/Roughsketch/imagesize",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "09e54e57b4c48b40f7aec75635392b12b3421fa26fe8b4332e63138ed278459c"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/imagesize-0.14.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "infer",
+   "kind": "rust-crate",
+   "version": "0.19.0",
+   "source_url": "https://crates.io/crates/infer/0.19.0",
+   "repository": "https://github.com/bojand/infer",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "a588916bfdfd92e71cacef98a63d9b1f0d74d6599980d11894290e7ddefffcf7"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/infer-0.19.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "itoa",
+   "kind": "rust-crate",
+   "version": "1.0.18",
+   "source_url": "https://crates.io/crates/itoa/1.0.18",
+   "repository": "https://github.com/dtolnay/itoa",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/itoa-1.0.18/LICENSE-APACHE",
+    "LICENSES/rust-crates/itoa-1.0.18/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "libaom-sys",
+   "kind": "rust-crate",
+   "version": "0.17.2+libaom.3.11.0",
+   "source_url": "https://crates.io/crates/libaom-sys/0.17.2+libaom.3.11.0",
+   "repository": "https://github.com/njaard/libavif-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "7c4fce8aaf0c2d8534529b0698ed98ec1da8d35319588d20b0d79ce6446e4194"
+   },
+   "license_expression": "BSD-2-Clause",
+   "license_texts": [
+    "LICENSES/rust-crates/libaom-sys-0.17.2+libaom.3.11.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "bundles libaom 3.11.0; AOMedia Patent License 1.0 (see native component libaom)"
+   ],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "libavif",
+   "kind": "rust-crate",
+   "version": "0.14.0",
+   "source_url": "https://crates.io/crates/libavif/0.14.0",
+   "repository": "https://github.com/njaard/libavif-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "0b710faf0de92da0e32a9a9c89bbf849e37277fd447b4f17b0f0f798796ae1f2"
+   },
+   "license_expression": "BSD-2-Clause",
+   "license_texts": [
+    "LICENSES/rust-crates/libavif-0.14.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "libavif-sys",
+   "kind": "rust-crate",
+   "version": "0.17.0+libavif.1.0.4",
+   "source_url": "https://crates.io/crates/libavif-sys/0.17.0+libavif.1.0.4",
+   "repository": "https://github.com/njaard/libavif-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "490ca74b61e773140bebb086c81facb23273a99364a9ab0c92ab1532b90ade35"
+   },
+   "license_expression": "BSD-2-Clause",
+   "license_texts": [
+    "LICENSES/rust-crates/libavif-sys-0.17.0+libavif.1.0.4/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "libc",
+   "kind": "rust-crate",
+   "version": "0.2.186",
+   "source_url": "https://crates.io/crates/libc/0.2.186",
+   "repository": "https://github.com/rust-lang/libc",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/libc-0.2.186/LICENSE-APACHE",
+    "LICENSES/rust-crates/libc-0.2.186/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "libloading",
+   "kind": "rust-crate",
+   "version": "0.9.0",
+   "source_url": "https://crates.io/crates/libloading/0.9.0",
+   "repository": "https://github.com/nagisa/rust_libloading/",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "754ca22de805bb5744484a5b151a9e1a8e837d5dc232c2d7d8c2e3492edc8b60"
+   },
+   "license_expression": "ISC",
+   "license_texts": [
+    "LICENSES/rust-crates/libloading-0.9.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "libmimalloc-sys2",
+   "kind": "rust-crate",
+   "version": "0.1.54",
+   "source_url": "https://crates.io/crates/libmimalloc-sys2/0.1.54",
+   "repository": "https://github.com/napi-rs/mimalloc-safe/tree/master/libmimalloc-sys",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "e8cac9b2d60928163027249a1ebd0ec8e6c58b66dca93cccf58ee618e66fc062"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/libmimalloc-sys2-0.1.54/LICENSE.txt"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "memchr",
+   "kind": "rust-crate",
+   "version": "2.8.0",
+   "source_url": "https://crates.io/crates/memchr/2.8.0",
+   "repository": "https://github.com/BurntSushi/memchr",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
+   },
+   "license_expression": "Unlicense OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/memchr-2.8.0/COPYING",
+    "LICENSES/rust-crates/memchr-2.8.0/LICENSE-MIT",
+    "LICENSES/rust-crates/memchr-2.8.0/UNLICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "mimalloc-safe",
+   "kind": "rust-crate",
+   "version": "0.1.58",
+   "source_url": "https://crates.io/crates/mimalloc-safe/0.1.58",
+   "repository": "https://github.com/napi-rs/mimalloc-safe",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "a8bf95a709c09e85ae74e77b2413cbb11a1b8f2f3d11e23b3751382467c9c15c"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/mimalloc-safe-0.1.58/LICENSE.txt"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "napi",
+   "kind": "rust-crate",
+   "version": "3.8.5",
+   "source_url": "https://crates.io/crates/napi/3.8.5",
+   "repository": "https://github.com/napi-rs/napi-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "fa73b028610e2b26e9e40bd2c8ff8a98e6d7ed5d67d89ebf4bfd2f992616b024"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/napi-3.8.5/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "napi-build",
+   "kind": "rust-crate",
+   "version": "2.3.1",
+   "source_url": "https://crates.io/crates/napi-build/2.3.1",
+   "repository": "https://github.com/napi-rs/napi-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "d376940fd5b723c6893cd1ee3f33abbfd86acb1cd1ec079f3ab04a2a3bc4d3b1"
+   },
+   "license_expression": "MIT",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "napi-derive",
+   "kind": "rust-crate",
+   "version": "3.5.4",
+   "source_url": "https://crates.io/crates/napi-derive/3.5.4",
+   "repository": "https://github.com/napi-rs/napi-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "7430702d3cc05cf55f0a2c9e41d991c3b7a53f91e6146a8f282b1bfc7f3fd133"
+   },
+   "license_expression": "MIT",
+   "license_texts": [],
+   "role": "PROC_MACRO",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "napi-derive-backend",
+   "kind": "rust-crate",
+   "version": "5.0.3",
+   "source_url": "https://crates.io/crates/napi-derive-backend/5.0.3",
+   "repository": "https://github.com/napi-rs/napi-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "1ca5a083f2c9b49a0c7d33ec75c083498849c6fcc46f5497317faa39ea77f5d5"
+   },
+   "license_expression": "MIT",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "napi-sys",
+   "kind": "rust-crate",
+   "version": "3.2.1",
+   "source_url": "https://crates.io/crates/napi-sys/3.2.1",
+   "repository": "https://github.com/napi-rs/napi-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "8eb602b84d7c1edae45e50bbf1374696548f36ae179dfa667f577e384bb90c2b"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/napi-sys-3.2.1/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "nohash-hasher",
+   "kind": "rust-crate",
+   "version": "0.2.0",
+   "source_url": "https://crates.io/crates/nohash-hasher/0.2.0",
+   "repository": "https://github.com/paritytech/nohash-hasher",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/nohash-hasher-0.2.0/LICENSE-APACHE",
+    "LICENSES/rust-crates/nohash-hasher-0.2.0/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "nom",
+   "kind": "rust-crate",
+   "version": "8.0.0",
+   "source_url": "https://crates.io/crates/nom/8.0.0",
+   "repository": "https://github.com/rust-bakery/nom",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/nom-8.0.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "num_cpus",
+   "kind": "rust-crate",
+   "version": "1.17.0",
+   "source_url": "https://crates.io/crates/num_cpus/1.17.0",
+   "repository": "https://github.com/seanmonstar/num_cpus",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/num_cpus-1.17.0/LICENSE-APACHE",
+    "LICENSES/rust-crates/num_cpus-1.17.0/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "outref",
+   "kind": "rust-crate",
+   "version": "0.5.2",
+   "source_url": "https://crates.io/crates/outref/0.5.2",
+   "repository": "https://github.com/Nugine/outref",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/outref-0.5.2/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "phf",
+   "kind": "rust-crate",
+   "version": "0.13.1",
+   "source_url": "https://crates.io/crates/phf/0.13.1",
+   "repository": "https://github.com/rust-phf/rust-phf",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/phf-0.13.1/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "phf_generator",
+   "kind": "rust-crate",
+   "version": "0.13.1",
+   "source_url": "https://crates.io/crates/phf_generator/0.13.1",
+   "repository": "https://github.com/rust-phf/rust-phf",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "135ace3a761e564ec88c03a77317a7c6b80bb7f7135ef2544dbe054243b89737"
+   },
+   "license_expression": "MIT",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "phf_macros",
+   "kind": "rust-crate",
+   "version": "0.13.1",
+   "source_url": "https://crates.io/crates/phf_macros/0.13.1",
+   "repository": "https://github.com/rust-phf/rust-phf",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "812f032b54b1e759ccd5f8b6677695d5268c588701effba24601f6932f8269ef"
+   },
+   "license_expression": "MIT",
+   "license_texts": [],
+   "role": "PROC_MACRO",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "phf_shared",
+   "kind": "rust-crate",
+   "version": "0.13.1",
+   "source_url": "https://crates.io/crates/phf_shared/0.13.1",
+   "repository": "https://github.com/rust-phf/rust-phf",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/phf_shared-0.13.1/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "pin-project-lite",
+   "kind": "rust-crate",
+   "version": "0.2.17",
+   "source_url": "https://crates.io/crates/pin-project-lite/0.2.17",
+   "repository": "https://github.com/taiki-e/pin-project-lite",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/pin-project-lite-0.2.17/LICENSE-APACHE",
+    "LICENSES/rust-crates/pin-project-lite-0.2.17/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "proc-macro2",
+   "kind": "rust-crate",
+   "version": "1.0.106",
+   "source_url": "https://crates.io/crates/proc-macro2/1.0.106",
+   "repository": "https://github.com/dtolnay/proc-macro2",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "8fd00f0bb2e90d81d1044c2b32617f68fcb9fa3bb7640c23e9c748e53fb30934"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "quote",
+   "kind": "rust-crate",
+   "version": "1.0.45",
+   "source_url": "https://crates.io/crates/quote/1.0.45",
+   "repository": "https://github.com/dtolnay/quote",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "regex",
+   "kind": "rust-crate",
+   "version": "1.12.3",
+   "source_url": "https://crates.io/crates/regex/1.12.3",
+   "repository": "https://github.com/rust-lang/regex",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "e10754a14b9137dd7b1e3e5b0493cc9171fdd105e0ab477f51b72e7f3ac0e276"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/regex-1.12.3/LICENSE-APACHE",
+    "LICENSES/rust-crates/regex-1.12.3/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "regex-automata",
+   "kind": "rust-crate",
+   "version": "0.4.14",
+   "source_url": "https://crates.io/crates/regex-automata/0.4.14",
+   "repository": "https://github.com/rust-lang/regex",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "6e1dd4122fc1595e8162618945476892eefca7b88c52820e74af6262213cae8f"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/regex-automata-0.4.14/LICENSE-APACHE",
+    "LICENSES/rust-crates/regex-automata-0.4.14/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "regex-syntax",
+   "kind": "rust-crate",
+   "version": "0.8.10",
+   "source_url": "https://crates.io/crates/regex-syntax/0.8.10",
+   "repository": "https://github.com/rust-lang/regex",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "dc897dd8d9e8bd1ed8cdad82b5966c3e0ecae09fb1907d58efaa013543185d0a"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/regex-syntax-0.8.10/LICENSE-APACHE",
+    "LICENSES/rust-crates/regex-syntax-0.8.10/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "rgb",
+   "kind": "rust-crate",
+   "version": "0.8.53",
+   "source_url": "https://crates.io/crates/rgb/0.8.53",
+   "repository": "https://github.com/kornelski/rust-rgb",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/rgb-0.8.53/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "rustc-hash",
+   "kind": "rust-crate",
+   "version": "2.1.2",
+   "source_url": "https://crates.io/crates/rustc-hash/2.1.2",
+   "repository": "https://github.com/rust-lang/rustc-hash",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "94300abf3f1ae2e2b8ffb7b58043de3d399c73fa6f4b73826402a5c457614dbe"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/rustc-hash-2.1.2/LICENSE-APACHE",
+    "LICENSES/rust-crates/rustc-hash-2.1.2/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "serde",
+   "kind": "rust-crate",
+   "version": "1.0.228",
+   "source_url": "https://crates.io/crates/serde/1.0.228",
+   "repository": "https://github.com/serde-rs/serde",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "9a8e94ea7f378bd32cbbd37198a4a91436180c5bb472411e48b5ec2e2124ae9e"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/serde-1.0.228/LICENSE-APACHE",
+    "LICENSES/rust-crates/serde-1.0.228/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "serde_core",
+   "kind": "rust-crate",
+   "version": "1.0.228",
+   "source_url": "https://crates.io/crates/serde_core/1.0.228",
+   "repository": "https://github.com/serde-rs/serde",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/serde_core-1.0.228/LICENSE-APACHE",
+    "LICENSES/rust-crates/serde_core-1.0.228/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "serde_derive",
+   "kind": "rust-crate",
+   "version": "1.0.228",
+   "source_url": "https://crates.io/crates/serde_derive/1.0.228",
+   "repository": "https://github.com/serde-rs/serde",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "d540f220d3187173da220f885ab66608367b6574e925011a9353e4badda91d79"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "PROC_MACRO",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "serde_json",
+   "kind": "rust-crate",
+   "version": "1.0.149",
+   "source_url": "https://crates.io/crates/serde_json/1.0.149",
+   "repository": "https://github.com/serde-rs/json",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "83fc039473c5595ace860d8c4fafa220ff474b3fc6bfdb4293327f1a37e94d86"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/serde_json-1.0.149/LICENSE-APACHE",
+    "LICENSES/rust-crates/serde_json-1.0.149/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "shlex",
+   "kind": "rust-crate",
+   "version": "1.3.0",
+   "source_url": "https://crates.io/crates/shlex/1.3.0",
+   "repository": "https://github.com/comex/rust-shlex",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "siphasher",
+   "kind": "rust-crate",
+   "version": "1.0.2",
+   "source_url": "https://crates.io/crates/siphasher/1.0.2",
+   "repository": "https://github.com/jedisct1/rust-siphash",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "b2aa850e253778c88a04c3d7323b043aeda9d3e30d5971937c1855769763678e"
+   },
+   "license_expression": "MIT/Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/siphasher-1.0.2/COPYING",
+    "LICENSES/rust-crates/siphasher-1.0.2/LICENSE-APACHE-2.0.from-apache.org.txt"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "neither the .crate nor the repository (jedisct1/rust-siphash @ db8172048a1c9bdef0dcec782d965c236161af13) contains a licence text; its COPYING (reproduced) names Apache-2.0 OR MIT. The Apache-2.0 text is reproduced from apache.org; no holder-provided MIT text exists, so the MIT option has no reproduced text"
+   ],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "slab",
+   "kind": "rust-crate",
+   "version": "0.4.12",
+   "source_url": "https://crates.io/crates/slab/0.4.12",
+   "repository": "https://github.com/tokio-rs/slab",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/slab-0.4.12/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "smallvec",
+   "kind": "rust-crate",
+   "version": "1.15.1",
+   "source_url": "https://crates.io/crates/smallvec/1.15.1",
+   "repository": "https://github.com/servo/rust-smallvec",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/smallvec-1.15.1/LICENSE-APACHE",
+    "LICENSES/rust-crates/smallvec-1.15.1/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "syn",
+   "kind": "rust-crate",
+   "version": "2.0.117",
+   "source_url": "https://crates.io/crates/syn/2.0.117",
+   "repository": "https://github.com/dtolnay/syn",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "e665b8803e7b1d2a727f4023456bbbbe74da67099c585258af0ad9c5013b9b99"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "thiserror",
+   "kind": "rust-crate",
+   "version": "2.0.18",
+   "source_url": "https://crates.io/crates/thiserror/2.0.18",
+   "repository": "https://github.com/dtolnay/thiserror",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "4288b5bcbc7920c07a1149a35cf9590a2aa808e0bc1eafaade0b80947865fbc4"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/thiserror-2.0.18/LICENSE-APACHE",
+    "LICENSES/rust-crates/thiserror-2.0.18/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "thiserror-impl",
+   "kind": "rust-crate",
+   "version": "2.0.18",
+   "source_url": "https://crates.io/crates/thiserror-impl/2.0.18",
+   "repository": "https://github.com/dtolnay/thiserror",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "ebc4ee7f67670e9b64d05fa4253e753e016c6c95ff35b89b7941d6b856dec1d5"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "PROC_MACRO",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "tokio",
+   "kind": "rust-crate",
+   "version": "1.52.1",
+   "source_url": "https://crates.io/crates/tokio/1.52.1",
+   "repository": "https://github.com/tokio-rs/tokio",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "b67dee974fe86fd92cc45b7a95fdd2f99a36a6d7b0d431a231178d3d670bbcc6"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/tokio-1.52.1/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "tokio-stream",
+   "kind": "rust-crate",
+   "version": "0.1.18",
+   "source_url": "https://crates.io/crates/tokio-stream/0.1.18",
+   "repository": "https://github.com/tokio-rs/tokio",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "32da49809aab5c3bc678af03902d4ccddea2a87d028d86392a4b1560c6906c70"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/tokio-stream-0.1.18/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "unicode-ident",
+   "kind": "rust-crate",
+   "version": "1.0.24",
+   "source_url": "https://crates.io/crates/unicode-ident/1.0.24",
+   "repository": "https://github.com/dtolnay/unicode-ident",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
+   },
+   "license_expression": "(MIT OR Apache-2.0) AND Unicode-3.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "unicode-segmentation",
+   "kind": "rust-crate",
+   "version": "1.13.2",
+   "source_url": "https://crates.io/crates/unicode-segmentation/1.13.2",
+   "repository": "https://github.com/unicode-rs/unicode-segmentation",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "9629274872b2bfaf8d66f5f15725007f635594914870f65218920345aa11aa8c"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "uuid",
+   "kind": "rust-crate",
+   "version": "1.23.1",
+   "source_url": "https://crates.io/crates/uuid/1.23.1",
+   "repository": "https://github.com/uuid-rs/uuid",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "ddd74a9687298c6858e9b88ec8935ec45d22e8fd5e6394fa1bd4e99a87789c76"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/uuid-1.23.1/LICENSE-APACHE",
+    "LICENSES/rust-crates/uuid-1.23.1/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "vsimd",
+   "kind": "rust-crate",
+   "version": "0.8.0",
+   "source_url": "https://crates.io/crates/vsimd/0.8.0",
+   "repository": "https://github.com/Nugine/simd",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/vsimd-0.8.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "weezl",
+   "kind": "rust-crate",
+   "version": "0.1.12",
+   "source_url": "https://crates.io/crates/weezl/0.1.12",
+   "repository": "https://github.com/image-rs/weezl",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/weezl-0.1.12/LICENSE-APACHE",
+    "LICENSES/rust-crates/weezl-0.1.12/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "CONFIRMED_IN_DISTRIBUTION",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META",
+    "E-BIN-CRATE-PATHS"
+   ]
+  },
+  {
+   "name": "windows-link",
+   "kind": "rust-crate",
+   "version": "0.2.1",
+   "source_url": "https://crates.io/crates/windows-link/0.2.1",
+   "repository": "https://github.com/microsoft/windows-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/windows-link-0.2.1/license-apache-2.0",
+    "LICENSES/rust-crates/windows-link-0.2.1/license-mit"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "zmij",
+   "kind": "rust-crate",
+   "version": "1.0.21",
+   "source_url": "https://crates.io/crates/zmij/1.0.21",
+   "repository": "https://github.com/dtolnay/zmij",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
+   },
+   "license_expression": "MIT",
+   "license_texts": [
+    "LICENSES/rust-crates/zmij-1.0.21/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "alloc",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": "https://github.com/rust-lang/rust.git",
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "alloctests",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": "https://github.com/rust-lang/rust.git",
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "cc",
+   "kind": "rust-std",
+   "version": "1.2.0",
+   "source_url": "https://crates.io/crates/cc/1.2.0",
+   "repository": "https://github.com/rust-lang/cc-rs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "1aeb932158bd710538c73702db6945cb68a8fb08c519e6e12706b94263b36db8"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "cfg-if",
+   "kind": "rust-std",
+   "version": "1.0.4",
+   "source_url": "https://crates.io/crates/cfg-if/1.0.4",
+   "repository": "https://github.com/rust-lang/cfg-if",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/cfg-if-1.0.4/LICENSE-APACHE",
+    "LICENSES/rust-crates/cfg-if-1.0.4/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "compiler_builtins",
+   "kind": "rust-std",
+   "version": "0.1.160",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": "https://github.com/rust-lang/compiler-builtins",
+   "checksum": null,
+   "license_expression": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)",
+   "license_texts": [
+    "LICENSES/rust-crates/compiler_builtins-0.1.160/LICENSE.txt",
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "core",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": "https://github.com/rust-lang/rust.git",
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "coretests",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": "https://github.com/rust-lang/rust.git",
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "foldhash",
+   "kind": "rust-std",
+   "version": "0.2.0",
+   "source_url": "https://crates.io/crates/foldhash/0.2.0",
+   "repository": "https://github.com/orlp/foldhash",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+   },
+   "license_expression": "Zlib",
+   "license_texts": [
+    "LICENSES/rust-crates/foldhash-0.2.0/LICENSE"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "getopts",
+   "kind": "rust-std",
+   "version": "0.2.24",
+   "source_url": "https://crates.io/crates/getopts/0.2.24",
+   "repository": "https://github.com/rust-lang/getopts",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "cfe4fbac503b8d1f88e6676011885f34b7174f46e59956bba534ba83abded4df"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "hashbrown",
+   "kind": "rust-std",
+   "version": "0.16.1",
+   "source_url": "https://crates.io/crates/hashbrown/0.16.1",
+   "repository": "https://github.com/rust-lang/hashbrown",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/hashbrown-0.16.1/LICENSE-APACHE",
+    "LICENSES/rust-crates/hashbrown-0.16.1/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "panic_abort",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": "https://github.com/rust-lang/rust.git",
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "UNKNOWN",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [
+    "std depends on both panic runtimes; the build uses panic=unwind, so panic_abort is probably not linked"
+   ],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "panic_unwind",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": "https://github.com/rust-lang/rust.git",
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "proc_macro",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": null,
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "profiler_builtins",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": null,
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "rand",
+   "kind": "rust-std",
+   "version": "0.9.2",
+   "source_url": "https://crates.io/crates/rand/0.9.2",
+   "repository": "https://github.com/rust-random/rand",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "6db2770f06117d490610c7488547d543617b21bfa07796d7a12f6f1bd53850d1"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "rand_core",
+   "kind": "rust-std",
+   "version": "0.9.3",
+   "source_url": "https://crates.io/crates/rand_core/0.9.3",
+   "repository": "https://github.com/rust-random/rand",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "99d9a13982dcf210057a8a78572b2217b667c3beacbf3a0d8b454f6f82837d38"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "rand_xorshift",
+   "kind": "rust-std",
+   "version": "0.4.0",
+   "source_url": "https://crates.io/crates/rand_xorshift/0.4.0",
+   "repository": "https://github.com/rust-random/rngs",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "513962919efc330f829edb2535844d1b912b0fbe2ca165d613e4e8788bb05a5a"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "rustc-demangle",
+   "kind": "rust-std",
+   "version": "0.1.26",
+   "source_url": "https://crates.io/crates/rustc-demangle/0.1.26",
+   "repository": "https://github.com/rust-lang/rustc-demangle",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "56f7d92ca342cea22a06f2121d944b4fd82af56988c270852495420f961d4ace"
+   },
+   "license_expression": "MIT/Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-crates/rustc-demangle-0.1.26/LICENSE-APACHE",
+    "LICENSES/rust-crates/rustc-demangle-0.1.26/LICENSE-MIT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "rustc-literal-escaper",
+   "kind": "rust-std",
+   "version": "0.0.7",
+   "source_url": "https://crates.io/crates/rustc-literal-escaper/0.0.7",
+   "repository": "https://github.com/rust-lang/literal-escaper",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "8be87abb9e40db7466e0681dc8ecd9dcfd40360cb10b4c8fe24a7c4c3669b198"
+   },
+   "license_expression": "Apache-2.0 OR MIT",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "rustc-std-workspace-alloc",
+   "kind": "rust-std",
+   "version": "1.99.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "rustc-std-workspace-core",
+   "kind": "rust-std",
+   "version": "1.99.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "rustc-std-workspace-std",
+   "kind": "rust-std",
+   "version": "1.99.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "shlex",
+   "kind": "rust-std",
+   "version": "1.3.0",
+   "source_url": "https://crates.io/crates/shlex/1.3.0",
+   "repository": "https://github.com/comex/rust-shlex",
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "std_detect",
+   "kind": "rust-std",
+   "version": "0.1.5",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "sysroot",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": null,
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "test",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": null,
+   "license_texts": [],
+   "role": "BUILD_TIME_ONLY",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_BUILD_TIME_ONLY",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "unwind",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": "https://github.com/rust-lang/rust.git",
+   "checksum": null,
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "windows-targets",
+   "kind": "rust-std",
+   "version": "0.0.0",
+   "source_url": "https://github.com/rust-lang/rust/tree/1.94.1/library",
+   "repository": null,
+   "checksum": null,
+   "license_expression": null,
+   "license_texts": [
+    "LICENSES/rust-std/LICENSE-MIT",
+    "LICENSES/rust-std/LICENSE-APACHE",
+    "LICENSES/rust-std/COPYRIGHT"
+   ],
+   "role": "LINKED",
+   "inclusion_status": "LIKELY_BUT_UNVERIFIED",
+   "distribution_status": "INSTALLED_FROM_NPM_AT_SETUP_INSIDE_NATIVE_BINARY",
+   "notice_status": "TEXT_INCLUDED",
+   "unresolved": [],
+   "evidence": [
+    "E-STD-META"
+   ]
+  },
+  {
+   "name": "bumpalo",
+   "kind": "rust-crate",
+   "version": "3.20.2",
+   "source_url": "https://crates.io/crates/bumpalo/3.20.2",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "5d20789868f4b01b2f2caec9f5c4e0213b41e3e5702a50157d699ae31ced2fcb"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "cfg-if",
+   "kind": "rust-crate",
+   "version": "1.0.4",
+   "source_url": "https://crates.io/crates/cfg-if/1.0.4",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "hermit-abi",
+   "kind": "rust-crate",
+   "version": "0.5.2",
+   "source_url": "https://crates.io/crates/hermit-abi/0.5.2",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "fc0fef456e4baa96da950455cd02c081ca953b141298e41db3fc7e36b1da849c"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "js-sys",
+   "kind": "rust-crate",
+   "version": "0.3.95",
+   "source_url": "https://crates.io/crates/js-sys/0.3.95",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "2964e92d1d9dc3364cae4d718d93f227e3abb088e747d92e0395bfdedf1c12ca"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "once_cell",
+   "kind": "rust-crate",
+   "version": "1.21.4",
+   "source_url": "https://crates.io/crates/once_cell/1.21.4",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "rustversion",
+   "kind": "rust-crate",
+   "version": "1.0.22",
+   "source_url": "https://crates.io/crates/rustversion/1.0.22",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "wasm-bindgen",
+   "kind": "rust-crate",
+   "version": "0.2.118",
+   "source_url": "https://crates.io/crates/wasm-bindgen/0.2.118",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "0bf938a0bacb0469e83c1e148908bd7d5a6010354cf4fb73279b7447422e3a89"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "wasm-bindgen-macro",
+   "kind": "rust-crate",
+   "version": "0.2.118",
+   "source_url": "https://crates.io/crates/wasm-bindgen-macro/0.2.118",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "eeff24f84126c0ec2db7a449f0c2ec963c6a49efe0698c4242929da037ca28ed"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "wasm-bindgen-macro-support",
+   "kind": "rust-crate",
+   "version": "0.2.118",
+   "source_url": "https://crates.io/crates/wasm-bindgen-macro-support/0.2.118",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "9d08065faf983b2b80a79fd87d8254c409281cf7de75fc4b773019824196c904"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  },
+  {
+   "name": "wasm-bindgen-shared",
+   "kind": "rust-crate",
+   "version": "0.2.118",
+   "source_url": "https://crates.io/crates/wasm-bindgen-shared/0.2.118",
+   "repository": null,
+   "checksum": {
+    "algorithm": "sha256",
+    "of": ".crate",
+    "value": "5fd04d9e306f1907bd13c6361b5c6bfc7b3b3c095ed3f8a9246390f8dbdee129"
+   },
+   "license_expression": "MIT OR Apache-2.0",
+   "license_texts": [],
+   "role": "NOT_FOR_TARGET",
+   "inclusion_status": "NOT_INCLUDED",
+   "distribution_status": "NOT_DISTRIBUTED_OTHER_PLATFORM",
+   "notice_status": "NOT_REQUIRED_NOT_DISTRIBUTED",
+   "unresolved": [],
+   "evidence": [
+    "E-LOCK-RECON",
+    "E-CARGO-META"
+   ]
+  }
+ ],
+ "evidence": {
+  "E-NPM-PROVENANCE": "npm registry: @napi-rs/canvas-win32-x64-msvc@0.1.100 integrity sha512-MyT1j3…pHA== equals package-lock.json; SLSA v1 provenance (Sigstore, Rekor log index 1388067502) binds that tarball digest to github.com/Brooooooklyn/canvas commit db337893b9b53483050ca7b24c6d306e4da06741, workflow .github/workflows/CI.yaml, run 24946011177 (the Windows x64 build job ran in attempt 1, 02:11:56-02:17:45Z, and was reused by attempt 2, whose Publish job ran 07:24Z; push to main, 2026-04-26); `npm audit signatures`: 7/7 packages with verified registry signatures and attestations",
+  "E-PE": "skia.win32-x64-msvc.node sha256 0f76fb0648fbff832856f6ce202059fc3fa38be7ad925300e96935906ea11132 (byte-identical in the npm tarball and both installs); PE32+ x64, linker 14.44, COFF timestamp 2026-04-26T02:17:35Z (inside the x86_64-pc-windows-msvc job window 02:11:56-02:17:45Z of that run); imports only kernel32, ADVAPI32, ntdll, bcryptprimitives, api-ms-win-core-synch-l1-2-0 (static CRT)",
+  "E-BIN-CRATE-PATHS": "panic/source-path strings in the binary name 17 crates.io crate versions: aho-corasick-1.1.4 base64-simd-0.8.0 cfb-0.7.3 color_quant-1.1.0 cssparser-0.37.0 gif-0.14.2 itoa-1.0.18 memchr-2.8.0 napi-3.8.5 napi-sys-3.2.1 nom-8.0.0 regex-1.12.3 regex-automata-0.4.14 regex-syntax-0.8.10 smallvec-1.15.1 tokio-1.52.1 weezl-0.1.12",
+  "E-BIN-RUSTC": "binary contains rustc/e408947bfd200af42db322daf0fadfe7e26d3bd1 = Rust 1.94.1, matching rust-toolchain.toml",
+  "E-LOCK-RECON": "upstream .gitignore lists Cargo.lock and CI uses no --locked; lockfile reconstructed by cargo 1.94.1 (generate-lockfile, then cargo update --precise to the newest version published at or before 2026-04-26T02:11:56Z, the Windows job start); 96 packages, 0 post-cutoff, no yanked-version ambiguity; 17/17 binary-confirmed versions reproduced. See third_party/canvas-0.1.100.RECONSTRUCTED.Cargo.lock",
+  "E-CARGO-META": "cargo metadata --locked --filter-platform x86_64-pc-windows-msvc on the reconstructed lock; LINKED = reachable via normal (non-build, non-dev) edges and not a proc-macro",
+  "E-STD-META": "rust-src 1.94.1 library/Cargo.lock (sha256 f14fb9ee…, identical to github rust-lang/rust@1.94.1) resolved with cargo metadata --filter-platform x86_64-pc-windows-msvc; the prebuilt std actually shipped by rustup was not decomposed",
+  "E-SKIA-LIBS": "release skia-fe2718df assets (uploaded 2026-04-15, before the build): 10 *-win32-x64-msvc.lib files whose sha256 equal GitHub asset digests; their object members name the compiled third_party/externals/* directories; icudtl.dat asset digest equals the shipped file",
+  "E-SKIA-BUILD-FLAGS": "scripts/build-skia.js at v0.1.100: is_official_build, skia_use_system_*=false, libavif off in Skia, libjxl decode on (x64), freetype_woff2 on, pdf/svg/skottie/paragraph on",
+  "E-BIN-SKIA-PATHS": "binary strings ./skia\\include/... and ../../src/... (Skia sources)",
+  "E-BIN-ICU": "binary strings icudt74l, icudt74l-brkitr …",
+  "E-ICUDAT": "icudtl.dat sha256 9ae98c06cbb0ea43c5cd6b5725310c008c65e46072421a1118cb88e1de9a8b92",
+  "E-BIN-FREETYPE": "binary string FREETYPE_PROPERTIES (FreeType environment property)",
+  "E-BIN-HARFBUZZ": "binary strings HB_SHAPER_LIST, HB_FONT_FUNCS",
+  "E-BIN-EXPAT": "binary strings EXPAT_ACCOUNTING_DEBUG, expat: Accounting(...)",
+  "E-BIN-JPEG": "binary string libjpeg-turbo version 3.1.0",
+  "E-BIN-PNG": "binary strings Application built with libpng- / 1.6.56",
+  "E-BIN-WUFFS": "binary strings wuffs_base__image_decoder vtables",
+  "E-BIN-ZLIB": "binary strings deflate 1.3.0.1 / inflate 1.3.0.1",
+  "E-BIN-JXL": "binary RTTI JxlDecoderProcessInternal@jxl",
+  "E-BIN-BROTLI": "binary contains the Brotli static dictionary text",
+  "E-BIN-AOM-VERSION": "binary strings AOMedia Project AV1 Encoder/Decoder v3.11.0",
+  "E-AOM-BUILDRS": "libaom-sys 0.17.2 build.rs: CMake with ENABLE_EXAMPLES/TOOLS/TESTS/DOCS=0, encoder+decoder on",
+  "E-AOM-CMAKE": "libaom 3.11.0 CMakeLists.txt/av1.cmake: fastfeat and vector listed in encoder sources; SVT-AV1 headers included by av1/common/x86 convolve; libyuv/libwebm only added to app targets or with CONFIG_TUNE_BUTTERAUGLI",
+  "E-BIN-AVIF-STRINGS": "binary strings Exceeded avifDecoder's imageCountLimit, Box[ispe]",
+  "E-AVIF-BUILDRS": "libavif-sys 0.17.0 build.rs: AVIF_CODEC_AOM=1, libyuv and libsharpyuv disabled",
+  "E-ZLIB-CHROMIUM": "Skia static library members include Chromium zlib adler32_simd, crc32_simd, crc_folding, cpu_features and contrib/optimizations objects; their headers at zlib 646b7f56 state a BSD-style licence in the Chromium source repository LICENSE file",
+  "E-BIN-MIMALLOC": "binary strings mimalloc: warning/error",
+  "E-MIMALLOC-BUILDRS": "libmimalloc-sys2 0.1.54 build.rs builds c_src/mimalloc unless feature v3; mimalloc-safe 0.1.58 enables skip_collect_on_exit only"
+ }
+}

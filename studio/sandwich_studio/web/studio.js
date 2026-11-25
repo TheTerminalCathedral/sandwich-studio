@@ -1,0 +1,495 @@
+'use strict';
+const WHY = {
+  "STALE_APPROVAL_STATE_RELOAD": "A decision on this page was recorded in the meantime. Press Refresh and look again.",
+  "STALE_FINAL_STATE_RELOAD": "A FINAL decision was recorded in the meantime. Press Refresh and look again.",
+  "DRAFT_CHANGED_REVIEW_NEW_VERSION": "The draft has changed since this version was prepared. Save a preview and prepare a new review version.",
+  "TECHNICAL_BLOCKERS_REMAIN": "The page still has findings that block approval. Fix them in the lettering editor first.",
+  "EXPLICIT_PAGE_APPROVAL_REQUIRED": "The approval was not confirmed.",
+  "VISUAL_FINDINGS_ACKNOWLEDGMENT_REQUIRED": "Tick that you have checked the findings first.",
+  "STORY_CONSEQUENCES_NOT_ACKNOWLEDGED": "Tick that you have read the differences and the consequences first.",
+  "STALE_STORY_APPOINTMENT_RELOAD": "Another story source was appointed in the meantime. Open Story again.",
+  "STALE_WORK_ORDER_SOURCE": "The story or page has changed since this work order was prepared. Prepare a new one.",
+  "STALE_WORK_ORDER_RELOAD": "This work order has changed. Open Work orders again.",
+  "AUTHORIZE_PHRASE_REQUIRED": "Type the shown words exactly to authorize.",
+  "ACCEPT_PHRASE_REQUIRED": "Type the shown words exactly to accept.",
+  "STORY_CONFIRMATION_PHRASE_REQUIRED": "Type the shown words exactly to appoint the story.",
+  "DECISION_RELOAD": "This request has changed. Open Decisions again.",
+  "LOOK_AT_IT_FIRST": "Look at it and tick the box first.",
+  "DECISION_IS_STALE": "What you were asked has changed since. The assistant can ask again.",
+  "NOT_CONFIRMED_BY_HUMAN": "You did not press OK in the decision window.",
+  "FINAL_RECORD_FIELDS_REQUIRED": "Fill in the fields or leave them empty.",
+  "STATE_CONFLICT_STALE_WRITE": "This page changed since you opened it. Reload the latest version before saving your edit.",
+  "COMPONENT_LOCKED": "This property is locked.",
+  "HISTORY_EMPTY": "There is nothing more to undo or redo.",
+  "COMPACT_PROPOSAL_STALE": "The draft has changed. Calculate a new proposal.",
+  "STALE_DRAFT_HASH": "The saved draft does not match its record. Reload; if the problem persists, restore a backup.",
+  "PAGE_DRAFT_WRITER_ALREADY_RUNNING": "Another lettering editor has this page open. Close it first.",
+  "SAVE_CHECKPOINT_FIRST": "The latest edits have no preview yet. Open the lettering editor and press “Save checkpoint + preview”.",
+  "EXPORT_VERSION_MISMATCH": "The latest edits have no preview yet. Open the lettering editor and press “Save checkpoint + preview”.",
+  "SAVED_PREVIEW_INCOMPLETE": "The last preview was not saved completely. Open the lettering editor and press “Save checkpoint + preview”.",
+  "EXPORT_HASH_MISMATCH": "The last preview is damaged. Open the lettering editor and press “Save checkpoint + preview”.",
+  "NO_LETTERING_DRAFT": "This page has no lettering yet. Open it in the lettering editor.",
+  "STALE_ART_OR_REGISTRATION": "The artwork file of this page is missing or was changed outside the Studio.",
+  "CLOSE_THE_LETTERING_EDITOR_FIRST": "Close the lettering editor first. Every edit in it is already saved.",
+  "DECISION_WINDOW_ALREADY_OPEN": "A decision window is already open on your desktop. Answer that one first.",
+  "DECISION_WINDOW_JUST_CLOSED": "The decision window was just closed. Wait a moment and try again.",
+  "PROJECT_FILE_LOCKED": "Another program is using a file of this comic. Close that program and try again. Nothing was lost.",
+  "REVIEW_VERSION_BYTES_CHANGED": "A file of this review version was changed or damaged, so this page cannot be reviewed now. It may be the version you approved earlier. Nothing was decided. Restore a backup or an upgrade snapshot into a new folder.",
+  "REVIEW_CONTENT_IDENTITY_FAILED": "A review version of this page does not match its record, so this page cannot be reviewed now. Nothing was decided. Restore a backup or an upgrade snapshot into a new folder.",
+  "STUDIO_IS_CLOSING": "Sandwich Studio is closing.",
+  "NOT_THE_ACTIVE_VERSION": "This is not the version you chose as active. Close it and start Sandwich Studio again.",
+  "PROGRAM_CHANGED": "The program files differ from their release. Unpack Sandwich Studio again in a new folder."
+};
+const code = m => { const c = String(m).split(/[:\s]/)[0]; return /^[A-Z][A-Z0-9_]{3,}$/.test(c) ? c : null; };
+const why = m => { const c = code(m); if (!c) return String(m); if (WHY[c]) return WHY[c]; const rest = String(m).slice(c.length).replace(/^[:\s]+/, ''); return rest ? rest[0].toUpperCase() + rest.slice(1) : c.toLowerCase().replace(/_/g, ' ') + '.'; };
+const problem = m => Object.assign(new Error(why(m)), {technical: String(m)});  // plain words to read; the exact error stays available
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v === null || v === undefined || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(String(k ?? ''))); return e; };
+const get = async p => { const r = await fetch(p, {cache: 'no-store'}); const j = await r.json(); if (!r.ok) throw problem(j.error || r.status); return j; };
+const post = async (p, body) => { const r = await fetch(p, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Session': window.STUDIO_SESSION}, body: JSON.stringify(body)}); const j = await r.json(); if (!r.ok) throw Object.assign(problem(j.error || r.status), {decision: j.decision_state}); return j; };
+// A decision is confirmed in a small window that the Studio opens on this desktop; the request waits for the answer.
+const ASKS = p => p === '/human/story' || p === '/human/decision';
+const human = async (p, body) => { const asks = ASKS(p) || (p === '/human/page-review' && body.operation !== 'PREPARE_PAGE_REVIEW') || (p === '/human/work-order' && body.operation !== 'PREPARE'); if (asks) $('#confirm-note').hidden = false;
+  try { return await post(p, body); } finally { if (asks) $('#confirm-note').hidden = true; } };
+window.name = window.name || 'sandwich-studio';  // the lettering editor links back to this tab
+const more = (label, ...kids) => el('details', {class: 'more', 'data-more': label}, el('summary', {}, label), ...kids);
+// An error in plain words, with the exact technical text one click away.
+const tell = (box, e, before = '', after = '') => { box.className = 'bad'; box.setAttribute('role', 'alert'); box.replaceChildren(before + e.message + after, e.technical && e.technical !== e.message ? more('Technical details', el('div', {class: 'mono technical'}, e.technical)) : ''); };
+const STATE_WORDS = {WORKING: 'Draft', SELECTED: 'Approved', FINAL: 'Final', HUMAN_REVIEW_APPROVED: 'Approved', WITHDRAWN: 'Approval withdrawn', NO_DECISIONS: 'Not approved yet', FINAL_APPOINTED: 'Final', NO_FINAL: 'Not final', PAGE_NOT_READABLE: 'Cannot be read', DECISION_DATA_ERROR: 'Decision data cannot be read'};
+const words = s => STATE_WORDS[s] || s;
+const short = h => h ? h.slice(0, 12) + '…' : '—';
+let current = null, editorUrl = null, looking = null, closed = false;
+
+function show(view) {
+  for (const v of ['start', 'pages', 'story', 'masters', 'review', 'look', 'connect', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  if (view === 'story') story(); if (view === 'masters') masters(); if (view === 'orders') orders(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
+$('#connect-codex').onclick = () => connect();
+$('#close-studio').onclick = () => closeStudio();
+$('#close-editor').onclick = async () => { await human('/human/close-lettering', {}); await project(); };
+$('#restart-editor').onclick = () => openEditor($('#restart-editor').dataset.page, true);
+
+// ---- Editor status: only what the Studio observes right now ----
+const EDITOR_TEXT = {EDITOR_READY: 'Lettering editor open', EDITOR_STARTING: 'Lettering editor starting', EDITOR_STOPPED: 'Lettering editor closed', EDITOR_FAILED: 'The lettering editor stopped'};
+let projectTail = '', titles = {};
+function editorStatus(e) {
+  const s = e.saved_revision, page = e.page || e.restart_page || (s && s.page);
+  let t = (EDITOR_TEXT[e.state] || e.state) + (page ? ` · ${page}` : '');
+  if (e.state === 'EDITOR_FAILED') t += '. Press “Restart editor”: your saved work is not affected.';
+  $('#editor-status').textContent = t + projectTail; $('#editor-status').dataset.state = e.state; $('#editor-status').className = e.state === 'EDITOR_FAILED' ? 'bad' : ''; $('#editor-status').title = e.detail || '';
+  const save = $('#save-status'); save.dataset.saved = s && s.available ? 'yes' : 'unknown';
+  save.textContent = s && s.available ? `✓ Saved · revision ${s.draft_revision}` + (s.latest_preview_revision === s.draft_revision ? ' · preview up to date' : s.latest_preview_revision != null ? ` · latest preview is of revision ${s.latest_preview_revision}` : ' · no preview yet') : s && s.error ? 'The saved state of this page cannot be read right now' : '✓ Every edit is saved as you make it';
+  save.className = s && s.error ? 'bad' : 'ok';
+  editorUrl = e.url; $('#close-editor').hidden = !e.page; $('#editor-link-top').hidden = !e.url; if (e.url) $('#editor-link-top').href = e.url;
+  $('#restart-editor').hidden = !e.restart_page || e.state !== 'EDITOR_FAILED'; $('#restart-editor').dataset.page = e.restart_page || '';
+}
+setInterval(async () => { if (closed) return; try { editorStatus(await get('/api/editor')); badge(await get('/api/decisions')); if (looking) await stillCurrent().catch(() => {}); } catch (e) { if (closed) return; $('#save-status').textContent = ''; $('#editor-status').className = 'bad'; $('#editor-status').dataset.state = 'STUDIO_NOT_ANSWERING'; $('#editor-status').textContent = 'Sandwich Studio is not responding. Everything you saved is safe on disk. Start it again (double-click Start-Sandwich-Studio.cmd), then reload this page.'; } }, 4000);
+
+async function closeStudio() {
+  try { await post('/human/close-studio', {}); closed = true; $('#editor-status').textContent = 'Closing… What is being saved is finished first. If a decision window is open, answer it.';
+    for (;;) { try { const r = await fetch('/api/health', {cache: 'no-store'}); if (!r.ok) break; await new Promise(d => setTimeout(d, 400)); } catch (e) { break; } }
+    document.querySelector('main').replaceChildren(el('section', {class: 'card', id: 'studio-closed', role: 'status'}, el('h2', {}, 'Sandwich Studio is closed'), el('p', {}, 'Your work is saved. You can close this tab. To continue later, double-click Start-Sandwich-Studio.cmd.'))); document.querySelector('header').hidden = true; $('#waiting').hidden = true; }
+  catch (e) { tell($('#editor-status'), e, 'Not closed: '); }
+}
+
+async function project() {
+  const p = await get('/api/project');
+  $('#project').textContent = p.display_name; $('#project').title = `${p.project_id} · Sandwich Studio`; document.title = `${p.display_name} · Sandwich Studio`;
+  const rec = Object.fromEntries((p.recorded_pages || []).map(r => [r.lettering_page || r.id, r]));
+  projectTail = !p.provider ? '' : ` · project records via ${p.provider.name} (${p.provider.decisions_writable ? 'writable' : 'read-only'})`;
+  titles = Object.fromEntries(p.pages.map(x => [x.id, x.title])); editorStatus(p.editor);
+  $('#page-list').replaceChildren(...p.pages.map(pg => el('div', {class: 'card' + (pg.id === current ? ' sel' : ''), 'data-page': pg.id, role: 'button', tabindex: '0', onclick: () => page(pg.id), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); page(pg.id); } }},
+    el('h3', {}, `${pg.order}. ${pg.title}`),
+    el('div', {}, el('span', {class: 'state', 'data-state': pg.review_state}, words(pg.review_state)), pg.decisions && pg.decisions.newer_working_version ? ' newer draft waiting' : ''),
+    rec[pg.id] ? el('div', {class: 'recorded-states'}, 'Recorded: ', ...rec[pg.id].states.map(s => el('span', {class: 'state'}, s))) : '',
+    pg.story_source && pg.story_source.state !== 'NOT_FROM_STORY' ? el('div', {class: pg.story_source.state === 'CURRENT' ? 'muted' : 'bad', 'data-story-state': pg.story_source.state}, pg.story_source.state === 'CURRENT' ? 'Story is up to date' : 'The story changed after this page was made') : '',
+    pg.problem ? el('div', {class: 'bad', 'data-problem': pg.id}, 'This page could not be read. Your other pages are not affected. ' + pg.problem) : pg.artwork.current ? '' : el('div', {class: 'bad'}, 'The artwork file has changed since it was added to this page'),
+    pg.incomplete_previews ? el('div', {class: 'tag'}, 'An interrupted preview is kept but not used') : '')));
+  return p;
+}
+
+async function page(id) {
+  current = id; const pg = await get('/api/page/' + id); await project();
+  const rev = pg.lettering.revisions.slice().reverse(), head = pg.lettering.head, whole = pg.saved_revisions.filter(r => r.verified);
+  const now = head && whole.filter(r => r.state_hash === head.hash && r.head_revision === head.revision).pop(), last = now || whole[whole.length - 1];
+  const shown = last ? {src: `/page/${id}/export/${last.state_hash}/REVIEW.png`, text: now ? `The page as it is now (revision ${head.revision}).` : `The latest saved preview (revision ${last.head_revision}). Newer edits are saved, but have no preview yet.`} : {src: '/asset?path=' + encodeURIComponent(pg.artwork.path), text: 'The artwork. There is no preview with lettering yet.'};
+  $('#page-detail').replaceChildren(
+    el('h2', {}, pg.title),
+    el('div', {class: 'row', id: 'page-actions'},
+      el('button', {id: 'look-at-page', class: 'primary', onclick: () => look(id)}, 'Review this page'),
+      el('button', {id: 'open-editor', onclick: () => openEditor(id)}, 'Open in lettering editor'),
+      el('button', {onclick: () => page(id)}, 'Refresh')),
+    el('p', {id: 'open-result', class: 'muted', role: 'status'}),
+    el('figure', {class: 'hero'}, el('img', {class: 'art', id: 'page-picture', alt: `${pg.title}: the page`, src: shown.src}), el('figcaption', {class: 'muted'}, shown.text)),
+    pg.artwork.current ? '' : el('div', {class: 'bad'}, 'The artwork file has changed since it was added to this page.'),
+    el('div', {id: 'page-decisions'}),
+    el('section', {id: 'replace-art', class: 'card'}, el('h3', {}, 'Replace artwork, keep lettering'), el('button', {id: 'replace-art-open', onclick: () => replaceArt(id)}, 'Choose replacement artwork…')),
+    more('Details',
+      el('div', {class: 'mono'}, `${pg.id} · ${pg.story_beat || ''} · masters: ${pg.masters.join(', ') || '—'}`),
+      el('h3', {}, 'Artwork'), el('img', {class: 'art', alt: 'page artwork', loading: 'lazy', src: '/asset?path=' + encodeURIComponent(pg.artwork.path), style: 'max-height:420px'}),
+      el('div', {class: 'mono'}, `artwork ${pg.artwork.path} · sha256 ${short(pg.artwork.sha256)} · ${pg.artwork.current ? 'matches binding' : 'STALE'}${pg.artwork.replaced ? ' · replaced in this draft (earlier artwork kept: ' + pg.artwork.initial.path + ')' : ''}`),
+      el('h3', {}, 'Working draft'),
+      el('div', {class: 'mono'}, head ? `revision ${head.revision} · state ${head.hash} · ${head.status}` : 'Not started (opening the editor creates revision 0)'),
+      el('h3', {}, `Saved revisions (${whole.length})`),
+      ...(pg.incomplete_previews || []).map(x => el('div', {class: 'tag', 'data-incomplete': x.state_hash}, `${short(x.state_hash)} · ${x.problem}`)),
+      pg.saved_revisions.length ? el('table', {}, el('tr', {}, el('th', {}, 'Revision'), el('th', {}, 'State hash'), el('th', {}, 'Consistency'), el('th', {}, '')),
+        ...pg.saved_revisions.slice().reverse().map(r => el('tr', {}, el('td', {}, r.head_revision), el('td', {class: 'mono'}, short(r.state_hash)),
+          el('td', {class: r.verified ? 'ok' : 'bad'}, r.verified ? 'consistent' : 'NOT VALID: save this preview again'), el('td', {}, el('button', {'data-review': r.state_hash, onclick: () => review(id, r.state_hash)}, 'Review'))))) : el('p', {class: 'muted'}, 'None yet.'),
+      el('h3', {}, `Revision history (${rev.length})`),
+      el('table', {}, ...rev.slice(0, 30).map(r => el('tr', {}, el('td', {}, r.n), el('td', {}, r.operation), el('td', {}, r.actor || ''), el('td', {class: 'mono'}, short(r.new_hash))))),
+      el('div', {id: 'decision-details'})));
+  if (pg.saved_revisions.some(r => !r.verified)) $('#page-decisions').append(el('div', {class: 'tag'}, 'A saved preview is not complete and is not used (see Details).'));
+  if (pg.recorded) recorded(pg.recorded);
+  await decisions(id, pg);
+}
+
+function recorded(r) {
+  const box = el('section', {id: 'recorded', class: 'card'}, el('h3', {}, 'Recorded project decisions (read-only, as the project recorded them)'),
+    el('div', {}, 'States: ', ...r.states.map(s => el('span', {class: 'state'}, s, ' '))),
+    ...(r.diagnostics || []).map(d => el('div', {class: 'bad'}, d)),
+    ...r.recorded.filter(x => x.facts && x.facts.review_policy).map(x => el('div', {class: 'card', 'data-policy-note': x.facts.review_policy},
+      el('b', {}, 'ORIGINAL RECORDED DECISION: '), `${x.status} under the project's own review policy ${x.facts.review_policy} (blockers ${x.facts.policy_blockers}, visual findings acknowledged ${x.facts.policy_visual_findings_acknowledged}).`,
+      el('br'), el('b', {}, 'CURRENT GENERIC VALIDATION FINDINGS: '), 'shown by the Studio’s own checks (policy SCENE_FINDINGS/v1) in Review. ',
+      el('span', {class: 'tag'}, 'Policy difference: the generic checks may list blocking findings that the recorded policy allowed. That does not change or invalidate the recorded decision.'))),
+    el('table', {}, ...r.recorded.map(x => el('tr', {}, el('td', {}, x.kind), el('td', {}, x.status), el('td', {class: x.current ? 'ok' : 'muted'}, x.current ? 'current' : 'historical'),
+      el('td', {}, x.detail), el('td', {}, x.image ? el('a', {href: '/provider-asset?key=' + encodeURIComponent(x.image), target: '_blank'}, 'image') : ''),
+      el('td', {class: 'mono'}, Object.entries(x.facts || {}).map(([k, v]) => `${k}: ${v}`).join(' · '))))));
+  $('#page-detail').append(box);
+}
+
+// ---- Page review & decisions (SELECTED via exact-version HUMAN page approval; FINAL as a separate decision) ----
+const reviewAction = (body) => human('/human/page-review', body);
+async function decisions(id, pg) {
+  if (pg.decisions_writable === false) { $('#page-decisions').append(el('section', {id: 'decisions', class: 'card'}, el('h3', {}, 'Page review & decisions'),
+    el('p', {class: 'muted'}, 'This project keeps its own record of SELECTED and FINAL decisions. The Studio shows them above as read-only and does not record decisions for this project.'))); $('#look-at-page').hidden = true; return; }
+  const d = await get(`/api/page/${id}/approvals`); const st = d.status, fin = d.final, ph = d.phrases;
+  const head = pg.lettering.head; const savedHead = head && pg.saved_revisions.some(r => r.state_hash === head.hash && r.head_revision === head.revision && r.verified);
+  const msg = el('div', {id: 'decision-msg', class: 'muted', role: 'status'});
+  const fail = e => tell(msg, e, e.decision === 'NOT_RECORDED' ? 'Not done: ' : '', e.decision === 'RECORDED' ? '' : e.decision === 'NOT_RECORDED' ? ' — no decision was recorded by this request.' : ' — It is not certain whether a decision was recorded. Press Refresh and look before you decide again.');
+  const box = el('section', {id: 'decisions', class: 'card'});
+  // status, in ordinary words
+  const selText = st.status === 'HUMAN_REVIEW_APPROVED' ? `You approved revision ${st.approved_editor_revision} (SELECTED).`
+    : st.status === 'WITHDRAWN' ? 'You withdrew the approval. The selected copy is kept and marked as work in progress.' : '';
+  box.append(el('div', {id: 'selected-status', 'data-state': st.status}, el('span', {class: 'state'}, words(st.status)), ' ', st.status === 'NO_DECISIONS' ? '' : selText));
+  if (st.newer_working_version) box.append(el('div', {class: 'tag', id: 'newer-draft'}, 'There is a newer draft. Your approval stays with the version you approved until you approve a new one.'));
+  if (st.version_id && !st.source_still_current) box.append(el('div', {class: 'bad'}, 'The artwork has changed since this decision was recorded. The decision stays in the history but is no longer current.'));
+  for (const [x, what] of [[st, 'SELECTED'], [fin, 'FINAL']]) if (x.output_state === 'RECOVERY_REQUIRED' || x.output_state === 'NOT_CHECKED') box.append(el('div', {class: 'bad', 'data-output-state': x.output_state}, (x.decision_state === 'RECORDED' ? `The ${what} decision shown here is recorded and stands. ` : `No ${what} decision is recorded. `) + (x.output_state === 'RECOVERY_REQUIRED' ? 'An interrupted step of its files is settled as soon as they are free. ' : 'Its copy is in use and cannot be checked now. ') + why(x.output_note) + ' Then press Refresh.', more('Technical details', el('div', {class: 'mono'}, x.output_note))));
+  if (st.version_id && st.selected_copy_intact === false) box.append(el('div', {class: 'bad', id: 'selected-damaged'}, 'The selected copy or its record no longer matches the recorded decision (missing or altered file).'));
+  box.append(el('div', {id: 'final-status', 'data-state': fin.status, hidden: fin.status === 'NO_FINAL' && st.status !== 'HUMAN_REVIEW_APPROVED' && fin.output_state !== 'RECOVERY_REQUIRED' ? '' : null}, el('span', {class: 'state'}, words(fin.status)), ' ', fin.status === 'FINAL_APPOINTED'
+    ? (fin.final_copy_intact ? 'This page is FINAL. ' : fin.final_copy_intact === null ? 'This page is FINAL; its copy is in use and was not checked now. ' : 'This page is FINAL, but its FINAL COPY IS MISSING OR ALTERED. ')
+      + (fin.matches_current_selected === null ? 'The selected copy is in use and was not compared now.' : fin.matches_current_selected ? '' : `The selection has changed since (now: ${words(fin.selected_status_now)}). This FINAL stays recorded until a new FINAL supersedes it.`)
+    : 'FINAL is a separate decision. It never follows from an approval.'));
+  // FINAL: separate, and only from the active SELECTED approval
+  const finalPossible = st.status === 'HUMAN_REVIEW_APPROVED' && st.output_state === 'COMPLETE' && fin.output_state !== 'RECOVERY_REQUIRED' && st.source_still_current && !(fin.status === 'FINAL_APPOINTED' && fin.matches_current_selected);
+  if (finalPossible) {
+    const approver = el('input', {id: 'final-approver', 'aria-label': 'Approver name (optional)', placeholder: 'Approver name'}), layout = el('input', {id: 'final-layout', 'aria-label': 'Layout approval reference (optional)', placeholder: 'Layout approval reference'}), qa = el('input', {id: 'final-qa', 'aria-label': 'Final QA reference (optional)', placeholder: 'Final QA reference'});
+    const btn = el('button', {id: 'appoint-final', onclick: async () => { btn.disabled = true; try { await reviewAction({operation: 'APPOINT_FINAL_PAGE', page: id, version_id: st.version_id, approval_event: st.hash, final_revision: fin.revision, final_base_hash: fin.hash, confirmation: ph.final, approver: approver.value, layout_reference: layout.value, final_qa_reference: qa.value}); await page(id); } catch (e) { fail(e); } finally { btn.disabled = false; } }}, 'Make the approved page FINAL');
+    box.append(el('div', {class: 'row'}, btn, el('span', {class: 'muted'}, 'Copies the page you approved, unchanged. It does not say that the page is ready for print.')),
+      more('Add references (optional)', el('p', {class: 'muted'}, 'They are recorded as you enter them; the product does not check them. What you leave empty is recorded as not given.'), el('div', {class: 'row'}, approver, layout, qa)));
+  }
+  if (st.status === 'HUMAN_REVIEW_APPROVED') box.append(more('Withdraw the approval', el('p', {class: 'muted'}, 'All work and history are kept. The selected copy is marked as work in progress.'), el('button', {id: 'withdraw-approval', onclick: async () => {
+    try { await reviewAction({operation: 'WITHDRAW_PAGE_APPROVAL', page: id, version_id: st.version_id, approval_revision: st.revision, approval_base_hash: st.hash, confirmation: ph.withdraw}); await page(id); } catch (e) { fail(e); } }}, 'Withdraw active approval')));
+  box.append(msg); $('#page-decisions').append(box);
+  // details: exact versions, identities and the decision history
+  const cur = d.versions.filter(v => head && v.identity.state_hash === head.hash && v.editor_revision === head.revision).pop();
+  const rows = [...d.history.map(e => ({kind: 'SELECTED', ...e})), ...d.final_history.map(e => ({kind: 'FINAL', ...e}))].sort((a, b) => b.time_utc - a.time_utc);
+  $('#decision-details').append(el('h3', {}, 'Review version of the current draft'),
+    el('div', {class: 'mono'}, head ? `current draft: revision ${head.revision} · ${short(head.hash)} · ${savedHead ? 'saved preview available' : 'no saved preview'}` : 'no draft yet'),
+    el('button', {id: 'prepare-review', disabled: savedHead ? null : '', onclick: async () => { try { await reviewAction({operation: 'PREPARE_PAGE_REVIEW', page: id, expected_state_hash: head.hash, expected_revision: head.revision}); await page(id); } catch (e) { fail(e); } }}, 'Prepare review version'),
+    cur ? el('div', {class: 'mono', id: 'version-id'}, `version ${cur.version_id} · state ${cur.identity.state_hash} · editor revision ${cur.editor_revision} · art ${short(cur.identity.art_sha256)} · composite ${short(cur.identity.composite_sha256)}`) : '',
+    ...(cur ? [...cur.checks.blockers, ...cur.checks.warnings].map(f => el('div', {class: 'mono'}, `${f.level} ${f.code} ${(f.objects || []).join(', ')}`)) : []),
+    el('div', {class: 'mono'}, `SELECTED ${st.status} · revision ${st.revision} · event ${short(st.hash)} · state ${short(st.approved_state_hash)}`), el('div', {class: 'mono'}, `FINAL ${fin.status} · revision ${fin.revision} · event ${short(fin.hash)}${fin.approver ? ' · approver ' + fin.approver : ''} · copy ${short(fin.selected_copy_sha256)}`),
+    el('h3', {}, `Decision history (${rows.length})`), rows.length ? el('table', {id: 'decision-history'}, ...rows.map(e => el('tr', {},
+    el('td', {}, e.kind), el('td', {}, e.revision), el('td', {}, e.status), el('td', {class: 'mono'}, short(e.version_id)), el('td', {class: 'mono'}, short(e.event_hash)),
+    el('td', {}, new Date(e.time_utc * 1000).toISOString().replace('T', ' ').slice(0, 19)), el('td', {class: 'muted'}, e.actor)))) : el('p', {class: 'muted'}, 'No decisions recorded.'));
+}
+
+// ---- Review: before and after, one sentence, three choices. Looking records nothing. ---------------------------------------
+const BEFORE_WORDS = {APPROVED: 'the version you approved', APPROVED_EARLIER: 'a version whose approval you withdrew', EARLIER_PREVIEW: 'an earlier saved preview', PREPARED_EARLIER: 'the version prepared for review earlier'};
+async function look(id) {
+  show('look'); const box = $('#view-look'), turn = looking = {page: id}; current = id; box.replaceChildren(el('p', {class: 'muted'}, 'Preparing the review…'));
+  let r; try { r = await human('/human/review', {page: id}); } catch (e) { if (looking === turn) { const m = el('div'); tell(m, e); box.replaceChildren(el('button', {onclick: () => { show('pages'); page(id); }}, '← Back to the page'), m); } return; }
+  if (looking !== turn) return;
+  turn.draft = r.draft; turn.after = r.after; turn.approval = r.approval; const msg = el('div', {id: 'look-msg', role: 'status'});
+  const back = () => { show('pages'); page(id); };
+  box.replaceChildren(el('h2', {}, r.title), el('p', {id: 'look-changed', class: 'bad', role: 'alert', hidden: ''}, 'This page changed after this review was opened. ', el('button', {onclick: () => look(id)}, 'Show the latest version')));
+  if (!r.after) { box.append(el('p', {id: 'look-none'}, r.state === 'NO_DRAFT' ? 'This page has no lettering yet.' : r.state === 'NOT_REVIEWABLE' ? 'This page cannot be reviewed now. ' + why(r.problem) : 'The latest edits have no preview yet, so there is nothing current to review. Nothing older is shown in its place.'), el('div', {class: 'row'}, el('button', {onclick: () => { show('pages'); openEditor(id); }}, 'Open in lettering editor'), el('button', {onclick: back}, 'Not now')), r.problem ? more('Details', el('div', {class: 'mono'}, r.problem)) : ''); return; }
+  const seen = {before: !r.before, after: false}; let busy = false;
+  const fig = (what, p, label) => { const img = el('img', {class: 'art', id: 'look-' + what, alt: label, src: p.image, onload: ev => { if (ev.target.naturalWidth > 1) { seen[what] = true; sync(); } }, onerror: () => { seen[what] = false; tell(msg, new Error('A picture could not be shown, so this version cannot be approved here.')); msg.append(' ', el('button', {onclick: () => look(id)}, 'Try again')); sync(); }}); return el('figure', {}, el('figcaption', {}, el('b', {}, what === 'before' ? 'BEFORE' : 'AFTER'), ` — ${label}`), img); };
+  const ack = r.warnings.length && !r.blockers.length ? el('input', {type: 'checkbox', id: 'look-ack', onchange: () => sync()}) : null;
+  const yes = el('button', {id: 'look-approve', class: 'primary', disabled: ''}, 'Approve this page'), change = el('button', {id: 'look-change'}, 'Change something'), later = el('button', {id: 'look-later', onclick: back}, 'Not now');
+  const sync = () => { yes.disabled = !(r.can_approve && !busy && !yes.dataset.old && seen.before && seen.after && (!ack || ack.checked)); };
+  const form = el('div', {id: 'look-change-form', hidden: ''}); change.onclick = () => { form.hidden = !form.hidden; if (!form.hidden) changeForm(form, id, r); };
+  yes.onclick = async () => { busy = true; sync(); msg.className = 'muted'; msg.textContent = '';
+    try {
+      const q = r.request, done = q ? await human('/human/decision', {id: q.id, request_sha256: q.request_sha256, answer: 'CONFIRM', shown: true, ...(ack ? {acknowledge_findings: ack.checked} : {})})
+        : await reviewAction({operation: 'APPROVE_PAGE_VERSION', page: id, version_id: r.after.version_id, approval_revision: r.approval.revision, approval_base_hash: r.approval.hash, confirmation: 'APPROVE_EXACT_PAGE_REVIEW_VERSION', acknowledge_visual_findings: !!(ack && ack.checked), shown: true});
+      const out = done.outcome ? done.outcome.result : done.result || done; const text = `Approved: revision ${r.after.revision} of this page.` + (out && out.output_state && out.output_state !== 'COMPLETE' ? ' Its copy is not complete yet; see the page.' : '') + ' It is not FINAL.';
+      r.can_approve = false; msg.className = 'ok'; msg.textContent = text;
+      try { await page(id); show('pages'); $('#open-result').className = 'ok'; $('#open-result').textContent = text; } catch (e) { msg.append(' The page could not be shown again now. Reload.'); }
+    } catch (e) { tell(msg, e, e.decision === 'NOT_RECORDED' ? 'Not approved: ' : '', e.decision === 'RECORDED' ? '' : e.decision === 'NOT_RECORDED' ? ' — no decision was recorded.' : ' — It is not certain whether a decision was recorded. Go back to the page and look before you decide again.'); } finally { busy = false; sync(); } };
+  box.append(el('p', {id: 'look-summary', class: 'lead'}, r.summary), r.request && r.request.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.request.note) : '',
+    el('div', {class: 'pair'}, r.before ? fig('before', r.before, `${BEFORE_WORDS[r.before.what]} (revision ${r.before.revision})`) : r.state === 'ALREADY_APPROVED' ? '' : el('figure', {class: 'empty', id: 'look-no-before'}, el('figcaption', {}, el('b', {}, 'BEFORE'), r.earlier_unavailable ? ' — the picture of the earlier version is not available' : ' — there is no earlier, different version to compare with')), fig('after', r.after, `the page as it is now (revision ${r.after.revision})`)),
+    el('div', {id: 'look-state'}, el('span', {class: 'state', 'data-state': r.approval.status}, words(r.approval.status)), r.approval.status === 'HUMAN_REVIEW_APPROVED' ? ` revision ${r.approved_revision}` : ''),
+    ...r.blockers.map(f => el('div', {class: 'bad', 'data-blocker': f.code}, 'Must be fixed first: ' + f.text)), ...r.warnings.map(f => el('div', {class: 'warn', 'data-warning': f.code}, f.text)),
+    ack ? el('label', {}, ack, ' I have checked these warnings in the picture and accept them') : '',
+    ...r.notes.map(f => el('div', {class: 'muted', 'data-note': f.code}, 'Note: ' + f.text)),
+    r.state === 'ALREADY_APPROVED' ? el('p', {class: 'ok', id: 'look-already'}, 'You have already approved exactly this version.') : '',
+    el('div', {class: 'row choices'}, ...(r.state === 'ALREADY_APPROVED' ? [] : [yes]), change, later), form, msg,
+    r.state === 'ALREADY_APPROVED' ? '' : el('p', {class: 'muted'}, 'When you approve, Windows asks you once more. Approving is not FINAL and does not say that the page is ready for print.'),
+    more('Details', el('div', {class: 'mono'}, `${r.page} · version ${r.after.version_id}`), el('div', {class: 'mono'}, `state ${r.draft.state_hash}`), r.request ? el('div', {class: 'mono'}, `${r.request.id} · asked by ${r.request.requested_by}`) : '', ...[...r.blockers, ...r.warnings, ...r.notes].map(f => el('div', {class: 'mono'}, `${f.level} ${f.code}`))));
+  if (!r.can_approve && r.approval.output_note) tell(msg, problem(r.approval.output_note));
+}
+async function stillCurrent() {  // the page may have changed, or another decision may have been made, while the HUMAN looks
+  const turn = looking; if (!turn || !turn.draft) return; const pg = await get('/api/page/' + turn.page); if (looking !== turn) return; const h = pg.lettering.head;
+  if (!h || h.hash !== turn.draft.state_hash || h.revision !== turn.draft.revision || pg.approval.hash !== turn.approval.hash) { $('#look-changed').hidden = false; const b = $('#look-approve'); if (b) { b.disabled = true; b.dataset.old = 'yes'; } }
+}
+const clip = async (text, area, out, done) => { let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; } out.className = ok ? 'ok' : 'muted'; out.textContent = ok ? done : 'Your browser did not allow copying. Select the text and copy it.'; if (!ok) { area.focus(); area.select(); } };
+function changeForm(form, id, r) {
+  const area = el('textarea', {id: 'change-text', rows: 3, 'aria-label': 'What should be different?', placeholder: 'What should be different? For example: move the second balloon up, away from the face.'}), out = el('p', {role: 'status'});
+  form.replaceChildren(area, el('div', {class: 'row'}, el('button', {id: 'change-copy', onclick: () => { const t = `On the page “${r.title}” (${id}, revision ${r.after.revision}): ${area.value.trim()}`; if (!area.value.trim()) { out.className = 'muted'; out.textContent = 'Write what should be different first.'; return; } const pre = form.querySelector('.copy-text') || el('textarea', {class: 'copy-text', readonly: '', rows: 3, 'aria-label': 'Text for Codex'}); pre.value = t; if (!pre.parentNode) form.append(pre); clip(t, pre, out, 'Copied. Paste it into your Codex conversation. Nothing has been decided.'); }}, 'Copy for Codex'), el('button', {onclick: () => { show('pages'); openEditor(id); }}, 'Change it myself')), out); area.focus();
+}
+
+// ---- Connect Codex: this comic, this folder, this version ------------------------------------------------------------------
+async function connect() {
+  show('connect'); const box = $('#view-connect'); let c; const msg = el('div', {role: 'status', id: 'connect-msg'});
+  try { c = await get('/api/connect'); } catch (e) { tell(msg, e); box.replaceChildren(msg); return; }
+  const out = el('div', {id: 'connect-text'});
+  const go = el('button', {id: 'connect-copy', class: 'primary', disabled: c.ready ? null : '', onclick: async () => { go.disabled = true; try { const r = await human('/human/connect', {}); const pre = el('textarea', {id: 'connect-message', readonly: '', rows: 14, 'aria-label': 'First message for Codex'}); pre.value = r.message; const note = el('p', {role: 'status'}); out.replaceChildren(note, pre); await clip(r.message, pre, note, 'Copied. Open a new Codex conversation in the folder of your comic, paste it and send it.'); } catch (e) { tell(msg, e, 'Not connected: '); } finally { go.disabled = false; } }}, 'Copy the first message for Codex');
+  const row = (a, b) => el('tr', {}, el('th', {scope: 'row'}, a), el('td', {}, b));
+  box.replaceChildren(el('h2', {}, 'Connect Codex'), el('p', {class: 'lead', id: 'connect-project'}, 'This connects Codex to ', el('b', {}, c.name), ` with Sandwich Studio ${c.studio_version}.`),
+    el('p', {id: 'connect-ready', class: c.ready ? 'ok' : 'bad'}, c.ready ? (c.last_used_utc && c.connections ? `✓ Codex is connected. Last used ${new Date(c.last_used_utc * 1000).toTimeString().slice(0, 5)}.` : '✓ Ready to connect.') : 'Codex cannot be connected now. ' + c.problems.map(why).join(' ')),
+    el('ol', {}, el('li', {}, go), el('li', {}, 'In Codex, start a new conversation in the folder of your comic, with its normal permissions (not full access): ', el('span', {class: 'mono', id: 'connect-folder'}, c.project_folder), ' ', el('button', {id: 'connect-copy-folder', onclick: ev => { const n = el('span', {role: 'status'}); ev.target.after(n); clip(c.project_folder, {focus() {}, select() {}}, n, ' Copied.'); }}, 'Copy folder')), el('li', {}, 'Paste the message and send it. Codex answers with the name of this comic. Then ask in your own words.')), out, msg,
+    el('p', {class: 'muted'}, 'Codex can then work on this comic only: in any other comic it is refused before anything is changed. It can never approve anything; only you can.'),
+    more('Details', el('table', {id: 'connect-details'}, row('Project id', c.project_id), row('Project folder', c.project_folder), row('Studio program folder', c.program_folder), row('Program', c.program_verified ? `matches its release (${c.program_identity})` : 'development copy, not a verified release'), row('Instructions for Codex', c.agents_md === 'present' ? 'AGENTS.md in the project (never changed by connecting)' : 'the project has no AGENTS.md; the message names the guides'), row('Operations Codex can use', c.operations), row('Connections now', c.connections)),
+      el('button', {id: 'connect-end', onclick: async () => { try { await human('/human/disconnect', {}); await connect(); $('#connect-msg').textContent = 'All connections to this comic have ended.'; } catch (e) { tell(msg, e); } }}, 'End all connections')));
+}
+
+// ---- Replace artwork, keep lettering (one HUMAN decision on the working draft; never an approval) ----
+async function replaceArt(id) {
+  const box = $('#replace-art'); const d = await get(`/api/page/${id}/artwork`); const msg = el('p', {id: 'replace-msg', class: 'muted'}); const out = el('div', {id: 'replace-preview'});
+  const fail = e => { msg.className = 'bad'; msg.textContent = 'Refused: ' + e.message + ' — the page was not changed.'; };
+  const unsure = e => { msg.className = 'bad'; msg.textContent = 'Not confirmed: ' + e.message + ' — press Refresh to see whether the page has a new revision.'; };
+  const choose = async path => { out.replaceChildren(); msg.className = 'muted'; msg.textContent = 'Checking…'; try { showPreview(await human('/human/artwork-preview', {page: id, candidate: path})); msg.textContent = ''; } catch (e) { fail(e); } };
+  const layer = (src, p, label) => { const [x, y, w, h] = p.art_rect_bleed_pt; return el('figure', {}, el('div', {class: 'overlay', style: 'position:relative;width:400px;aspect-ratio:495/756;background:#fff'},
+    el('img', {alt: label, src, style: `max-height:none;max-width:none;position:absolute;left:${x / 4.95}%;top:${y / 7.56}%;width:${w / 4.95}%;height:${h / 7.56}%`}),
+    el('img', {alt: 'existing lettering', class: 'lettering', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.svg), style: 'max-height:none;max-width:none;position:absolute;left:0;top:0;width:100%;height:100%'})), el('figcaption', {}, label)); };
+  const showPreview = p => { const phrase = el('input', {id: 'replace-phrase', size: 44, placeholder: 'type: ' + p.phrase}); const ok = el('button', {id: 'replace-apply', disabled: ''}, 'Use this artwork in a new draft revision');
+    phrase.oninput = () => { ok.disabled = phrase.value !== p.phrase; };
+    ok.onclick = async () => { ok.disabled = true; try { await human('/human/replace-artwork', {page: id, candidate: p.candidate, expected_state_hash: p.head, expected_revision: p.revision, preview_digest: p.preview_digest, confirmation: phrase.value}); await page(id).catch(unsure); $('#open-result').textContent = 'Created a new draft revision with the replacement artwork. It is not approved. Use Undo in the lettering editor to go back to the earlier artwork.'; } catch (e) { unsure(e); ok.disabled = false; } };
+    out.replaceChildren(el('div', {class: 'thumbs'}, layer('/asset?path=' + encodeURIComponent(p.current.path), p, 'Now'), layer('/art-candidate?path=' + encodeURIComponent(p.candidate), p, 'With the replacement')),
+      el('p', {}, `Same size (${p.dimensions.join(' × ')} px). ${p.balloons} balloon(s) stay exactly as they are. ${p.hard_findings} hard finding(s), ${p.warnings} warning(s), ${p.new_findings.length} new.`),
+      ...p.new_findings.map(f => el('div', {class: 'bad'}, `${f.level} ${f.code}`)),
+      el('p', {class: 'muted'}, 'The check compares size, files and lettering. It cannot judge whether the balloons still fit the new drawing: compare the two images. This only creates a working draft; SELECTED and FINAL do not change.'), el('div', {class: 'row'}, phrase, ok)); };
+  const name = el('span', {class: 'muted'}, 'No file chosen');
+  const file = el('input', {type: 'file', id: 'replace-file', hidden: '', accept: 'image/png,image/jpeg', onchange: async () => { const f = file.files[0]; if (!f) return; name.textContent = f.name; try {
+    const r = await fetch('/human/art-candidate?name=' + encodeURIComponent(f.name), {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Session': window.STUDIO_SESSION}, body: f}); const j = await r.json(); if (!r.ok) throw problem(j.error || r.status); await choose(j.path); } catch (e) { fail(e); } }});
+  box.replaceChildren(el('h3', {}, 'Replace artwork, keep lettering'), el('p', {class: 'muted'}, 'Choose a PNG or JPEG with exactly the same pixel dimensions as the current artwork. Close the lettering editor first.'), el('div', {class: 'row'}, el('button', {id: 'replace-choose', onclick: () => file.click()}, 'Choose a file…'), name, file), msg,
+    d.candidates.length ? el('div', {class: 'thumbs'}, 'Already in this project: ', ...d.candidates.map(c => el('figure', {}, el('img', {class: 'art', loading: 'lazy', alt: 'candidate', style: 'max-height:140px', src: '/art-candidate?path=' + encodeURIComponent(c.path)}), el('button', {'data-candidate': c.path, onclick: () => choose(c.path)}, 'Preview ' + short(c.sha256))))) : '', out);
+}
+
+async function openEditor(id, restart) {
+  if (!$('#open-result')) await page(id);
+  $('#open-result').textContent = 'Starting the lettering editor…'; if ($('#open-editor')) $('#open-editor').disabled = true;
+  try { const r = await human(restart ? '/human/restart-lettering' : '/human/open-lettering', {page: id}); editorUrl = r.url; $('#open-result').replaceChildren('Editor ready for ', id, ': ', el('a', {href: r.url, target: 'sandwich-lettering', id: 'editor-link'}, r.url), ' (opens in its own tab; if that tab was already open, reload it). Every edit is saved as you make it. When you have finished, press “Save checkpoint + preview” there, come back here and press Refresh.'); window.open(r.url, 'sandwich-lettering'); }
+  catch (e) { tell($('#open-result'), e, 'Could not start the editor: '); }
+  finally { if ($('#open-editor')) $('#open-editor').disabled = false; project(); }
+}
+
+async function review(pageId, hash) {
+  const r = await get(`/api/page/${pageId}/revision/${hash}`); const pg = await get('/api/page/' + pageId); show('review');
+  $('#view-review').replaceChildren(
+    el('div', {class: 'row'}, el('button', {onclick: () => { show('pages'); page(pageId); }}, '← Back to page'), el('h2', {}, `Review · ${pg.title} · saved revision ${r.head_revision}`)),
+    el('div', {class: 'card'}, el('b', {}, 'This view records nothing. '), 'Page approval (SELECTED) and FINAL are separate explicit decisions in the page’s “Page review & decisions” section.'),
+    el('div', {class: 'card mono'}, `revision state hash ${r.state_hash}`, el('br'), `receipt status ${r.receipt.status} · head revision ${r.receipt.head_revision}`, el('br'),
+      `source ${r.source && r.source.path} · sha256 ${r.source && r.source.sha256}`),
+    el('h3', {}, 'Consistency checks (preview against saved revision; they detect damaged or mismatched files, but not files and a receipt that were forged together)'),
+    el('table', {}, ...r.checks.map(c => el('tr', {}, el('td', {class: c.ok ? 'ok' : 'bad'}, c.ok ? 'OK' : 'FAIL'), el('td', {}, c.check)))),
+    el('h3', {}, 'Source artwork · preview of this revision'),
+    el('div', {class: 'thumbs'}, el('img', {class: 'art', alt: 'source artwork', src: '/asset?path=' + encodeURIComponent(r.source.path)}), r.files['REVIEW.png'] ? el('img', {class: 'art', id: 'review-preview', alt: 'revision preview', src: r.files['REVIEW.png']}) : el('span', {class: 'bad'}, 'No preview file')),
+    el('p', {}, r.files['lettering.svg'] ? el('a', {href: r.files['lettering.svg'], target: '_blank'}, 'Open the lettering SVG of this revision') : ''),
+    el('h3', {}, `Validation findings (${r.findings.length}; hard: ${Array.isArray(r.hard_findings) ? r.hard_findings.length : r.hard_findings ?? 0}; scene status ${r.scene_status})`),
+    r.findings.length ? el('table', {}, ...r.findings.map(f => el('tr', {}, el('td', {}, f.level), el('td', {class: 'mono'}, f.code), el('td', {}, (f.objects || []).join(', '))))) : el('p', {class: 'muted'}, 'No findings.'),
+    el('h3', {}, 'Lettering in this revision'),
+    el('table', {}, ...(r.balloons || []).map(b => el('tr', {}, el('td', {class: 'mono'}, b.id), el('td', {}, b.speaker || ''), el('td', {}, b.text)))),
+    el('details', {}, el('summary', {}, 'Codex handoff draft (inert, not sent)'), el('pre', {}, JSON.stringify(r.codex_handoff_draft, null, 1))));
+}
+
+async function story() {
+  const s = await get('/api/story');
+  if (s.versioned) return storyVersions(s);
+  if (s.sections) { $('#view-story').replaceChildren(el('h2', {}, s.title), el('div', {class: 'card'}, el('span', {class: 'state'}, s.state), ' ', s.note || ''),
+    el('h3', {}, 'Sources'), el('table', {id: 'story-sources'}, ...s.sources.map(x => el('tr', {}, el('td', {}, x.role), el('td', {class: 'mono'}, x.path), el('td', {class: 'mono'}, short(x.sha256)), el('td', {class: x.current ? 'ok' : 'bad'}, x.current ? 'current' : 'STALE')))),
+    ...s.sections.map(sec => el('details', {class: 'card'}, el('summary', {}, sec.title), el('table', {}, ...sec.items.map(it => el('tr', {}, el('td', {}, it.label), el('td', {}, it.detail), el('td', {class: 'mono'}, (it.pages || []).join(', ')))))))); return; }
+  $('#view-story').replaceChildren(el('h2', {}, s.title),
+    el('div', {class: 'card mono'}, `scene ${s.scene.path} · sha256 ${short(s.scene.actual_sha256)} · ${s.state}`), el('pre', {id: 'story-text'}, s.text),
+    el('h3', {}, 'Page plan'), el('table', {}, ...Object.entries(s.pages).map(([id, p]) => el('tr', {}, el('td', {class: 'mono'}, id), el('td', {}, p.title), el('td', {}, p.scene),
+      el('td', {}, ...p.dialogue.map(d => el('div', {}, el('b', {}, d.speaker + ': '), d.text)))))));
+}
+
+async function masters() {
+  const m = await get('/api/masters');
+  $('#view-masters').replaceChildren(el('h2', {}, 'Masters — characters and reference images'), el('div', {class: 'mono muted'}, m.catalog ? `catalog ${m.catalog.path} · sha256 ${short(m.catalog.actual_sha256)}` : (m.note || '')),
+    ...m.masters.map(x => el('div', {class: 'card', 'data-master': x.id}, el('h3', {}, x.name), el('div', {class: 'muted'}, `${x.role} · ${x.id} · ${x.state}`), el('p', {}, x.description),
+      el('div', {}, 'Assigned to: ', x.assigned_pages.join(', ') || '—'),
+      ...(x.issues || []).map(i => el('div', {class: 'bad'}, i)),
+      el('div', {class: 'thumbs'}, ...x.assets.map(a => el('figure', {}, el('img', {class: 'art', alt: x.name, loading: 'lazy', src: a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path), style: 'max-height:180px'}),
+        el('figcaption', {class: 'mono'}, `${a.label || a.path} · ${a.status ? a.status + ' · ' : ''}${a.current ? 'current' : 'STALE'}`)))))));
+}
+
+project().then(p => { if (fromLink()) return; if (p.pages.length) page(p.pages[0].id); else show('start'); }).catch(e => { $('#page-detail').textContent = 'Cannot load project: ' + e.message; });
+
+// ---- versioned story sources ------------------------------------------------------------------------------
+function storyBody(m, src) {
+  return [el('h3', {}, 'Characters'), el('table', {}, ...m.characters.map(c => el('tr', {}, el('td', {class: 'mono'}, c.id), el('td', {}, c.name), el('td', {}, c.role || ''), el('td', {}, c.description || el('span', {class: 'muted'}, 'missing (optional)'))))),
+    el('h3', {}, 'Scenes'), ...m.scenes.slice().sort((a, b) => a.order - b.order).map(sc => el('details', {class: 'card', 'data-scene': sc.id}, el('summary', {}, `${sc.order}. ${sc.title} (${sc.id})`),
+      sc.content ? el('button', {onclick: async ev => { const r = await fetch(`/api/story/file?source=${encodeURIComponent(src)}&path=${encodeURIComponent(sc.content)}`); ev.target.replaceWith(el('pre', {}, await r.text())); }}, 'Show scene text') : el('div', {class: 'muted'}, 'scene text: missing (optional)'),
+      el('table', {}, ...(sc.dialogue || []).map(d => el('tr', {}, el('td', {class: 'mono'}, d.id), el('td', {}, el('b', {}, d.speaker)), el('td', {}, d.text)))))),
+    m.page_plan ? el('div', {}, el('h3', {}, 'Page plan'), el('table', {}, ...m.page_plan.map(p => el('tr', {}, el('td', {class: 'mono'}, p.page), el('td', {}, p.title || ''), el('td', {class: 'mono'}, (p.scenes || []).join(', ')), el('td', {class: 'mono'}, (p.dialogue || []).join(', ')))))) : el('p', {class: 'muted'}, 'page plan: missing (optional)')];
+}
+function diffView(d) {
+  if (d.first_appointment) return el('div', {class: 'card'}, el('b', {}, 'First story source for this project. '), `${d.characters_added.length} characters, ${d.scenes_added.length} scenes, ${d.dialogue_added.length} dialogue lines.`);
+  const row = (label, v) => el('tr', {}, el('td', {}, label), el('td', {class: 'mono'}, Array.isArray(v) ? (v.join(', ') || '—') : String(v)));
+  return el('div', {class: 'card', id: 'story-diff'}, el('h4', {}, 'Before → after'), el('table', {}, row('title', d.title ? d.title.join(' → ') : 'unchanged'), row('premise changed', d.premise_changed),
+      row('draft / handoff version', d.draft.join(' / ')), row('characters added', d.characters_added), row('characters removed', d.characters_removed), row('characters changed', d.characters_changed),
+      row('scenes added', d.scenes_added), row('scenes removed', d.scenes_removed), row('scenes reordered', d.scenes_reordered), row('dialogue added', d.dialogue_added), row('dialogue removed', d.dialogue_removed)),
+    ...Object.entries(d.dialogue_changed).map(([k, v]) => el('div', {class: 'mono', 'data-dialogue-changed': k}, `${k}: ${v.before.speaker}: “${v.before.text}” → ${v.after.speaker}: “${v.after.text}”`)),
+    ...Object.entries(d.scenes_retitled || {}).map(([k, v]) => el('div', {class: 'mono'}, `scene ${k} title: “${v[0]}” → “${v[1]}”`)),
+    (d.dialogue_moved || []).length ? el('div', {class: 'mono'}, 'dialogue moved to another scene: ' + d.dialogue_moved.join(', ')) : '',
+    (d.fields_changed || []).length ? el('div', {class: 'mono'}, 'other fields changed: ' + d.fields_changed.join(', ')) : '',
+    d.page_plan ? el('details', {}, el('summary', {}, 'page plan changed'), el('pre', {}, JSON.stringify(d.page_plan, null, 1))) : '',
+    ...Object.entries(d.files_changed || {}).map(([k, lines]) => el('details', {}, el('summary', {}, `file ${k} changed`), el('pre', {}, lines.join('\n')))),
+    ...Object.entries(d.scene_text).map(([k, lines]) => el('details', {}, el('summary', {}, `scene text ${k} changed`), el('pre', {}, lines.join('\n')))));
+}
+function storyVersions(s) {
+  const v = s.versioned, cur = v.current, box = $('#view-story'); const msg = el('p', {id: 'story-msg', class: 'muted'});
+  box.replaceChildren(el('h2', {}, cur ? cur.manifest.project_title : 'No story source appointed yet'),
+    cur ? el('div', {class: 'card mono', id: 'story-current'}, `HUMAN-CONFIRMED STORY SOURCE ${cur.version_id} · draft ${cur.manifest.draft_id} v${cur.manifest.handoff_version} · confirmed ${cur.confirmation.confirmed_at} in a local browser session (not proof of identity)`) :
+      el('p', {class: 'muted'}, 'Import a story handoff package (see STORY-HANDOFF.md), then confirm it here.'), msg);
+  const pending = v.proposals.filter(p => p.state === 'PROPOSED_NOT_APPOINTED');
+  if (pending.length) box.append(el('h3', {}, `Handoff proposals waiting for your decision (${pending.length})`));
+  for (const p of v.proposals.filter(p => p.state === 'NOT_APPOINTABLE')) box.append(el('div', {class: 'card muted', 'data-proposal': p.proposal_id}, `${p.manifest.project_title} · ${p.proposal_id} · draft ${p.manifest.draft_id} v${p.manifest.handoff_version}: cannot be appointed (${p.blocked}). It stays in the project as a record.`));
+  for (const p of pending) {
+    const ack = el('input', {type: 'checkbox', class: 'story-ack'}); const phrase = el('input', {class: 'story-phrase', placeholder: 'type: APPOINT THIS STORY SOURCE', size: 30});
+    const btn = el('button', {class: 'story-confirm', 'data-proposal': p.proposal_id, onclick: async () => {
+      try { await human('/human/story', {operation: 'CONFIRM_STORY_PROPOSAL', proposal_id: p.proposal_id, base_version: cur ? cur.version_id : null, acknowledge_consequences: ack.checked, confirmation: phrase.value}); msg.className = 'ok'; msg.textContent = 'Story source appointed.'; story(); }
+      catch (e) { msg.className = 'bad'; msg.textContent = 'Not confirmed: ' + e.message + '. Open Story again to see which story source is appointed.'; } }}, 'Appoint this proposal as the project story source');
+    const changed = p.consequences.filter(c => c.currentness_after !== 'CURRENT');
+    box.append(el('section', {class: 'card', 'data-proposal': p.proposal_id}, el('h4', {}, `${p.manifest.project_title} · ${p.proposal_id}`),
+      el('div', {class: 'mono'}, `draft ${p.manifest.draft_id} v${p.manifest.handoff_version} · imported ${p.meta.imported_at} by ${p.meta.imported_by}`),
+      el('div', {class: 'muted'}, `The package says: ${p.meta.declared_human_confirmation.status}${p.meta.declared_human_confirmation.note ? ' — ' + p.meta.declared_human_confirmation.note : ''}. That is the package's own claim, not a confirmation.`),
+      p.meta.missing_optional.length ? el('div', {class: 'muted'}, 'Missing (left empty, never invented): ' + p.meta.missing_optional.join('; ')) : '',
+      diffView(p.diff),
+      el('h4', {}, 'Consequences'), changed.length ? el('div', {}, ...changed.map(c => el('div', {class: 'bad'}, `${c.page}: would become ${c.currentness_after}. Its lettering and any SELECTED / FINAL decision are kept unchanged; the page shows that its story source changed.`)))
+        : el('div', {class: 'muted'}, 'No existing page is affected.'),
+      el('details', {}, el('summary', {}, 'Read the proposed story'), ...storyBody(p.manifest, p.proposal_id)),
+      el('label', {}, ack, ' I have read the differences and the consequences'), el('div', {class: 'row'}, phrase, btn)));
+  }
+  if (cur) box.append(el('h3', {}, 'Appointed story'), ...storyBody(cur.manifest, cur.version_id));
+  box.append(el('h3', {}, `Version history (${v.versions.length})`), el('table', {id: 'story-history'}, ...v.versions.slice().reverse().map(x => el('tr', {}, el('td', {class: 'mono'}, x.version_id), el('td', {}, x.title), el('td', {class: 'mono'}, x.draft.join(' v')),
+    el('td', {}, x.confirmation.confirmed_at), el('td', {class: 'mono'}, `from ${x.confirmation.proposal_id}`), el('td', {}, cur && cur.version_id === x.version_id ? 'appointed' : 'earlier')))));
+}
+
+// ---- Codex work orders ------------------------------------------------------------------------------------
+async function orders() {
+  const d = await get('/api/work-orders'); const pj = await get('/api/project'); const box = $('#view-orders'); const msg = el('p', {id: 'wo-msg', class: 'muted'});
+  const act = async body => { try { await human('/human/work-order', body); msg.className = 'ok'; msg.textContent = 'Done.'; orders(); } catch (e) { msg.className = 'bad'; msg.textContent = 'Not confirmed: ' + e.message + '. Open Work orders again to see its state.'; } };
+  const langIn = el('input', {id: 'wo-language', size: 8, placeholder: pj.content_language || 'en', title: 'Language of the result, for example en or fr. Leave empty to use the language of this project.'});
+  const opSel = el('select', {id: 'wo-op'}, ...['PAGE_LETTERING_REVIEW_NOTES', 'ARTWORK_CANDIDATE_FOR_PAGE', 'STORY_HANDOFF_IMPORT'].map(o => el('option', {value: o}, o)));
+  const pageSel = el('select', {id: 'wo-page'}, el('option', {value: ''}, '(no page)'), ...pj.pages.map(p => el('option', {value: p.id}, p.id)));
+  box.replaceChildren(el('h2', {}, 'Codex work orders'), el('p', {class: 'muted'}, 'Codex executes authorized work orders from the command line. A prepared work order is not authorized. Only you can review, authorize, accept or reject work orders, and only here. Accepting a result never selects, finalizes or appoints anything.'), msg,
+    el('div', {class: 'card row'}, 'Prepare: ', opSel, pageSel, el('button', {id: 'wo-prepare', onclick: () => act({operation: 'PREPARE', work_operation: opSel.value, page: pageSel.value || null, ...(langIn.value.trim() ? {language: langIn.value.trim()} : {})})}, 'Prepare work order'), ' Result language: ', langIn),
+    ...(d.unreadable || []).map(x => el('div', {class: 'card bad'}, `${x.id} cannot be read: ${x.problem}`)),
+    ...d.work_orders.slice().reverse().map(w => { const o = w.order; const ph = el('input', {class: 'wo-phrase', size: 34}); const reason = el('input', {class: 'wo-reason', placeholder: 'reason (optional)', size: 24});
+      const b = (label, operation, extra = {}) => el('button', {class: 'wo-' + operation.toLowerCase(), onclick: () => act({operation, id: o.id, order_sha256: o.order_sha256, ...extra})}, label);
+      const actions = [];
+      if (w.state === 'PREPARED') actions.push(b('Mark reviewed', 'REVIEW'));
+      if (w.state === 'REVIEWED') { ph.placeholder = 'type: ' + d.phrases.authorize; actions.push(ph, b('Authorize', 'AUTHORIZE', {get confirmation() { return ph.value; }})); }
+      if (w.state === 'VALIDATED') { ph.placeholder = 'type: ' + d.phrases.accept; actions.push(ph, b('Accept as candidate', 'ACCEPT', {get confirmation() { return ph.value; }})); }
+      if (['PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED'].includes(w.state)) actions.push(reason, b('Reject', 'REJECT', {get reason() { return reason.value; }}));
+      const task = el('div', {class: 'codex-task'});
+      const copy = el('button', {class: 'wo-copy', onclick: async () => { try { const t = await get('/api/work-order/codex-task?id=' + encodeURIComponent(o.id));
+        if (!t.available) { task.replaceChildren(el('p', {class: 'bad'}, `No task to copy. ${t.explanation}`)); return; }
+        t.text = t.text.replaceAll('--connection CONNECTION_CODE', '--connection ' + (await human('/human/connect', {})).code);
+        const pre = el('textarea', {class: 'codex-task-text', readonly: '', rows: 14, style: 'width:100%'}); pre.value = t.text; let done = false; try { await navigator.clipboard.writeText(t.text); done = true; } catch (e) { done = false; }
+        task.replaceChildren(el('p', {class: done ? 'ok' : 'muted'}, done ? 'Copied, with a connection to this comic. Paste it into a new Codex conversation. Copying decides nothing and authorizes nothing.' : 'Your browser did not allow copying. Select the text below and copy it.'), pre); if (!done) pre.select();
+      } catch (e) { task.replaceChildren(el('p', {class: 'bad'}, 'Could not prepare the task: ' + e.message)); } }}, 'COPY CODEX TASK');
+      return el('section', {class: 'card', 'data-work-order': o.id}, el('h3', {}, `${o.id} · ${o.operation}`), el('div', {}, el('span', {class: 'state'}, w.state), ` page ${o.scope.page || '—'} · prepared by ${o.prepared_by}`),
+        el('div', {class: w.currentness.current ? 'muted' : 'bad'}, w.currentness.current ? 'The story and page have not changed since this work order was prepared.' : 'STALE: the story or page has changed since this work order was prepared.'),
+        el('div', {class: 'mono'}, `story ${o.source.story_version || '—'} · page head ${short(o.source.page_head_hash)} · allowed output ${o.allowed_outputs.join(', ')}`),
+        el('div', {}, o.deliverables.join(' ')), o.result_language ? el('div', {class: 'muted wo-lang'}, `Result language: ${o.result_language.language} (${{TASK: 'this task', PROJECT: 'this project', DEFAULT: 'default'}[o.result_language.from] || ''})`) : '', w.result ? el('div', {class: 'wo-result'}, 'Result (exactly the submitted files): ', ...Object.keys(w.result.files).map(f => /\.(png|jpe?g)$/i.test(f)
+          ? el('img', {class: 'art', alt: f, style: 'max-height:240px', src: `/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`})
+          : el('button', {onclick: async ev => { const r = await fetch(`/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`); ev.target.replaceWith(el('pre', {}, await r.text())); }}, 'Show ' + f))) : '',
+        el('table', {}, ...w.events.map(e => el('tr', {}, el('td', {}, e.n), el('td', {}, e.state), el('td', {}, e.actor), el('td', {class: 'mono'}, e.at), el('td', {class: 'mono'}, (e.problems || []).join('; ') || (e.effect ? JSON.stringify(e.effect) : '')))) ),
+        el('div', {class: 'row'}, copy, ...actions), task); }));
+}
+
+// ---- Start: what the Studio is, how it works, where this project stands (read only; never blocks other views) ----
+async function start() {
+  const s = await get('/api/start'); const doc = (n, label) => el('a', {href: '/docs/' + n, target: '_blank', rel: 'noopener', 'data-doc': n}, label || n);
+  $('#view-start').replaceChildren(
+    el('h2', {}, s.product), el('p', {class: 'tagline'}, el('b', {}, s.tagline)), el('p', {class: 'muted'}, `Version ${s.version}. ${s.status}`),
+    el('section', {class: 'card'}, el('h3', {}, 'What is Sandwich Studio?'),
+      el('p', {}, 'A creative workspace for making comics with human-directed AI help. It keeps your story, characters, artwork, lettering, revisions and decisions together, with their history.')),
+    el('section', {class: 'card', id: 'start-how'}, el('h3', {}, 'How does it work?'),
+      el('table', {}, ...[['You (HUMAN / SHOULD)', 'develop and approve: you decide the story, authorize tasks, accept results and approve pages'],
+        ['Layer 1 / COULD', 'proposes and plans: a separate chat assistant helps with premise, characters, scenes, dialogue and the story handoff'],
+        ['Codex (Layer 2 / DID)', 'executes bounded operations: install, validate, import, build pages from your artwork, carry out authorized work orders'],
+        ['Studio', 'organizes the project, and is where you review and decide']].map(([a, b]) => el('tr', {}, el('td', {}, el('b', {}, a)), el('td', {}, b)))),
+      el('p', {class: 'muted'}, 'A passing check means that the files are well formed. It never means that they are approved. ', s.codex_status), el('p', {}, 'Read more: ', doc('HUMAN-SANDWICH.md', 'The Human Sandwich in Sandwich Studio'))),
+    el('section', {class: 'card', id: 'start-checklist'}, el('h3', {}, 'How do I start? — this project'),
+      el('ol', {}, ...s.steps.map(x => el('li', {class: x.done ? 'ok' : '', 'data-step': x.step}, (x.done ? '✓ ' : '○ ') + x.step,
+        x.pending_proposals ? el('span', {class: 'muted'}, ` — ${x.pending_proposals} proposal(s) waiting in Story`) : '', ' · ', doc(x.help, 'how'),
+        !x.done && x.next ? el('div', {class: 'muted next-step'}, 'Next: ' + x.next) : ''))),
+      el('p', {class: 'muted'}, 'Ask Codex in ordinary words, or use the command line. Codex can work while the Studio is open (AGENT-ACTIONS.md); the command line needs it closed. You make the decisions here.')),
+    el('section', {class: 'card'}, el('h3', {}, 'Guides (work offline)'), el('div', {class: 'row'}, ...s.docs.map(n => doc(n)))),
+    el('section', {class: 'card', id: 'start-about'}, el('h3', {}, 'About'), el('p', {id: 'creator-credit'}, `Created by ${s.creator}.`),
+      el('p', {}, 'Sandwich Studio applies the Human Sandwich Model from ', el('b', {}, s.upstream.name), ', created by ', s.upstream.creator, ' (', el('a', {href: s.upstream.licence_url, target: '_blank', rel: 'noopener noreferrer'}, s.upstream.licence), '). ',
+        el('a', {href: s.upstream.url, target: '_blank', rel: 'noopener noreferrer', id: 'upstream-link'}, s.upstream.url), ' (opens in your browser; needs internet).'),
+      el('p', {class: 'muted'}, 'Sandwich Studio is an independent adaptation, not endorsed by AI Madpakken (', doc('ATTRIBUTION.md', 'attribution'), '). Software licence: Apache License 2.0 (', doc('LICENSE_POLICY.md', 'licence policy'), '). This beta has not been published. Your comic stays yours: ', doc('PRIVACY.md', 'privacy and your content'), '.')));
+}
+
+// ---- Decisions an agent asked for: nothing is decided until you confirm it here ----------------------------
+function badge(list) { const open = list.filter(d => d.state === 'OPEN'), n = open.length; $('#nav-decisions').textContent = n ? `Decisions (${n})` : 'Decisions';
+  const p = open.filter(d => d.request.kind === 'PAGE_SELECT').pop(), w = $('#waiting'); if (!p || looking) { w.hidden = true; return; } if (w.dataset.request !== p.request.id) { w.dataset.request = p.request.id; w.replaceChildren(`A page is ready for you to look at: ${titles[p.request.facts.page] || p.request.facts.page}. `, el('button', {id: 'waiting-look', class: 'primary', onclick: () => look(p.request.facts.page)}, 'Look at it')); } w.hidden = false; }
+function linked() { const m = /^#decision=(DR-[0-9]{4}-[0-9A-F]{8})$/.exec(location.hash); return m && m[1]; }
+function fromLink() { const m = /^#page=([A-Z0-9_]+)$/.exec(location.hash); if (m) { history.replaceState(null, '', location.pathname); show('pages'); page(m[1]).catch(e => { $('#page-detail').textContent = 'Cannot show this page: ' + e.message; project(); }); return true; } if (!linked()) return false; openLinked(); return true; }
+// A link to a page approval opens the review itself; everything else opens the list of decisions.
+async function openLinked() { const id = linked(); try { const d = (await get('/api/decisions')).find(x => x.request.id === id); if (d && d.state === 'OPEN' && d.request.kind === 'PAGE_SELECT') { history.replaceState(null, '', location.pathname); return look(d.request.facts.page); } } catch (e) { /* the list shows the problem */ } show('decisions'); }
+addEventListener('hashchange', fromLink);
+let inboxTurn = 0;
+async function inbox() {
+  const turn = ++inboxTurn, list = await get('/api/decisions'); badge(list); const box = $('#view-decisions'), want = linked(), open = list.filter(d => d.state === 'OPEN'), rest = list.filter(d => d.state !== 'OPEN').reverse(), cards = [];
+  for (const d of open) { try { cards.push(await decisionCard(d, d.request.id === want)); } catch (e) { cards.push(el('div', {class: 'card bad'}, `A request cannot be shown: ${e.message} (${d.request.id})`)); } }
+  if (turn !== inboxTurn) return;  // a newer look replaced this one
+  if (want) history.replaceState(null, '', location.pathname);
+  box.replaceChildren(el('h2', {}, 'Decisions'), el('p', {class: 'muted'}, 'Your assistant can ask; only you can answer. Nothing has been decided until you confirm it here.'),
+    open.length ? '' : el('p', {id: 'no-decisions'}, 'Nothing is waiting for you.'));
+  box.append(...cards);
+  if (rest.length) box.append(more(`Earlier (${rest.length})`, el('table', {id: 'decisions-earlier'}, ...rest.map(d => el('tr', {}, el('td', {class: 'mono'}, d.request.id), el('td', {}, d.request.question), el('td', {}, el('span', {class: 'state'}, d.state)), el('td', {class: 'muted'}, d.stale_reason || ''),
+    el('td', {}, d.state === 'STALE' ? el('button', {'data-dismiss': d.request.id, onclick: async () => { try { await human('/human/decision', {id: d.request.id, request_sha256: d.request.request_sha256, answer: 'DECLINE'}); inbox(); } catch (e) { $('#view-decisions').prepend(el('div', {class: 'card bad'}, 'Refused: ' + e.message)); } }}, 'Dismiss') : ''))))));
+  const t = want && document.getElementById(want); if (t) t.scrollIntoView();
+}
+async function decisionCard(d, focused) {
+  const r = d.request, f = r.facts, msg = el('div', {class: 'bad decision-result'}), extra = {}, kids = [];
+  if (r.kind === 'PAGE_SELECT') return el('section', {class: 'card' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind}, el('h3', {}, `“${titles[f.page] || f.page}” is ready for your review`), r.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.note) : '', el('div', {class: 'row'}, el('button', {class: 'primary decision-look', onclick: () => look(f.page)}, 'Look at it'), el('button', {class: 'decision-no', onclick: async () => { try { await human('/human/decision', {id: r.id, request_sha256: r.request_sha256, answer: 'DECLINE'}); inbox(); } catch (e) { tell(msg, e); } }}, 'No, decline')), more('Details', el('div', {class: 'mono'}, `${r.id} · asked by ${r.requested_by} · version ${f.version_id}`)), msg);
+  let looked = el('input', {type: 'checkbox', class: 'decision-looked'}), shown = false;
+  const field = (k, label) => { const i = el('input', {class: 'decision-' + k, 'aria-label': label, placeholder: label}); extra[k] = i; return i; };
+  if (r.kind === 'PAGE_WITHDRAW' || r.kind === 'PAGE_FINAL') { kids.push(el('img', {class: 'art', alt: 'the selected page', style: 'max-height:560px', src: `/page/${f.page}/version/${f.version_id}/REVIEW.png`, onload: ev => { if (ev.target.naturalWidth > 1) { shown = true; sync(); } }}), el('div', {}, `Page ${f.page}, revision ${f.editor_revision}`), more('Details', el('div', {class: 'mono'}, `version ${f.version_id}`)));
+    if (r.kind === 'PAGE_FINAL') { looked = null; kids.push(el('p', {class: 'muted'}, 'FINAL is a separate decision. It copies the page you approved, unchanged, and does not say that it is ready for print.'), more('Add references (optional)', el('p', {class: 'muted'}, 'They are recorded as you enter them; the product does not check them. What you leave empty is recorded as not given.'), el('div', {class: 'row'}, field('approver', 'Approver name'), field('layout_reference', 'Layout approval reference'), field('final_qa_reference', 'Final QA reference')))); } }
+  else if (r.kind === 'STORY_APPOINT') { const s = await get('/api/story'), p = s.versioned && s.versioned.proposals.find(x => x.proposal_id === f.proposal_id);
+    kids.push(el('div', {class: 'mono'}, `${f.title} · draft ${f.draft.join(' v')} · ${f.proposal_id}`), ...(p ? [diffView(p.diff), el('details', {}, el('summary', {}, 'Read the proposed story'), ...storyBody(p.manifest, p.proposal_id))] : []), ...f.consequences.filter(c => c.currentness_after !== 'CURRENT').map(c => el('div', {class: 'bad'}, `${c.page}: would become ${c.currentness_after}. Lettering and decisions are kept.`))); }
+  else if (r.kind === 'LETTERING_UNLOCK') kids.push(el('div', {}, `Page ${f.page}, balloon ${f.balloon_id}: “${f.text}”. Unlock: ${f.component}. Close the lettering editor first.`));
+  else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []),
+    ...Object.keys(f.result_files || {}).map(n => { const src = `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`; return /\.(png|jpe?g)$/i.test(n) ? el('img', {class: 'art', alt: n, style: 'max-height:420px', src}) : el('button', {onclick: async ev => { const x = await fetch(src); ev.target.replaceWith(el('pre', {}, await x.text())); }}, 'Show ' + n); }));
+    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)')); }
+  const yes = el('button', {class: 'decision-yes', disabled: ''}, 'Yes, ' + r.question), no = el('button', {class: 'decision-no'}, 'No, decline');
+  function sync() { yes.disabled = looked ? !looked.checked : !shown; }
+  if (looked) looked.onchange = sync;
+  const send = answer => async () => { msg.textContent = ''; try { await human('/human/decision', {id: r.id, request_sha256: r.request_sha256, answer, ...(looked ? {looked: looked.checked} : {shown}), ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); await project(); inbox(); } catch (e) { tell(msg, e, '', ' Open Decisions to check the current status.'); } };
+  yes.onclick = send('CONFIRM'); no.onclick = send('DECLINE');
+  return el('section', {class: 'card' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind}, el('h3', {}, `Do you want to ${r.question}?`), r.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.note) : '', ...kids,
+    looked ? el('div', {}, el('label', {}, looked, ' I have looked at exactly what I am deciding')) : '', el('div', {class: 'row'}, yes, no), more('Details', el('div', {class: 'muted mono'}, `${r.id} · asked by ${r.requested_by}`)), msg);
+}

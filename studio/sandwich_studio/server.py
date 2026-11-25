@@ -1,0 +1,543 @@
+"""Local Sandwich Studio workspace for ONE explicit project.
+
+Architecture (same shape as the original Studio: a workspace service plus a per-page lettering editor service):
+- this process serves the browser workspace (Pages, Story, Masters, Review) and reads project data only;
+- the qualified lettering core (`python -m sandwich_lettering`) runs as one child process for the page the HUMAN
+  opens, on its own exclusively bound port, with the explicit project root and page id. It is the only writer of
+  lettering drafts and previews. Opening another page stops that child first; every edit was already committed.
+Approvals (Phase 3B): exact-version HUMAN page review approval projected to SELECTED, through the browser channel only
+(see approvals.py). FINAL is a separate decision outside page review."""
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+import argparse, atexit, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time
+from pathlib import Path
+from sandwich_lettering.english import english, said, request_body
+from . import workspace as ws
+from . import problems, project_init
+from . import approvals as approvals_mod
+from . import providers
+from . import story as story_mod
+from . import work_orders as wo_mod
+from . import artwork as artwork_mod
+from . import codex_task
+from . import actions, connection, decisions as decisions_mod, launch, review
+from sandwich_lettering import native, safe_files
+from .version import VERSION
+
+WEB = Path(__file__).resolve().parent / 'web'
+TOKEN = secrets.token_hex(24)
+LOCK = threading.RLock()          # single writer for project decisions inside this process
+EDITOR_LOCK = threading.RLock()   # editor start/stop; never held while decisions are read or written
+LEASE = None
+W = None; A = None; PROV = None; PORT = None; EDITOR_PORT = None; NODE = None
+CHILD = {'proc': None, 'page': None, 'starting': None, 'last_page': None, 'error': None, 'agent': None}
+HTTPD = None; ACTIVE = [0]; ACTIVE_LOCK = threading.Lock(); CLOSING = threading.Event(); CLOSED = threading.Event(); START = {'error': None, 'window': False}; SENT = [0]
+CONNECT = {'code': None, 'last': None}   # this session's connection code and the last time an agent used a connection
+AGENT_TOKEN = secrets.token_hex(24)      # agents: the action layer only, never a HUMAN decision
+
+
+class ExclusiveHTTPServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):  # a closed browser tab is not an error; anything else is one English line
+        ex = sys.exc_info()[1]
+        if not isinstance(ex, ConnectionError): print('request failed: ' + said(ex), file=sys.stderr, flush=True)
+
+    allow_reuse_address = False
+    def server_bind(self):
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'): self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+JOB = None
+
+
+def _bind_to_studio(proc):
+    """Windows: put the editor child in a kill-on-close job, so it can never outlive the Studio process
+    (even if the Studio is killed). Elsewhere the normal shutdown path stops it."""
+    global JOB
+    if os.name != 'nt': return False
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.CreateJobObjectW.restype = ctypes.c_void_p
+        if JOB is None:
+            JOB = k.CreateJobObjectW(None, None)
+            info = (ctypes.c_byte * 144)()                     # JOBOBJECT_EXTENDED_LIMIT_INFORMATION (x64)
+            ctypes.c_uint32.from_buffer(info, 16).value = 0x2000  # BasicLimitInformation.LimitFlags = KILL_ON_JOB_CLOSE
+            if not k.SetInformationJobObject(ctypes.c_void_p(JOB), 9, info, 144): JOB = None; return False
+        return bool(k.AssignProcessToJobObject(ctypes.c_void_p(JOB), ctypes.c_void_p(int(proc._handle))))
+    except Exception:
+        return False
+
+
+def take_writer_lease(w):
+    """One Studio writer per project across processes (the original's single-workspace-writer lease). An OS file lock
+    on <project>/cache/STUDIO_WRITER.lock: released automatically when the process ends, so it can never go stale."""
+    global LEASE
+    p = w.within(w.path('cache', 'cache') / 'STUDIO_WRITER.lock', 'writer lease')
+    try: f = safe_files.lock_file(p)
+    except OSError as ex: raise ValueError(problems.explain(ex, w.root)) from None
+    try:
+        if os.name == 'nt':
+            import msvcrt; f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl; fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close(); raise ValueError('SINGLE_WORKSPACE_WRITER_ALREADY_RUNNING: another Sandwich Studio or command has this project open. Use that one, or close it and try again; nothing was changed.')
+    LEASE = f
+    from . import project_init
+    try: done = project_init.settle(w.root)  # undo a project change that a crash interrupted
+    except BaseException: f.close(); LEASE = None; raise
+    if done == 'REFUSED': print('sandwich-studio: a pending project change in cache/ was not authentic or did not fit. It was refused and kept aside; the project was not changed (SECURITY.md).', file=sys.stderr, flush=True)
+
+
+def _health(port, timeout=5):
+    try:
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=timeout); c.request('GET', '/api/health', headers={'Host': f'127.0.0.1:{port}'}); r = c.getresponse(); body = r.read(); c.close()
+        return json.loads(body) if r.status == 200 else None
+    except (OSError, ValueError, http.client.HTTPException): return None
+
+
+def _reap(p):
+    if p.poll() is None:
+        p.terminate()
+        try: p.wait(30)
+        except subprocess.TimeoutExpired: p.kill(); p.wait(30)
+
+
+def editor_finishes(seconds=150):
+    """What the open editor is saving is finished first, and it begins nothing new. A hung editor is not waited for longer."""
+    try: c = http.client.HTTPConnection('127.0.0.1', EDITOR_PORT, timeout=seconds); c.request('POST', '/agent/finish', b'{}', {'Host': f'127.0.0.1:{EDITOR_PORT}', 'X-Agent': CHILD['agent'] or '', 'Content-Type': 'application/json'}); c.getresponse().read(); c.close()
+    except (OSError, http.client.HTTPException): pass
+
+
+def stop_editor():
+    with EDITOR_LOCK:
+        p = CHILD['proc']
+        if p and p.poll() is None:
+            if _health(EDITOR_PORT, 15) is not None: editor_finishes()
+            p.terminate()
+            try: p.wait(30)
+            except subprocess.TimeoutExpired: p.kill(); p.wait(30)
+        CHILD.update(proc=None, page=None, error=None)
+
+
+def open_editor(page_id, restart=False):
+    with EDITOR_LOCK:
+        W.page_dir(page_id)  # validates the page belongs to this project
+        if restart: stop_editor()  # only the editor process this Studio started; every edit in it is already on disk
+        CHILD.update(starting=page_id, last_page=page_id, error=None)
+        try: return _open_editor(page_id)
+        except Exception as ex:
+            msg = public_error(problems.explain(ex))
+            if not (CHILD['proc'] and CHILD['proc'].poll() is None): CHILD['error'] = msg
+            raise ValueError(msg) from None
+        finally: CHILD['starting'] = None
+
+
+def public_error(text):
+    """One line for the screen: English, no absolute paths, no token-like values."""
+    t = re.sub(r'(?:[A-Za-z]:[\\/]|\\\\|(?<![\w.])/(?=[\w.]+/))[^"\n]*', '(path hidden)', english(text)); t = re.sub(r'[0-9a-fA-F]{32,}', '(hidden)', t)
+    return t.strip()[:600]
+
+
+def _open_editor(page_id):
+    if CHILD['page'] == page_id and CHILD['proc'] and CHILD['proc'].poll() is None:
+        return {'page': page_id, 'url': f'http://127.0.0.1:{EDITOR_PORT}/', 'reused': True}
+    stop_editor()
+    other = _health(EDITOR_PORT)
+    if other is not None: raise ValueError(f'EDITOR_PORT_IN_USE: 127.0.0.1:{EDITOR_PORT} already serves a lettering editor not started by this Studio')
+    cmd =[sys.executable, '-m', 'sandwich_lettering', '--project', str(W.root), '--page', page_id, '--port', str(EDITOR_PORT)] + (['--node', NODE] if NODE else [])
+    CHILD['agent'] = secrets.token_hex(24); env = dict(os.environ, SANDWICH_EDITOR_AGENT_TOKEN=CHILD['agent'], SANDWICH_STUDIO_URL=f'http://127.0.0.1:{PORT}/'); env.pop('SANDWICH_STUDIO_PROJECT', None)
+    log = W.within(W.path('cache', 'cache') / 'lettering-editor.log', 'editor log')  # a pipe could fill up and block the editor
+    with safe_files.log_file(W.path('cache', 'cache') / 'lettering-editor.log') as errf:
+        p = subprocess.Popen(cmd, cwd=str(ws.PRODUCT_ROOT), env=env, stdout=subprocess.DEVNULL, stderr=errf, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0)  # Ctrl+C reaches the Studio only; it ends the editor in order
+    CHILD['job'] = _bind_to_studio(p)
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        if p.poll() is not None:
+            err = log.read_text(encoding='utf-8', errors='replace').strip().splitlines()
+            raise ValueError('LETTERING_EDITOR_FAILED_TO_START: ' + (err[-1] if err else 'exit ' + str(p.returncode)))
+        h = _health(EDITOR_PORT)
+        if h:
+            if h.get('page') != page_id: _reap(p); raise ValueError('EDITOR_PORT_SERVES_ANOTHER_PAGE')
+            if h.get('project_id') != W.config['project_id']: _reap(p); raise ValueError('EDITOR_PORT_SERVES_ANOTHER_PROJECT')
+            CHILD.update(proc=p, page=page_id); return {'page': page_id, 'url': f'http://127.0.0.1:{EDITOR_PORT}/', 'reused': False, 'head': h['head']}
+        time.sleep(.3)
+    _reap(p); raise ValueError('LETTERING_EDITOR_START_TIMEOUT')
+
+
+DOCS = {n: n for n in ('README.md', 'HUMAN-SANDWICH.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'AGENTS.md', 'AGENT-ACTIONS.md', 'WORKFLOW.md', 'STORY-HANDOFF.md',
+                       'PROJECTS.md', 'OPERATIONS.md', 'UPGRADE.md', 'RELEASING.md', 'SECURITY.md', 'PRIVACY.md', 'THIRD_PARTY_NOTICES.md',
+                       'LICENSE_POLICY.md', 'ATTRIBUTION.md')}
+CREATOR = 'Dan Almer Jensen / TheTerminalCathedral'
+UPSTREAM = {'name': 'AI Madpakken', 'url': 'https://github.com/TheTerminalCathedral/AI-Madpakken', 'creator': 'Dan Almer Jensen',
+            'licence': 'CC BY 4.0', 'licence_url': 'https://creativecommons.org/licenses/by/4.0/', 'commit': 'ce47ae2e2dc3907702eba595c0553c120c25179b'}
+
+
+def start_info():
+    """What a first-time user needs: what the Studio is, how the roles work, and where this project stands (facts
+    read from the project; nothing is decided or changed here)."""
+    with LOCK:
+        s = W.summary(); pages = s['pages']; sv = W.story().get('versioned') if not PROV else None
+        masters = len((PROV.masters() if PROV else W.masters())['masters'])
+        decisions = {}
+        for pg in pages:
+            try: decisions[pg['id']] = A.brief(pg['id'])
+            except Exception: decisions[pg['id']] = {}
+    steps = [
+        {'step': 'Project created', 'done': True, 'help': 'PROJECTS.md'},
+        {'step': 'Story source confirmed by you', 'done': bool(sv and sv.get('current')) or bool(PROV), 'pending_proposals': sum(p['state'] == 'PROPOSED_NOT_APPOINTED' for p in (sv or {}).get('proposals', [])),
+         'next': 'Get a story handoff package from your Layer 1 assistant; ask Codex to import it; then confirm it here under Story or Decisions.', 'help': 'STORY-HANDOFF.md'},
+        {'step': 'Characters added', 'done': masters > 0, 'count': masters, 'next': 'Ask Codex: "Add the characters from my story".', 'help': 'WORKFLOW.md'},
+        {'step': 'First page created from your artwork', 'done': bool(pages), 'count': len(pages), 'next': 'Ask Codex: "Make PAGE_001 from the story plan using my image page1.png".', 'help': 'WORKFLOW.md'},
+        {'step': 'A revision saved with a preview', 'done': any(pg['saved'] for pg in pages), 'next': 'Pages: open the page in the lettering editor, arrange the balloons, press "Save checkpoint + preview".', 'help': 'WORKFLOW.md'},
+        {'step': 'A page approved by you (SELECTED)', 'done': any(d.get('selected') == 'HUMAN_REVIEW_APPROVED' for d in decisions.values()), 'next': 'Pages: "Review this page", look at before and after, then "Approve this page".', 'help': 'HUMAN-SANDWICH.md'}]
+    return {'product': 'Sandwich Studio', 'version': VERSION, 'tagline': 'Create comics with AI. Keep humans in charge.', 'status': 'Experimental beta candidate. Not released.',
+            'steps': steps, 'docs': sorted(DOCS), 'creator': CREATOR, 'upstream': UPSTREAM, 'provider': bool(PROV),
+            'codex_status': 'Codex steps are designed and documented; tested with a deterministic stand-in. One real Codex work order was done with 0.2.0; a real Codex session with this version has not yet been verified.'}
+
+
+def editor_status():
+    """Observed state only: READY means the editor process answered just now for this project."""
+    p, starting = CHILD['proc'], CHILD['starting']; code = p.poll() if p else None; alive = bool(p) and code is None; page = CHILD['page'] if alive else None; detail = None
+    h = _health(EDITOR_PORT, 2) if alive and not starting else None
+    if CHILD['proc'] is not p or CHILD['starting'] != starting: return editor_status()  # it was opened or closed while we asked
+    if starting: state = 'EDITOR_STARTING'
+    elif alive and h and h.get('project_id') == W.config['project_id'] and h.get('page') == page: state = 'EDITOR_READY'
+    elif alive: state, detail = 'EDITOR_FAILED', 'The editor process is running but does not answer.'
+    elif p: state, detail = 'EDITOR_FAILED', f'The editor process ended by itself (exit code {code}).'
+    elif CHILD['error']: state, detail = 'EDITOR_FAILED', CHILD['error']
+    else: state = 'EDITOR_STOPPED'
+    target = starting or page or CHILD['last_page']; saved = None
+    if target:
+        try:
+            pg = W.page(target); ok = [r for r in pg['saved_revisions'] if r['verified']]; hd = pg['lettering']['head']
+            saved = {'page': target, 'draft_revision': hd and hd['revision'], 'saved_previews': len(ok), 'latest_preview_revision': ok[-1]['head_revision'] if ok else None, 'available': hd is not None}
+        except Exception as ex: saved = {'page': target, 'available': False, 'error': public_error(problems.explain(ex))}
+    return {'page': page, 'url': f'http://127.0.0.1:{EDITOR_PORT}/' if state == 'EDITOR_READY' else None, 'port': EDITOR_PORT, 'state': state, 'detail': detail, 'last_page': CHILD['last_page'], 'saved_revision': saved,
+            'restart_page': target if state in ('EDITOR_FAILED', 'EDITOR_STOPPED') and target else None}
+
+
+def require_no_editor():
+    """Artwork replacement writes a draft revision: never while an editor could write one too."""
+    p = CHILD['proc']
+    if CHILD['starting'] or (p and p.poll() is None): raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: every edit is already saved; press "Close editor", then try again')
+    if _health(EDITOR_PORT, 2) is not None: raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: another lettering editor answers on the editor port')
+    from . import upgrade
+    other = upgrade.editors(W.root)
+    if other: raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: ' + other[0])
+
+
+def ask_human(what, *facts):
+    """The HUMAN answers in a window on the desktop. Never called while a lock is held."""
+    native.confirm([what + '?', '', *[native.plain(f, 260) for f in facts], '', f'Project: {native.plain(W.studio["display_name"])} ({W.config["project_id"]})', f'Studio: http://127.0.0.1:{PORT}/'])
+
+
+PAGE_QUESTIONS = {'APPROVE_PAGE_VERSION': 'Approve this exact page version as SELECTED', 'WITHDRAW_PAGE_APPROVAL': 'Withdraw the active SELECTED approval', 'APPOINT_FINAL_PAGE': 'Record FINAL for this exact SELECTED page'}
+ORDER_QUESTIONS = {'REVIEW': 'Mark this work order as reviewed by you', 'AUTHORIZE': 'Authorize this work order', 'ACCEPT': 'Accept this work order result as a candidate', 'REJECT': 'Reject this work order'}
+
+
+def sentence(s): return s[:1].upper() + s[1:]
+
+
+def entered(final, body, ticked=None, checks=None):
+    """What the HUMAN typed or ticked and the record will hold: shown in full, or refused."""
+    out = []
+    if final:
+        for k, label in (('approver', 'Approver'), ('layout_reference', 'Layout reference'), ('final_qa_reference', 'Final QA reference')):
+            v = body.get(k)
+            if v is None or v == '': out.append(f'{label}: not given'); continue
+            if not isinstance(v, str) or not v.strip() or len(v) > 200 or not v.isprintable(): raise ValueError('FINAL_REFERENCE_INVALID: ' + k)
+            out.append(f'{label}: {v}')
+        out.append('This does not say that the page is ready for print.')
+    if checks is not None:
+        must, notes = review.split(checks['warnings'])
+        if must: out.append(f'Warnings ({len(must)}): ' + ('accepted by you' if ticked is True else 'not accepted'))
+        if notes: out.append(f'Notes ({len(notes)}): ' + ('shown to you' if body.get('shown') is True else 'not shown') + ', not accepted')
+    return out
+
+
+def decision_facts(f):
+    return [f'{k.replace("_", " ")}: {native.plain(v, 120)}' for k, v in f.items() if k in ('page', 'version_id', 'editor_revision', 'title', 'proposal_id', 'id', 'operation', 'balloon_id', 'component', 'text') and v is not None]
+
+
+def close_studio():
+    """An orderly end: nothing new begins, and what is being done (also an open decision window) is finished first."""
+    CLOSING.set(); time.sleep(.2); finish(150)
+    if HTTPD: HTTPD.shutdown()
+
+
+def finish(seconds):
+    until = time.time() + seconds
+    while ACTIVE[0] and time.time() < until: time.sleep(.05)
+
+
+def counted(f):
+    def run(self):
+        with ACTIVE_LOCK: ACTIVE[0] += 1
+        try: return f(self)
+        finally:
+            with ACTIVE_LOCK: ACTIVE[0] -= 1
+    return run
+
+
+class AgentStudio:
+    """What the action layer may use of the running Studio."""
+    @staticmethod
+    def adopt(w, a):
+        global W, A
+        W, A = w, a
+    @staticmethod
+    def url(): return f'http://127.0.0.1:{PORT}/'
+    editor_status = staticmethod(lambda: editor_status()); open_editor = staticmethod(lambda page, restart=False: open_editor(page, restart)); stop_editor = staticmethod(lambda: stop_editor()); require_no_editor = staticmethod(lambda: require_no_editor())
+    @staticmethod
+    def editor_agent(page, q):
+        """Through the open editor of this page (it holds the page's writer lock), or None."""
+        p = CHILD['proc']
+        if not (p and p.poll() is None and CHILD['page'] == page): return None
+        c = http.client.HTTPConnection('127.0.0.1', EDITOR_PORT, timeout=240)
+        try: c.request('POST', '/agent/command', json.dumps(q).encode(), {'Host': f'127.0.0.1:{EDITOR_PORT}', 'X-Agent': CHILD['agent'], 'Content-Type': 'application/json'}); r = c.getresponse(); out = json.loads(r.read())
+        except (OSError, ValueError, http.client.HTTPException): raise ValueError('EDITOR_NOT_ANSWERING: look at editor.status and lettering.show before trying again')
+        finally: c.close()
+        if r.status != 200: raise ValueError(out.get('error', 'REFUSED'))
+        return out
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 30  # a request that stops halfway does not hold the Studio
+
+    def agent(self):
+        """The agent channel: its own token, no browser, only the action layer."""
+        local = self.headers.get('Host') == f'127.0.0.1:{PORT}' and self.headers.get('Origin') is None and self.headers.get('Sec-Fetch-Site') is None
+        if local and self.command == 'GET':  # this Studio proves that it knows the token before the agent command sends it
+            n = parse_qs(urlparse(self.path).query).get('nonce', [''])[0]
+            return self.json({'project_id': W.config['project_id'], 'proof': actions.proof(AGENT_TOKEN, n, W.config['project_id'])}) if re.match(r'^[0-9a-f]{32}$', n) else self.send(403, b'{}')
+        if not local or not secrets.compare_digest((self.headers.get('X-Agent') or '').encode('utf-8', 'replace'), AGENT_TOKEN.encode()): return self.send(403, b'{"error":"AGENT_CHANNEL_REFUSED"}')
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size < 64000: raise ValueError('REQUEST_SIZE_INVALID')
+            q = request_body(self.rfile.read(size))
+            if PROV and actions.OPS.get(q.get('operation'), {}).get('class') not in (actions.READ, actions.PREVIEW) and not PROV.info()['decisions_writable']: raise ValueError('READ_ONLY_PROJECT_PROVIDER')
+            cid = connection.check(W.root, q.get('connection'))  # before anything else, also when the command has checked it
+            if CLOSING.is_set(): raise ValueError('STUDIO_IS_CLOSING: try again in a moment')
+            CONNECT['last'] = time.time()
+            def run():
+                connection.check(W.root, q.get('connection'))  # it may have been ended while this waited
+                if CLOSING.is_set(): raise ValueError('STUDIO_IS_CLOSING: try again in a moment')
+                c = actions.Context(W, A, NODE, AgentStudio); c.connection = cid
+                return self.json(json.loads(json.dumps(actions.execute(c, q.get('operation'), q.get('arguments'), q.get('project_id')), default=str)))
+            if q.get('operation') in actions.SLOW_READS and actions.OPS.get(q['operation']): return run()  # read-only and possibly long: the HUMAN's windows do not wait for it
+            with EDITOR_LOCK, LOCK: return run()
+        except Exception as ex: self.json({'error': public_error(problems.explain(ex))}, 409)
+
+    def log_message(self, *a): pass
+
+    def send(self, status, data, typ='application/json', sandbox=False):
+        self.send_response(status); self.send_header('Content-Type', typ); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('X-Frame-Options', 'DENY')
+        if sandbox: self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")  # project files never run script in this origin
+        self.end_headers(); self.wfile.write(data)
+
+    def json(self, v, status=200): self.send(status, ws.canonical(v))
+
+    def do_GET(self):
+        if self.path.split('?')[0] == '/agent/hello': return self.agent()
+        if self.headers.get('Host') != f'127.0.0.1:{PORT}': return self.send(403, b'{}')
+        u = urlparse(self.path); p = u.path; q = parse_qs(u.query)
+        try:
+            if p == '/': SENT[0] += 1; return self.send(200, (WEB / 'studio.html').read_text(encoding='utf-8').replace('__TOKEN__', TOKEN).encode(), 'text/html;charset=utf-8')
+            if p in ('/studio.js', '/studio.css'): return self.send(200, (WEB / p[1:]).read_bytes(), 'text/javascript' if p.endswith('js') else 'text/css')
+            if p == '/api/project':
+                with LOCK:
+                    s = W.summary()
+                    for pg in s['pages']:
+                        try: b = A.brief(pg['id']); pg['review_state'] = b['review_state']; pg['decisions'] = b
+                        except Exception as ex: pg['review_state'] = 'DECISION_DATA_ERROR'; pg['decisions'] = {'error': said(ex)}  # one damaged page never hides the others
+                s['content_language'] = W.studio.get('content_language') or 'en'
+                if PROV:
+                    s['provider'] = PROV.info(); s['recorded_pages'] = []
+                    try: s['recorded_pages'] = [providers.check_page(x) for x in PROV.pages()]
+                    except Exception as ex: s['provider_error'] = said(ex)  # a provider failure never hides the generic pages
+                return self.json(s | {'editor': editor_status()})
+            if p == '/api/connect': return self.json(connection.ready(W, {'last_used_utc': CONNECT['last'], 'studio_open': True}))
+            if p == '/api/editor': return self.json(editor_status())
+            if p == '/api/decisions':
+                with LOCK: return self.json(decisions_mod.Decisions(W, A).list())
+            if p == '/api/work-order/codex-task':  # text to copy; reads only
+                with LOCK: return self.json(codex_task.build(wo_mod.Orders(W), q.get('id', [''])[0]))
+            if p == '/art-candidate':
+                f = artwork_mod.candidate_file(W, q.get('path', [''])[0]); return self.send(200, f.read_bytes(), 'image/jpeg' if f.suffix == '.jpg' else 'image/png', sandbox=True)
+            if p == '/api/start': return self.json(start_info())  # first-start overview (read only)
+            if p.startswith('/docs/'):  # the product's own guides, offline, as plain text (fixed allowlist)
+                name = p[len('/docs/'):]
+                if name not in DOCS: return self.send(404, b'{}')
+                return self.send(200, (ws.PRODUCT_ROOT / DOCS[name]).read_bytes(), 'text/plain;charset=utf-8', sandbox=True)
+            if p == '/api/story': return self.json(PROV.story() if PROV else W.story())
+            if p == '/api/masters': return self.json(PROV.masters() if PROV else W.masters())
+            if p == '/provider-asset':
+                if not PROV: raise ValueError('NO_PROVIDER')
+                f = Path(PROV.asset(q.get('key', [''])[0])); typ = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml'}.get(f.suffix.lower(), 'application/octet-stream')
+                return self.send(200, f.read_bytes(), typ, sandbox=True)
+            if p == '/api/health': return self.json({'ok': True, 'project_id': W.config['project_id'], 'identity': 'SANDWICH_STUDIO_WORKSPACE/v0.1', 'pages_sent': SENT[0]})
+            if p == '/asset':
+                f = W.asset_file(q.get('path', [''])[0]); return self.send(200, f.read_bytes(), 'image/jpeg' if f.suffix.lower() in ('.jpg', '.jpeg') else 'image/png', sandbox=True)
+            if p == '/api/story/file':  # one Markdown file of a story version or proposal, as plain text (never rendered as HTML)
+                return self.send(200, W.story_file(q.get('source', [''])[0], q.get('path', [''])[0]), 'text/plain;charset=utf-8', sandbox=True)
+            if p == '/api/work-order/result':  # what HUMAN is asked to accept, shown as text or image (never as HTML)
+                with LOCK: f = wo_mod.Orders(W).result_file(q.get('id', [''])[0], q.get('path', [''])[0])
+                typ = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}.get(f.suffix.lower(), 'text/plain;charset=utf-8'); return self.send(200, f.read_bytes(), typ, sandbox=True)
+            if p == '/api/work-orders':
+                with LOCK: return self.json(wo_mod.Orders(W).list())
+            parts = p.split('/')
+            if len(parts) == 4 and parts[1] == 'api' and parts[2] == 'page':
+                with LOCK: pg = W.page(parts[3]); pg['approval'] = A.status(parts[3]); pg['final'] = A.final_status(parts[3])
+                pg['decisions_writable'] = PROV.info()['decisions_writable'] if PROV else True
+                if PROV: pg['recorded'] = next((providers.check_page(x) for x in PROV.pages() if x.get('lettering_page') == parts[3] or x['id'] == parts[3]), None)
+                return self.json(pg)
+            if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'artwork':
+                with LOCK: return self.json(artwork_mod.candidates(W, parts[3]))
+            if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'approvals':
+                with LOCK: return self.json({'status': A.status(parts[3]), 'history': A.history(parts[3]), 'versions': A.versions(parts[3]),
+                                              'final': A.final_status(parts[3]), 'final_history': A.final_history(parts[3]),
+                                              'phrases': {'approve': approvals_mod.APPROVE_PHRASE, 'withdraw': approvals_mod.WITHDRAW_PHRASE, 'final': approvals_mod.FINAL_PHRASE}})
+            if len(parts) == 6 and parts[1] == 'page' and parts[3] == 'version' and parts[5] in ('REVIEW.png', 'lettering.svg', 'COMPOSITE_400DPI.png'):
+                with LOCK: _, folder = A.version(parts[2], parts[4])
+                f = folder / parts[5]; return self.send(200, f.read_bytes(), 'image/svg+xml' if f.suffix == '.svg' else 'image/png', sandbox=True)
+            if len(parts) == 6 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'revision': return self.json(W.saved_revision(parts[3], parts[5]))
+            if len(parts) == 6 and parts[1] == 'page' and parts[3] == 'export':
+                f = W.export_file(parts[2], parts[4], parts[5]); return self.send(200, f.read_bytes(), 'image/svg+xml' if f.suffix == '.svg' else 'image/png', sandbox=True)
+            self.send(404, b'{}')
+        except Exception as ex: self.json({'error': public_error(problems.explain(ex))}, 409)
+
+    @counted
+    def do_POST(self):
+        if self.path == '/agent/action': return self.agent()
+        if self.headers.get('Host') != f'127.0.0.1:{PORT}' or self.headers.get('X-Session') != TOKEN: return self.send(403, b'{}')
+        try:
+            if self.headers.get('Origin') != f'http://127.0.0.1:{PORT}' or self.headers.get('Sec-Fetch-Site') != 'same-origin': raise ValueError('HUMAN_UI_ORIGIN_REQUIRED')
+            size = int(self.headers.get('Content-Length', '0')); u = urlparse(self.path)
+            if u.path == '/human/art-candidate':  # HUMAN picks a local image in the browser; it only becomes a candidate
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                from . import authoring
+                if not 0 < size <= authoring.MAX_ART_BYTES: raise ValueError('IMAGE_FILE_TOO_LARGE')
+                data = self.rfile.read(size)
+                with LOCK: return self.json(artwork_mod.stage(W, data, (parse_qs(u.query).get('name') or ['upload'])[0]))
+            if not 0 < size < 4000: raise ValueError('REQUEST_SIZE_INVALID')
+            body = request_body(self.rfile.read(size))
+            if CLOSING.is_set(): raise ValueError('STUDIO_IS_CLOSING')
+            if self.path == '/human/connect':  # the HUMAN binds this project to a new agent conversation; it decides nothing
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                with LOCK:
+                    r = connection.ready(W, {})
+                    if not r['ready']: raise ValueError(r['problems'][0])
+                    if not (CONNECT['code'] and connection.known(W.root, CONNECT['code'])): CONNECT['code'] = connection.make(W)
+                    return self.json({'code': CONNECT['code'], 'message': connection.message(W, CONNECT['code']), **r})
+            if self.path == '/human/disconnect':
+                with EDITOR_LOCK, LOCK: connection.end(W); CONNECT.update(code=None, last=None); return self.json(connection.ready(W, {'last_used_utc': None}))
+            if self.path == '/human/review':  # prepares the immutable version to look at, if the draft has a preview; never an approval
+                ok = not PROV or PROV.info()['decisions_writable']
+                with LOCK: return self.json(review.look(W, A, body.get('page'), prepare=ok, decisions=decisions_mod.Decisions(W, A)) | ({} if ok else {'can_approve': False}))
+            if self.path == '/human/close-studio':
+                threading.Thread(target=close_studio, daemon=True).start(); return self.json({'closing': True})
+            if self.path == '/human/open-lettering': return self.json(open_editor(body['page']))
+            if self.path == '/human/restart-lettering': return self.json(open_editor(body['page'], restart=True))
+            if self.path in ('/human/artwork-preview', '/human/replace-artwork'):
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                with EDITOR_LOCK:  # no editor can start while the draft is checked or written
+                    require_no_editor()
+                    with LOCK: return self.json((artwork_mod.preview(W, body.get('page'), body.get('candidate'), NODE) if self.path.endswith('preview') else artwork_mod.apply(W, body.get('page'), body, NODE)))
+            if self.path == '/human/close-lettering': stop_editor(); return self.json(editor_status())
+            if self.path == '/human/page-review':
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT: this project records its decisions itself')
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')  # no request may name its own actor
+                op = body.get('operation'); page = body.get('page')
+                if op != 'PREPARE_PAGE_REVIEW':
+                    if op not in PAGE_QUESTIONS: raise ValueError('OPERATION_NOT_AUTHORIZED')
+                    W.page(page); v = body.get('version_id'); c = A.version(page, v)[0] if op == 'APPROVE_PAGE_VERSION' else None; ask_human(PAGE_QUESTIONS[op], f'Page: {page}', *([f'Revision: {c["editor_revision"]}'] if c else []), f'Version: {v}', *entered(op == 'APPOINT_FINAL_PAGE', body, body.get('acknowledge_visual_findings'), c and c['checks']))
+                with LOCK:
+                    if op == 'PREPARE_PAGE_REVIEW': return self.json(A.prepare(page, body.get('expected_state_hash'), body.get('expected_revision')))
+                    if op == 'APPROVE_PAGE_VERSION': return self.json(A.apply(page, body, 'APPROVE', 'HUMAN_UI'))
+                    if op == 'WITHDRAW_PAGE_APPROVAL': return self.json(A.apply(page, body, 'WITHDRAW', 'HUMAN_UI'))
+                    if op == 'APPOINT_FINAL_PAGE': return self.json(A.appoint_final(page, body, 'HUMAN_UI'))
+                raise ValueError('OPERATION_NOT_AUTHORIZED')
+            if self.path in ('/human/story', '/human/work-order', '/human/decision') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+            if self.path == '/human/story':  # appointing a story source is a HUMAN decision (browser channel only)
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                if body.get('operation') != 'CONFIRM_STORY_PROPOSAL': raise ValueError('OPERATION_NOT_AUTHORIZED')
+                if body.get('confirmation') != story_mod.CONFIRM_PHRASE: raise ValueError('STORY_CONFIRMATION_PHRASE_REQUIRED')
+                ask_human('Appoint this story proposal as the project story source', f'Title: {next((p["manifest"]["project_title"] for p in (W.story_versions() or {}).get("proposals", []) if p["proposal_id"] == body.get("proposal_id")), "unknown")}', f'Proposal: {body.get("proposal_id")}')
+                with LOCK: return self.json(story_mod.Store(W.root).confirm(body.get('proposal_id'), body.get('base_version'), body.get('acknowledge_consequences'), 'HUMAN_LOCAL_BROWSER_SESSION'))
+            if self.path == '/human/work-order':  # review / authorize / reject / accept a work order (browser channel only)
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                if body.get('operation') != 'PREPARE':
+                    if body.get('operation') not in ORDER_QUESTIONS: raise ValueError('OPERATION_NOT_AUTHORIZED')
+                    if body['operation'] != 'REJECT': body.pop('reason', None)
+                    reason = body.get('reason')
+                    if reason is not None and not (isinstance(reason, str) and len(reason) <= 200 and reason.isprintable()): raise ValueError('REASON_INVALID: one line, up to 200 characters')
+                    o = wo_mod.Orders(W).show(body.get('id'))['order']; ask_human(ORDER_QUESTIONS[body['operation']], f'Work order: {o["id"]}', f'Operation: {o["operation"]}', f'Page: {o["scope"]["page"] or "-"}', *([f'Reason: {body["reason"]}'] if body['operation'] == 'REJECT' and body.get('reason') else []))
+                with LOCK: return self.json(wo_mod.Orders(W).human(body))
+            if self.path == '/human/decision':  # the HUMAN answers what an agent asked
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                with LOCK: r = decisions_mod.Decisions(W, A).check(body)
+                ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(r['facts']), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
+                def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)
+                with EDITOR_LOCK, LOCK: return self.json(json.loads(json.dumps(decisions_mod.Decisions(W, A).answer(body, unlock_lettering), default=str)))
+            raise ValueError('ENDPOINT_NOT_ALLOWED')
+        except Exception as ex: self.json({'error': public_error(problems.explain(ex)), **({'decision_state': getattr(ex, 'decision_state', 'NOT_RECORDED' if isinstance(ex, (ValueError, OSError)) and self.path.endswith('review') or isinstance(ex, ValueError) else 'UNKNOWN')} if self.path in ('/human/page-review', '/human/decision') else {})}, 409)
+
+
+def main(argv=None):
+    from . import cli  # doctor, story, character, reference, art, page, work-order
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in cli.COMMANDS: return cli.main(argv)
+    ap = argparse.ArgumentParser(prog='sandwich-studio', description='Sandwich Studio local workspace (experimental, one project).',
+                                 epilog='More commands: ' + ', '.join(cli.COMMANDS) + ' (python -m sandwich_studio <command> --help). Guides: OPERATIONS.md.')
+    sub = ap.add_subparsers(dest='cmd')
+    i = sub.add_parser('init', help='create a new project folder (never overwrites)')
+    i.add_argument('--project', required=True); i.add_argument('--id'); i.add_argument('--name'); i.add_argument('--demo', action='store_true', help='create the fictional demo "The Kettle Lighthouse"')
+    s = sub.add_parser('serve', help='start the local Studio for one project')
+    s.add_argument('--project', required=True); s.add_argument('--port', type=int, default=47870); s.add_argument('--editor-port', type=int, default=None); s.add_argument('--node', default=None); s.add_argument('--provider', default=None, help='optional read-only project provider module (kept outside the product)'); s.add_argument('--show', action='store_true', help='show the Studio in the browser')
+    o = sub.add_parser('open', help='start the Studio for one comic and show it in the browser (Start-Sandwich-Studio.cmd)'); o.add_argument('--project'); o.add_argument('--home'); o.add_argument('--port', type=int, default=None); o.add_argument('--no-browser', action='store_true')
+    a = ap.parse_args(argv)
+    if a.cmd == 'init':
+        try:
+            if a.demo: dest = project_init.demo(a.project, a.id or 'KETTLE_LIGHTHOUSE_DEMO', a.name or 'The Kettle Lighthouse')
+            else:
+                if not a.id or not a.name: raise project_init.InitError('PROJECT_ID_AND_NAME_REQUIRED (or use --demo)')
+                dest, _ = project_init.skeleton(a.project, a.id, a.name)
+        except Exception as ex: print(f'sandwich-studio init: {said(ex)}', file=sys.stderr); return 2
+        print(f'Project created: {dest}'); return 0
+    if a.cmd == 'open': return launch.main(a)
+    if a.cmd != 'serve': ap.print_help(); return 2
+    global W, A, PROV, PORT, EDITOR_PORT, NODE, HTTPD
+    def cannot(text):
+        START['error'] = text
+        if not START['window']: print('sandwich-studio: cannot start: ' + text, file=sys.stderr)
+        return 2
+    try:
+        W = ws.Workspace(a.project); A = approvals_mod.Approvals(W); PROV = providers.load(a.provider, W.root) if a.provider else None; PORT = a.port; EDITOR_PORT = a.editor_port or a.port + 1; NODE = a.node
+        if PORT == EDITOR_PORT: raise ValueError('EDITOR_PORT_MUST_DIFFER')
+    except Exception as ex: return cannot(problems.explain(ex, a.project, startup=True))
+    try: httpd = ExclusiveHTTPServer(('127.0.0.1', PORT), Handler)
+    except OSError as ex: return cannot(f'PORT_IN_USE: 127.0.0.1:{PORT} ({said(ex)})')
+    try: take_writer_lease(W)
+    except Exception as ex: httpd.server_close(); return cannot(problems.explain(ex, a.project, startup=True))
+    W = ws.Workspace(a.project); A = approvals_mod.Approvals(W)  # as it stands after recovery
+    atexit.register(stop_editor)
+    ch = W.within(W.path('cache', 'cache') / actions.CHANNEL, 'agent channel'); approvals_mod.atomic(ch, ws.canonical({'port': PORT, 'token': AGENT_TOKEN}))
+    artwork_mod.recover_drafts(W)  # finish a draft step that a crash interrupted
+    from . import authoring
+    for x in (authoring.complete_fonts(W)[1] if PROV is None else []): print(f"sandwich-studio: {x['page']}: bold and italic are not available yet ({x['why']}). It is tried again at the next start.", file=sys.stderr, flush=True)
+    print(f'Sandwich Studio · {W.studio["display_name"]} ({W.config["project_id"]})\nOpen http://127.0.0.1:{PORT}/  (Ctrl+C to stop; the project is saved continuously)', flush=True)
+    HTTPD = httpd; CLOSING.clear(); CLOSED.clear(); handler = launch.closing(close_studio, CLOSED) if START['window'] else None
+    if START['window']: print('Keep this window open while you work. To stop: "Close Studio" in the browser, or close this window.', flush=True)
+    if a.show: threading.Thread(target=launch.show, args=(PORT,), daemon=True).start()
+    try: httpd.serve_forever()
+    except KeyboardInterrupt: pass
+    finally:
+        CLOSING.set(); finish(150); stop_editor(); httpd.server_close()  # the address answers until everything is finished or refused
+        try: ch.unlink()
+        except OSError: pass
+        if START['window']: print('Sandwich Studio is closed. Your work is saved.', flush=True)
+        CLOSED.set(); del handler
+    return 0

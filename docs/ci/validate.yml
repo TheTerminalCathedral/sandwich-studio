@@ -1,0 +1,45 @@
+# PREPARED, NOT ACTIVE. See ../CI_PLAN.md. To activate it, move it to .github/workflows/ after approval, and pin the two
+# actions to the full commit ids of their reviewed versions first.
+name: validate
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Also run the full test suite (about 90 minutes)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quick:
+    runs-on: windows-2025
+    timeout-minutes: ${{ inputs.full && 200 || 30 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -B tools/verify_repository.py
+      - run: python -B tools/build_release.py "$env:RUNNER_TEMP\build"
+      - name: Install the built ZIP and verify it
+        run: |
+          Expand-Archive (Get-Item "$env:RUNNER_TEMP\build\*.zip").FullName "$env:RUNNER_TEMP\home"
+          Set-Location (Get-Item "$env:RUNNER_TEMP\home\sandwich-studio-*").FullName
+          powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv\Scripts\python -B -m sandwich_studio version --install .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv\Scripts\python -B -m unittest discover -s tests -p "test_english*.py"
+      - name: Full suite
+        if: ${{ inputs.full }}
+        timeout-minutes: 150
+        run: |
+          Set-Location (Get-Item "$env:RUNNER_TEMP\home\sandwich-studio-*").FullName
+          .venv\Scripts\python -B -m unittest discover -s tests

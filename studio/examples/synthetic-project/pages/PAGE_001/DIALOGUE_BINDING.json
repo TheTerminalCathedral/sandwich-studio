@@ -1,0 +1,13 @@
+{
+ "schema": "SANDWICH_DIALOGUE_BINDING/v0.1",
+ "page": "PAGE_001",
+ "entries": [
+  {
+   "entry_id": "PAGE_001_P1_B1",
+   "panel": 1,
+   "reading_order": 1,
+   "speaker": "Character A",
+   "text": "Morning! Is the coffee ready yet?"
+  }
+ ]
+}
