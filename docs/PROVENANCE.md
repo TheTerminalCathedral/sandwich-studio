@@ -9,7 +9,7 @@
 | ZIP, SHA-256 | `45302ebc84a72f13c790c21a5b446a444d26367883ff8cd6a6c60db00c201588` |
 | Manifest | `provenance/0.4.0-beta.1/DISTRIBUTION_MANIFEST.json` (the frozen file, unchanged) |
 
-Verified at import: every imported file is byte-identical to the candidate, and `tools/build_release.py` gave the same folder
+The build reads the commit, not the working files. Verified at import: every imported file is byte-identical to the candidate, and `tools/build_release.py` gave the same folder
 and the **same ZIP, byte for byte**, on the maintainer's machine (Python 3.12, Windows 11). Another Python or zlib version may
 compress differently and give another ZIP checksum; the identity does not depend on that. The build was not repeated on another
 machine, and this is not a claim about the dependencies that the installer downloads (those are locked by hash).

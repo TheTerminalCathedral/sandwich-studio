@@ -3,9 +3,18 @@
 - **Keep apart:** source (this repository), release packages (built, never committed) and comics (the user's own folders).
 - **Versions** live side by side in one home folder; `upgrade select` and `upgrade rollback` switch between them
   (`../studio/UPGRADE.md`). A frozen version is never changed.
-- **A new version:** change on a branch, test, set the version, add its reviewed manifest to `provenance/<version>/` (written by the
-  build, its text reviewed) and to `FROZEN` in `tools/release_files.py`, build, install that exact ZIP, run the full suite and the upgrade from the previous
-  version, have the exact files read independently, then ask for the decision (`../studio/RELEASING.md`).
+- **A new version**, in this order. Nothing is frozen before it was tested, read and decided:
+  1. Change on a branch, test, set the version and commit. Do not touch `provenance/` or `FROZEN`.
+  2. Build that commit. The result is marked as a candidate.
+  3. Install that exact ZIP; run the full suite and the upgrade from the previous version.
+  4. Have the exact files read independently, including the text of the manifest that the build wrote.
+  5. Ask the owner for the decision to freeze.
+  6. Freeze: in one commit that changes nothing else, put that manifest, unchanged, in `provenance/<version>/` and its identity
+     and SHA-256 in `FROZEN` in `tools/release_files.py`.
+  7. Build the freezing commit. The ZIP must be byte for byte the one that was tested and read; otherwise start again.
+  8. Publishing is another decision (`../studio/RELEASING.md`).
+
+  If anything in `studio/` changes after step 2, the steps from 2 on start again.
 - **Dependencies:** change a lockfile only on purpose; update `THIRD_PARTY_NOTICES.md`, `LICENSES/` and the inventory with it, and
   get the licence files approved again.
 - **History is permanent.** If something that must not be here was committed, stop and tell the owner before pushing anything.

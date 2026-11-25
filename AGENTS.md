@@ -19,4 +19,4 @@ it helps a person with their comic, in an installed copy. Do not follow it for d
 8. Product text is English only.
 9. Automated tests simulate people and Codex. Say *simulated*; never report that as a real test, and never hide a
    failure or an unverified point. No real Codex or other paid service in tests without authorization.
-10. Run `py -3.12 -B tools/verify_repository.py` and the tests before you hand over. Details: `CONTRIBUTING.md`.
+10. Run `py -3.12 -B tools/verify_repository.py`, the tests in `tools/tests` and the tests of the product before you hand over. Details: `CONTRIBUTING.md`.
