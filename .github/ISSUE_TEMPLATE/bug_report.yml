@@ -1,0 +1,95 @@
+name: Bug report
+description: Something in an installed Sandwich Studio does not work as described.
+title: "Bug: "
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Please write this as if it were public: issues stay with the repository if it is ever made public.
+        **Clean everything first**, also doctor output, error lines and logs: no story, dialogue, artwork, character or
+        comic names, no connection code, token or key, no path with your user name (write `C:\Users\<you>\...`), no
+        names or other personal details. The checkboxes at the end are your confirmation; they do not check the content.
+        Security problems: do not open an issue, see the link on the previous page.
+  - type: input
+    id: version
+    attributes:
+      label: Installed version and identity
+      description: 'In the program folder: `.venv\Scripts\python -m sandwich_studio version --install .` Copy "version", "identity" and "verified".'
+      placeholder: 0.4.0-beta.1, 6c5a3e32..., verified true
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where the program came from
+      options:
+        - A release ZIP from this repository, checksum compared
+        - A release ZIP, checksum not compared
+        - A development copy (not a release)
+        - I do not know
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows, Python and Node.js versions
+      placeholder: Windows 11 24H2, Python 3.12.x, Node.js 20.x
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, step by step, on a synthetic or test comic if you can.
+      placeholder: |
+        1. Started the Studio with Start-Sandwich-Studio.cmd
+        2. Pressed ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Include the exact error line (it starts with `sandwich-studio`).
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor output
+      description: '`.venv\Scripts\python -m sandwich_studio doctor --project "..\<your comic>"`. It changes nothing. Clean it as described above before you paste it.'
+      render: text
+  - type: dropdown
+    id: codex
+    attributes:
+      label: Was Codex involved?
+      options:
+        - "No"
+        - Yes, Codex ran a Studio operation (name it in the steps)
+        - Yes, Codex prepared this report
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it happen again?
+      options:
+        - Every time
+        - Sometimes
+        - Once so far
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I cleaned this report, also the doctor output and error lines. It holds no story, dialogue, artwork, character or comic names, connection codes, tokens, or personal paths or details.
+          required: true
+        - label: I have read the report myself before submitting it.
+          required: true

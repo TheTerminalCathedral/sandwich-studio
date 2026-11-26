@@ -282,5 +282,36 @@ class Tools(unittest.TestCase):
         r = subprocess.run([sys.executable, '-B', tool, 'out'], cwd=here, env=ENV, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(json.loads(r.stdout)['zip_sha256'], hashlib.sha256((here / 'out/sandwich-studio-0.4.0-beta.1.zip').read_bytes()).hexdigest())
 
+    # Creator feedback: the forms and guides keep the person in charge, and no workflow can be added
+    def test_c1_a_workflow_or_another_github_file_is_rejected(self):
+        for f in ('.github/workflows/validate.yml', '.github/workflows/x.yaml', '.github/ISSUE_TEMPLATE/other.yml', '.github/dependabot.yml'):
+            with self.subTest(f):
+                self.put(f); self.git('add', '-f', f); self.assertIn(f'unexpected path: {f}', self.problems()); self.git('rm', '-q', '-f', '--', f)
+
+    def test_c2_the_issue_forms_keep_their_rules(self):
+        t = lambda f: (self.repo / f).read_text(encoding='utf-8')
+        self.assertRegex(t('.github/ISSUE_TEMPLATE/config.yml'), r'(?m)^blank_issues_enabled: false$')
+        for f, boxes in (('bug_report.yml', 2), ('feature_request.yml', 1)):
+            with self.subTest(f):
+                form = t('.github/ISSUE_TEMPLATE/' + f)
+                self.assertIn('type: checkboxes', form); self.assertIn('they do not check the content' if boxes == 2 else 'it does not check the content', form)
+                box = form[form.index('type: checkboxes'):]
+                self.assertEqual(box.count('required: true'), boxes)
+                self.assertNotRegex(form, r'(?im)^\s*-\s*(yes|no|true|false|on|off)\s*$')  # YAML would read these as true or false
+        self.assertIn('version --install', t('.github/ISSUE_TEMPLATE/bug_report.yml'))
+
+    def test_c3_the_guides_keep_codex_from_publishing_and_from_widening_its_sandbox(self):
+        codex = (self.repo / 'docs/feedback/CODEX-FEEDBACK.md').read_text(encoding='utf-8')
+        for must in ('Never create the issue yourself, never sign in to GitHub, never send anything anywhere.',
+                     'do not change your sandbox', 'Never switch the sandbox off or widen it just to write feedback.',
+                     'Otherwise show it to me in the chat.', 'also the doctor output, the error lines and any log lines',
+                     'no connection code, token, key or password', 'They do not check the'):
+            self.assertIn(must, codex)
+        self.assertNotIn('additional writable', codex)
+        pilot = (self.repo / 'docs/feedback/PILOT-FEEDBACK.md').read_text(encoding='utf-8')
+        self.assertIn('They never go into the repository.', pilot); self.assertIn('Codex keeps its usual sandbox.', pilot)
+        flow = (self.repo / 'CONTRIBUTING.md').read_text(encoding='utf-8')
+        self.assertIn('merged with a merge commit', flow); self.assertIn('an agent that helps a creator never creates one', flow)
+
 
 if __name__ == '__main__': unittest.main()
