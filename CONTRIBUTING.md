@@ -2,7 +2,7 @@
 
 ## The way of working
 
-feature branch → local checks → review → pull request → merge to `main`
+feature branch → local checks → independent review → the owner's approval → merge commit to `main`
 
 `main` is for reviewed work. Nothing is published automatically. Contributions are under Apache-2.0
 (`studio/LICENSE_POLICY.md`). What GitHub enforces and what is only agreed: `docs/CI_PLAN.md`.
@@ -47,6 +47,39 @@ projects in the temp folder, and no Codex or paid service.
 - A new file in `studio/` must be on the positive list in `tools/release_files.py`; a licence text is named in
   `tools/licence_texts.txt`.
 - Test data is synthetic and says so.
+
+## From an issue to a merged change
+
+1. **Triage**: the owner reads each new issue; the forms add `bug` or `enhancement`. Other labels, such as `needs-triage`
+   or `pilot`, are used only after a separate decision creates them.
+   Can it be reproduced? A person submits issues in the browser; an agent that helps a creator never creates one.
+2. **Branch**: `fix/<issue number>-<short-name>` or `feat/<issue number>-<short-name>`, from `main`.
+3. **Test first**: a regression test that fails before the change.
+4. **Pull request** with `Refs #<issue number>` (not *Fixes*, so the issue is not closed by the merge alone), and the checks
+   of the template.
+5. **Review**: an independent read of the exact commit.
+6. **Decision**: the owner approves, then the change is merged with a merge commit. Nobody else, and no automation.
+7. **Close** the issue when the change is in a release that was tried, with a link to that release.
+
+A change to `studio/` always means a new version number, built and frozen in the order of `docs/MAINTENANCE.md`.
+Issues, pull requests and releases stay with the repository if it is ever made public: write them that way.
+
+Commits made locally use the owner's GitHub noreply address. A merge commit that GitHub makes carries the address of
+the owner's account as its author; the owner has accepted this, and history is not rewritten for it.
+
+## Four places, kept apart
+
+| Place | Holds | Never |
+|---|---|---|
+| installed program, `sandwich-studio-<version>\` | one release, unchanged | edited, or used for development |
+| comic folders, beside the program | the creator's work | in a repository, or opened by a development copy |
+| `Sandwich feedback\`, beside the comics | drafts and test notes | in a repository |
+| this repository | source, documents, tools | a comic, a log, test notes, a release ZIP |
+
+## Security problems
+
+Do not describe a security problem in an issue. A private way to report one is not set up yet: contact the owner directly,
+by a way you already use with them. A working private way is required before any public release (`docs/MAINTENANCE.md`).
 
 ## Releasing
 

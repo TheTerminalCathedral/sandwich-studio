@@ -1,7 +1,7 @@
 """Tests of the repository tools. They work on a copy of the STAGED files in the temp folder, with its own Git history.
 
     py -3.12 -B -m unittest discover -s tools/tests"""
-import hashlib, json, os, shutil, stat, subprocess, sys, tempfile, unittest, zipfile
+import hashlib, importlib.util, json, os, re, shutil, stat, subprocess, sys, tempfile, unittest, zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -281,6 +281,89 @@ class Tools(unittest.TestCase):
                 self.assertEqual(list(here.iterdir()), []); self.assertEqual(self.git('status', '--porcelain', '--ignored'), '')
         r = subprocess.run([sys.executable, '-B', tool, 'out'], cwd=here, env=ENV, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(json.loads(r.stdout)['zip_sha256'], hashlib.sha256((here / 'out/sandwich-studio-0.4.0-beta.1.zip').read_bytes()).hexdigest())
+
+    # Creator feedback: the forms and guides keep the person in charge, and no workflow can be added
+    def test_c1_a_workflow_or_another_github_file_is_rejected(self):
+        for f in ('.github/workflows/validate.yml', '.github/workflows/x.yaml', '.github/ISSUE_TEMPLATE/other.yml', '.github/dependabot.yml'):
+            with self.subTest(f):
+                self.put(f); self.git('add', '-f', f); self.assertIn(f'unexpected path: {f}', self.problems()); self.git('rm', '-q', '-f', '--', f)
+
+    def test_c2_the_issue_forms_keep_their_rules(self):
+        t = lambda f: (self.repo / f).read_text(encoding='utf-8')
+        self.assertRegex(t('.github/ISSUE_TEMPLATE/config.yml'), r'(?m)^blank_issues_enabled: false$')
+        for f, boxes in (('bug_report.yml', 2), ('feature_request.yml', 1)):
+            with self.subTest(f):
+                form = t('.github/ISSUE_TEMPLATE/' + f)
+                self.assertIn('type: checkboxes', form); self.assertIn('they do not check the content' if boxes == 2 else 'it does not check the content', form)
+                box = form[form.index('type: checkboxes'):]
+                self.assertEqual(box.count('required: true'), boxes)
+                self.assertNotRegex(form, r'(?im)^\s*-\s*(yes|no|true|false|on|off)\s*$')  # YAML would read these as true or false
+        self.assertIn('version --install', t('.github/ISSUE_TEMPLATE/bug_report.yml'))
+
+    def test_c3_the_guides_keep_codex_from_publishing_and_from_widening_its_sandbox(self):
+        codex = (self.repo / 'docs/feedback/CODEX-FEEDBACK.md').read_text(encoding='utf-8')
+        for must in ('Never create the issue yourself, never sign in to GitHub, never send anything anywhere.',
+                     'do not change your sandbox', 'Never switch the sandbox off or widen it just to write feedback.',
+                     'Otherwise show it to me in the chat.', 'also the doctor output, the error lines and any log lines',
+                     'no connection code, token, key or password', 'They do not check the'):
+            self.assertIn(must, codex)
+        self.assertNotIn('additional writable', codex)
+        pilot = (self.repo / 'docs/feedback/PILOT-FEEDBACK.md').read_text(encoding='utf-8')
+        self.assertIn('They never go into the repository.', pilot); self.assertIn('Codex keeps its usual sandbox.', pilot)
+        flow = (self.repo / 'CONTRIBUTING.md').read_text(encoding='utf-8')
+        self.assertIn('merged with a merge commit', flow); self.assertIn('an agent that helps a creator never creates one', flow)
+        self.assertIn('Set-Location -LiteralPath', codex); self.assertNotIn('in the program folder:', codex)  # Codex starts in the comic's folder
+        for c in ('-B -m sandwich_studio version --install .', "-B -m sandwich_studio doctor --project '..\\<my comic folder>'"):
+            self.assertIn(c, codex)
+
+    def test_c4_the_forms_use_existing_labels_and_promise_no_private_channel(self):
+        t = lambda f: (self.repo / '.github/ISSUE_TEMPLATE' / f).read_text(encoding='utf-8')
+        for f, want in (('bug_report.yml', ['bug']), ('feature_request.yml', ['enhancement'])):  # labels that exist; a missing one is not added
+            with self.subTest(f):
+                labels = re.findall(r'(?m)^labels: \[(.*)\]$', t(f)); self.assertEqual([x.strip() for x in labels[0].split(',')], want)
+                self.assertIn('GitHub enforces fields marked as required only in public repositories', t(f))
+        self.assertNotIn('needs-triage', t('bug_report.yml') + t('feature_request.yml'))
+        self.assertNotIn('SECURITY.md', t('config.yml')); self.assertNotRegex(t('config.yml'), r'(?i)security')
+        self.assertIn('A private way to report them is not set up yet', t('bug_report.yml'))
+        self.assertIn('Not set up yet: a private way to report security problems.', (self.repo / 'docs/MAINTENANCE.md').read_text(encoding='utf-8'))
+        install = (self.repo / 'docs/INSTALL-FROM-RELEASE.md').read_text(encoding='utf-8')
+        for must in ('Expand-Archive .\\sandwich-studio-<version>.zip -DestinationPath .', 'It does **not**\n   prove who made it', 'cd .\\sandwich-studio-<version>',
+                     'but it does not stop either'):  # Expand-Archive fills in an existing folder instead of stopping
+            self.assertIn(must, install)
+
+    @unittest.skipUnless(importlib.util.find_spec('yaml'), 'PyYAML is not installed')
+    def test_c5_the_forms_follow_the_documented_form_schema(self):
+        import yaml  # optional: the tools themselves use the standard library only
+        top = {'name', 'description', 'title', 'labels', 'projects', 'assignees', 'type', 'body'}
+        attrs = {'markdown': ({'value'}, {'value'}), 'input': ({'label'}, {'label', 'description', 'placeholder', 'value'}),
+                 'textarea': ({'label'}, {'label', 'description', 'placeholder', 'value', 'render'}),
+                 'dropdown': ({'label', 'options'}, {'label', 'description', 'multiple', 'options', 'default'}),
+                 'checkboxes': ({'label', 'options'}, {'label', 'description', 'options'})}
+        names = []
+        for f in ('bug_report.yml', 'feature_request.yml'):
+            with self.subTest(f):
+                d = yaml.safe_load((self.repo / '.github/ISSUE_TEMPLATE' / f).read_text(encoding='utf-8'))
+                self.assertLessEqual(set(d), top); self.assertTrue({'name', 'description', 'body'} <= set(d))
+                self.assertIsInstance(d['name'], str); self.assertGreater(len(d['name']), 3); names.append(d['name'])
+                self.assertTrue(isinstance(d['labels'], list) and all(isinstance(x, str) for x in d['labels']))
+                ids = []
+                for e in d['body']:
+                    need, may = attrs[e['type']]; a = e['attributes']
+                    self.assertLessEqual(set(e), {'type', 'id', 'attributes', 'validations'}); self.assertTrue(need <= set(a) <= may, e)
+                    if e['type'] == 'markdown': self.assertNotIn('id', e); continue
+                    self.assertRegex(e['id'], r'^[A-Za-z0-9_-]+$'); ids.append(e['id'])
+                    self.assertTrue(isinstance(a['label'], str) and a['label'].strip())
+                    self.assertLessEqual(set(e.get('validations', {})), {'required', 'min_length'} if e['type'] in ('input', 'textarea') else {'required'})
+                    if e['type'] == 'dropdown':
+                        o = a['options']; self.assertTrue(o and all(isinstance(x, str) and x for x in o) and len(set(o)) == len(o), o)
+                    if e['type'] == 'checkboxes':
+                        for o in a['options']: self.assertTrue(set(o) <= {'label', 'required'} and isinstance(o['label'], str) and o.get('required') is True)
+                self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(len(names), len(set(names)))
+        c = yaml.safe_load((self.repo / '.github/ISSUE_TEMPLATE/config.yml').read_text(encoding='utf-8'))
+        self.assertLessEqual(set(c), {'blank_issues_enabled', 'contact_links'}); self.assertIs(c['blank_issues_enabled'], False)
+        for link in c['contact_links']:
+            self.assertEqual(set(link), {'name', 'url', 'about'}); self.assertTrue(link['url'].startswith('https://'))
 
 
 if __name__ == '__main__': unittest.main()

@@ -19,8 +19,10 @@ from release_files import EXAMPLES, FROZEN, LICENCE_FILES, LICENCE_TEXTS, conten
 import release_files
 if not os.path.samefile(os.path.dirname(os.path.abspath(release_files.__file__)), _HERE): raise SystemExit('refusing: release_files was not loaded from tools/')
 
-FILES = {'.gitattributes', '.gitignore', '.github/pull_request_template.md', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'NOTICE',
-         'README.md', 'docs/ARCHITECTURE.md', 'docs/CI_PLAN.md', 'docs/MAINTENANCE.md', 'docs/PROVENANCE.md', 'docs/ci/validate.yml',
+FILES = {'.gitattributes', '.gitignore', '.github/pull_request_template.md', '.github/ISSUE_TEMPLATE/bug_report.yml',
+         '.github/ISSUE_TEMPLATE/config.yml', '.github/ISSUE_TEMPLATE/feature_request.yml', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'NOTICE',
+         'README.md', 'docs/ARCHITECTURE.md', 'docs/CI_PLAN.md', 'docs/INSTALL-FROM-RELEASE.md',
+         'docs/feedback/CODEX-FEEDBACK.md', 'docs/feedback/PILOT-FEEDBACK.md', 'docs/MAINTENANCE.md', 'docs/PROVENANCE.md', 'docs/ci/validate.yml',
          'tools/build_release.py', 'tools/licence_texts.txt', 'tools/release_files.py', 'tools/verify_repository.py',
          'tools/tests/test_repository_tools.py'}  # a new file here is named on purpose
 SCHEMA = 'SANDWICH_DISTRIBUTION_MANIFEST/v2'

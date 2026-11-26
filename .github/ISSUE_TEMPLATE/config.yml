@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How to report with Codex
+    url: https://github.com/TheTerminalCathedral/sandwich-studio/blob/main/docs/feedback/CODEX-FEEDBACK.md
+    about: Let your Codex prepare a cleaned draft. You read it and submit it yourself; Codex never does.

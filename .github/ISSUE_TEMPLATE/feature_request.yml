@@ -1,0 +1,58 @@
+name: Feature request
+description: Suggest a change to Sandwich Studio.
+title: "Feature: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write this as if it were public. Do not include your comic's story, dialogue, artwork, character names or personal
+        details. The checkbox at the end is your confirmation; it does not check the content.
+        This repository is private, and GitHub enforces fields marked as required only in public repositories:
+        please fill them in, and tick the boxes yourself.
+        Sandwich Studio keeps the creative decisions with the human: an agent asks, a human decides.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What is hard or missing today, in your own words?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+    validations:
+      required: true
+  - type: dropdown
+    id: decides
+    attributes:
+      label: Who decides in your proposal?
+      description: Sandwich Studio never lets an agent approve, select, make FINAL or confirm a story source.
+      options:
+        - The human decides; Codex only prepares
+        - It changes nothing about decisions
+        - Codex would decide something (please explain why below)
+    validations:
+      required: true
+  - type: textarea
+    id: never
+    attributes:
+      label: What it must never do
+      placeholder: For example, change a page without asking.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+  - type: input
+    id: version
+    attributes:
+      label: Version you use
+      placeholder: 0.4.0-beta.1
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: This request holds no story, dialogue, artwork, character names or personal details.
+          required: true
