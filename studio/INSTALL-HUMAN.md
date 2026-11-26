@@ -109,7 +109,9 @@ and after and what changed; *Approve this page* makes it SELECTED after one conf
 ## Backing up
 
 Press **Back up** in the Studio, then *Make a backup now*. It writes one `.zip` with the whole comic into
-`Sandwich backups` beside your comic; the comic is only read. Keep a copy somewhere else too, for example on a USB stick.
+`Sandwich backups` beside your comic; the comic is only read. The backup is checked as a restore would check it before it is
+reported as made; if something in the comic needs attention first (for example artwork changed outside the Studio), you
+get no backup and a message that says what to settle. Keep a copy somewhere else too, for example on a USB stick.
 To bring it back, on this PC or another one: **Continue an existing comic** and paste the path of the `.zip`. It becomes a
 new folder; nothing is merged or overwritten. See `PROJECTS.md`.
 

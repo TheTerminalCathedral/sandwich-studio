@@ -316,19 +316,139 @@ class Restore(Base):
         with mock.patch.object(bk, 'validate', side_effect=bk.BackupError('RESTORE_CHECK_FAILED: test.')): self.assertEqual(self.code(bk.restore, z, self.home)[0], 'RESTORE_CHECK_FAILED')
         self.assertEqual([x.name for x in self.home.iterdir()], [keep.name]); self.assertTrue((keep / 'x').is_file())
 
+    def damaged(self, z, dst, rel, data=None):
+        """A copy of a valid backup in which one project file is missing (data None) or different, with a manifest that
+        agrees, as a damaged or hand-edited backup would be. make never writes such a backup (see Restorable)."""
+        def fix(m):
+            if data is None: m['files'].pop(rel)
+            else: m['files'][rel] = {'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)}
+        return rezip(z, dst, change=None if data is None else {bk.PREFIX + rel: data}, drop=[bk.PREFIX + rel] if data is None else (), manifest=fix)
+
     def test_missing_font_or_artwork_refuses_restore(self):
-        src = self.copy('small', self.tmp / 'small'); font = json.loads((src / 'sandwich-project.json').read_text(encoding='utf-8'))['lettering']['font']['path']; (src / font).unlink()
-        z = bk.make(src, self.tmp / 'nofont.zip')['backup']  # a backup of a damaged project is still made: it is a copy, not a judgement
+        src = self.copy('small', self.tmp / 'small'); font = json.loads((src / 'sandwich-project.json').read_text(encoding='utf-8'))['lettering']['font']['path']
+        z = self.damaged(bk.make(src, self.tmp / 'ok.zip')['backup'], self.tmp / 'nofont.zip', font)
         c, msg = self.code(bk.restore, z, self.home, folder='x'); self.assertEqual(c, 'RESTORE_CHECK_FAILED'); self.assertIn('STALE_SOURCE: lettering font', msg)
         self.assertEqual(list(self.home.iterdir()), [])
-        src = self.decided(self.tmp / 'decided'); art = ws.Workspace(src).current_source('PAGE_001')['path']; (src / art).unlink()
-        z = bk.make(src, self.tmp / 'noart.zip')['backup']; c, msg = self.code(bk.restore, z, self.home); self.assertEqual(c, 'RESTORE_CHECK_FAILED'); self.assertIn('artwork', msg)
+        src = self.decided(self.tmp / 'decided'); art = ws.Workspace(src).current_source('PAGE_001')['path']
+        z = self.damaged(bk.make(src, self.tmp / 'ok2.zip')['backup'], self.tmp / 'noart.zip', art)
+        c, msg = self.code(bk.restore, z, self.home); self.assertEqual(c, 'RESTORE_CHECK_FAILED'); self.assertIn('artwork', msg)
         self.assertEqual(list(self.home.iterdir()), [])
 
     def test_altered_selected_copy_refuses_restore(self):
-        src = self.decided(self.tmp / 'decided'); p = src / 'selected' / 'PAGE_001.png'; p.write_bytes(p.read_bytes() + b'x')
-        z = bk.make(src, self.tmp / 'alt.zip')['backup']; c, msg = self.code(bk.restore, z, self.home); self.assertEqual(c, 'RESTORE_CHECK_FAILED'); self.assertIn('SELECTED', msg)
+        src = self.decided(self.tmp / 'decided'); p = src / 'selected' / 'PAGE_001.png'
+        z = self.damaged(bk.make(src, self.tmp / 'ok.zip')['backup'], self.tmp / 'alt.zip', 'selected/PAGE_001.png', p.read_bytes() + b'x')
+        c, msg = self.code(bk.restore, z, self.home); self.assertEqual(c, 'RESTORE_CHECK_FAILED'); self.assertIn('SELECTED', msg)
         self.assertEqual(list(self.home.iterdir()), [])
+
+
+class Restorable(Base):
+    """Finding M1 of the PR review: a backup that make reports is one that restore accepts; a comic that restore would
+    refuse gets no backup at all, and the comic is not changed."""
+    def setUp(self):
+        super().setUp(); self.base = self.decided(self.tmp / 'decided')
+
+    def fresh(self, name):
+        d = self.tmp / name; shutil.copytree(self.base, d); return d
+
+    def records(self, root):
+        w = ws.Workspace(root); A = Approvals(w); return {p: (A.history(p), A.final_history(p), A.head(p)['hash'], A.final_head(p)['hash']) for p in w.page_ids()}
+
+    def nothing_left(self, where, dest):
+        self.assertFalse(dest.exists()); self.assertFalse(Path(str(dest) + '.incomplete').exists())
+        self.assertEqual([x.name for x in where.iterdir() if x.name.startswith('.')], [], 'no check folder or temporary file is left')
+
+    def refused(self, src, *needles):
+        """make refuses with PROJECT_NEEDS_ATTENTION, leaves nothing and changes nothing (files, folders, SELECTED/FINAL)."""
+        out = self.tmp / ('out ' + src.name); out.mkdir(); dest = out / 'b.zip'
+        before, recs = durable(src), self.records(src)
+        c, msg = self.code(bk.make, src, dest); self.assertEqual(c, 'PROJECT_NEEDS_ATTENTION', msg)
+        for n in needles: self.assertIn(n, msg)
+        self.assertIn('so no backup was made. Nothing was changed.', msg); self.assertEqual(msg.count('Nothing was changed'), 1)
+        self.nothing_left(out, dest); self.assertEqual(durable(src), before); self.assertEqual(self.records(src), recs)
+        return msg
+
+    def test_a_consistent_comic_backs_up_and_restores_completely(self):
+        src = self.fresh('ok'); out = self.tmp / 'out'; out.mkdir()
+        r = bk.make(src, out / 'b.zip'); self.assertTrue(Path(r['backup']).is_file())
+        self.assertEqual([x.name for x in out.iterdir()], ['b.zip'], 'the check folder is removed')
+        x = bk.restore(r['backup'], self.home, folder='Back', keep_both=True)
+        self.assertSameProject(src, x['path']); self.assertEqual(self.assertDecisions(src, x['path']), {p: (len(v[0]), len(v[1])) for p, v in self.records(src).items()})
+
+    def test_artwork_changed_outside_the_studio_gets_no_backup(self):
+        src = self.fresh('art'); p = src / 'assets' / 'art' / 'PAGE_002_ART.png'; p.write_bytes(p.read_bytes() + b'\n')  # as an image editor saving in place
+        self.refused(src, 'STALE_SOURCE', 'PAGE_002')
+        bk.make(self.fresh('art again'), self.tmp / 'x.zip')  # the same comic without the change still backs up
+
+    def test_inconsistent_or_damaged_records_get_no_backup(self):
+        def scene(r):
+            q = r / ws.Workspace(r).studio['story']['scene']['path']; q.write_bytes(q.read_bytes() + b' changed')
+        def selected_copy(r):
+            q = r / 'selected' / 'PAGE_001.png'; q.write_bytes(q.read_bytes() + b'\n')
+        def selected_record(r):
+            q = next((r / 'selected').glob('PAGE_*_SELECTION_RECORD.md')); q.write_text('emptied', encoding='utf-8')
+        def final_copy(r):
+            next((r / 'final').glob('PAGE_*.png')).unlink()
+        for name, damage, needle in (('scene', scene, 'STALE_SOURCE'), ('selected copy', selected_copy, 'SELECTED copy'),
+                                     ('selected record', selected_record, 'SELECTED record'), ('final copy', final_copy, 'FINAL copy')):
+            with self.subTest(name):
+                src = self.fresh(name); damage(src); self.refused(src, needle)
+
+    def test_a_failed_check_or_crash_leaves_no_backup_and_a_left_check_folder_is_cleaned(self):
+        src = self.fresh('crash'); out = self.tmp / 'out'; out.mkdir(); dest = out / 'b.zip'
+        with mock.patch.object(bk, 'extract', side_effect=OSError(28, 'No space left on device')):
+            c, msg = self.code(bk.make, src, dest); self.assertEqual(c, 'BACKUP_FAILED', msg)
+        self.nothing_left(out, dest)
+        with mock.patch.object(bk, 'validate', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt): bk.make(src, dest)
+        self.nothing_left(out, dest)
+        left = out / bk.staging_name('backup-check'); left.mkdir(); (left / bk.MARKER).write_bytes(b''); (left / 'x').write_bytes(b'x')  # as a crash leaves it
+        bk.make(src, dest); self.assertEqual([x.name for x in out.iterdir()], ['b.zip'])
+
+    def test_a_backup_never_removes_or_overwrites_a_file_it_did_not_make(self):
+        src = self.fresh('race'); out = self.tmp / 'out'; out.mkdir(); dest = out / 'b.zip'; dest.write_bytes(b'older backup')
+        self.assertEqual(self.code(bk.make, src, dest)[0], 'DESTINATION_EXISTS'); self.assertEqual(dest.read_bytes(), b'older backup')
+        dest = out / 'c.zip'; work = out / 'c.zip.incomplete'; real = bk.check_dest
+        def appears(d, root):
+            r = real(d, root); work.write_bytes(b'another program'); return r  # appears after the check, before the backup opens it
+        with mock.patch.object(bk, 'check_dest', appears): self.assertEqual(self.code(bk.make, src, dest)[0], 'BACKUP_FAILED')
+        self.assertEqual(work.read_bytes(), b'another program'); self.assertFalse(dest.exists())
+
+    def test_a_check_folder_name_that_is_taken_is_never_removed(self):
+        src = self.fresh('taken'); out = self.tmp / 'out'; out.mkdir(); other = out / bk.staging_name('backup-check'); other.mkdir()
+        f = open(other / bk.MARKER, 'xb'); bk.draft_store._lock(f, bk.draft_store.OFFSET); (other / 'theirs').write_bytes(b'x')  # another check that is running
+        try:
+            with mock.patch.object(bk, 'staging_name', lambda target: other.name):
+                self.assertEqual(self.code(bk.make, src, out / 'b.zip')[0], 'BACKUP_FAILED')
+            self.assertTrue((other / 'theirs').is_file(), 'the folder of another check is left alone'); self.assertFalse((out / 'b.zip').exists())
+        finally: f.close()
+
+    def test_a_check_folder_that_cannot_be_removed_at_once_stays_marked_and_is_removed_next_time(self):
+        src = self.fresh('held'); out = self.tmp / 'out'; out.mkdir(); held = []; real = bk.unpack_checked
+        def hold(z, by, m, home, staging, bad=None, keep_marker=False):
+            real(z, by, m, home, staging, bad, keep_marker); held.append(open(next(Path(staging).rglob('*.png')), 'rb'))  # as a virus scanner holds a fresh file
+        try:
+            with mock.patch.object(bk, 'unpack_checked', hold): r = bk.make(src, out / 'a.zip')
+            self.assertTrue(Path(r['backup']).is_file())
+            left = [x for x in out.iterdir() if x.name.startswith('.')]; self.assertEqual(len(left), 1)
+            self.assertTrue((left[0] / bk.MARKER).is_file(), 'what cannot be removed now keeps its marker')
+        finally:
+            for f in held: f.close()
+        bk.make(src, out / 'b.zip'); self.assertEqual(sorted(x.name for x in out.iterdir()), ['a.zip', 'b.zip'], 'the next backup removes it')
+
+    def test_a_backup_folder_with_a_long_path_is_checked_in_the_temporary_folder(self):
+        src = self.fresh('long'); out = self.tmp / ('long ' + 'x' * 60) / ('y' * 60); out.mkdir(parents=True)
+        longest = max(len(str(out / bk.staging_name('backup-check') / r)) for r in up.content(src)[0]); self.assertGreaterEqual(longest, 250, 'the test needs a path that is too long beside the backup')
+        seen = []; real = bk.unpack_checked
+        def where(z, by, m, home, staging, bad=None, keep_marker=False): seen.append(Path(home)); return real(z, by, m, home, staging, bad, keep_marker)
+        with mock.patch.object(bk, 'unpack_checked', where): r = bk.make(src, out / 'b.zip')
+        self.assertEqual(seen, [Path(tempfile.gettempdir()).resolve()]); self.assertTrue(Path(r['backup']).is_file())
+        self.assertFalse([x for x in Path(tempfile.gettempdir()).iterdir() if x.name.startswith('.backup-check.restoring-')], 'the check folder is removed')
+
+    def test_import_of_such_a_comic_is_refused_without_a_partial_copy(self):
+        src = self.fresh('to import'); p = src / 'assets' / 'art' / 'PAGE_002_ART.png'; p.write_bytes(p.read_bytes() + b'\n'); before = durable(src)
+        c, msg = self.code(bk.import_folder, src, self.home); self.assertEqual(c, 'PROJECT_NEEDS_ATTENTION', msg)
+        self.assertIn('no copy was made', msg); self.assertNotIn('backup was made', msg); self.assertEqual(msg.count('Nothing was changed'), 1)
+        self.assertEqual(list(self.home.iterdir()), []); self.assertEqual(durable(src), before)
 
 
 if __name__ == '__main__':

@@ -326,7 +326,7 @@ async function backupComic() {
     catch (e) { tell(msg, e); } finally { go.disabled = false; }
   }}, 'Make a backup now');
   box.replaceChildren(el('h2', {}, 'Back up this comic'), el('p', {class: 'lead'}, 'A backup is one file with everything your comic needs: story, characters, pages, artwork, lettering, revisions, work orders and your decisions. You can bring it back on this or another computer with "Continue an existing comic".'), go, msg,
-    more('Details', el('p', {}, 'Left out, because the Studio makes them again: the cache folder (locks, connections, temporary files) and a few derived files. The comic is only read.')));
+    more('Details', el('p', {}, 'Left out, because the Studio makes them again: the cache folder (locks, connections, temporary files) and a few derived files. The comic is only read. Before it says "Backup made", the new file is checked exactly as bringing it back would check it; if something in the comic needs attention first, you get no backup and a message that says what to settle.')));
 }
 async function otherComic() {
   try { await post('/human/other-comic', {}); $('#save-status').textContent = 'A new window opens with: create a new comic, or continue an existing one.'; } catch (e) { $('#save-status').textContent = e.message; }

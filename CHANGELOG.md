@@ -11,7 +11,8 @@ stand-in for Codex. No real person and no real Codex have used this version.
   made in a hidden folder and then given its name. *Other comic* in the Studio opens this page again; `open --welcome` too.
 - **Backup and restore**: *Back up* writes one `.zip` with the whole comic into `Sandwich backups`; `backup make`,
   `backup inspect`, `backup restore`. A backup is checked before anything is unpacked and always becomes a new folder;
-  nothing is merged or overwritten.
+  nothing is merged or overwritten. A backup is reported as made only after it passed the same checks as a restore; a
+  comic that a restore would refuse gets no backup (`PROJECT_NEEDS_ATTENTION`) and is not changed.
 - **A comic from elsewhere**: *Continue an existing comic* or `import` makes a checked copy in the home folder; the original is
   only read.
 - **Handoff package**: a small `.zip` for a new Layer 1 chat with what is recorded about the comic, never the work itself,

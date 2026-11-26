@@ -6,13 +6,15 @@ the program rewrites at every start (FACE_CATALOG.json, SERVICE_SESSION.json, dr
 listed in the manifest. A project that contains a link is not backed up.
 
 `make` only reads the project (outside the Studio it holds the project's writer lease while it reads, like an upgrade
-snapshot). `inspect` only reads the ZIP and extracts nothing. `restore` only creates one new folder next to the other
+snapshot). Before it reports success, it unpacks the finished ZIP once into a hidden, marked folder beside the backup
+and runs exactly the checks that `restore` runs; a comic that a restore would refuse gets no backup, and that folder is
+always removed. `inspect` only reads the ZIP and extracts nothing. `restore` only creates one new folder next to the other
 comics: it is built in a hidden staging folder, checked, and then renamed in one step; nothing is ever merged into an
 existing folder or overwritten. The backup file is never changed. `import_folder` reads the original folder only.
 
 Nothing here approves, selects, makes FINAL, appoints a story source or authorizes a work order: decisions travel as
 the records they are and are checked, never made."""
-import contextlib, hashlib, json, os, re, secrets, shutil, stat, sys, time, unicodedata, zipfile
+import contextlib, hashlib, json, os, re, secrets, shutil, stat, sys, tempfile, time, unicodedata, zipfile
 from pathlib import Path
 from sandwich_lettering import draft_store
 from sandwich_lettering.english import said
@@ -206,9 +208,10 @@ def _write(root, dest, work, f, read_only):
     for rel in [*files, *dirs]:
         why = name_problem(PREFIX + rel)
         need(why is None, 'BACKUP_UNSAFE', f'"{rel}" has {why} and could not be restored safely.', 'Rename it in the project folder, then try again.')
-    out, ok = {}, False
+    out, ok, ours = {}, False, False
     try:
         with open(work, 'xb') as fh:
+            ours = True
             with zipfile.ZipFile(fh, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
                 for rel in sorted(files):
                     h = hashlib.sha256(); n = 0
@@ -227,9 +230,10 @@ def _write(root, dest, work, f, read_only):
             fh.flush(); os.fsync(fh.fileno())
         check = inspect(work)  # the file that is published is one that restore accepts
         need(check['digest'] == m['digest'], 'BACKUP_FAILED', 'the written backup does not read back as it was written.', 'Try again; if it happens again, check the disk.')
+        trial(work, m['digest'], copy_refused if read_only else backup_refused)  # success only for a backup that restore accepts
         rename(work, dest); ok = True
     finally:
-        if not ok and work.is_file() and not is_link(work): work.unlink()  # only the file this call created ('xb')
+        if ours and not ok and work.is_file() and not is_link(work): work.unlink()  # only the file this call created ('xb')
     return {'backup': str(dest), 'name': dest.name, 'project_id': f['project_id'], 'files': len(out), 'bytes': sum(v['bytes'] for v in out.values()), 'digest': m['digest'],
             'sha256': file_sha(dest), 'excluded': EXCLUDED}
 
@@ -407,7 +411,8 @@ def clean_stale(home):
     for d in sorted(Path(home).iterdir()):
         try:
             if STAGING.match(d.name) and not is_link(d) and d.is_dir() and (d / MARKER).is_file() and not is_link(d / MARKER) and not draft_store.held(d / MARKER):
-                shutil.rmtree(d); removed.append(d.name)
+                remove_staging(home, d)  # the marker goes last
+                if not os.path.lexists(d): removed.append(d.name)
         except OSError: pass  # held by another program: left for the next time
     return removed
 
@@ -441,17 +446,11 @@ def restore(zip_path, home, folder=None, keep_both=False):
         staging = home / staging_name(target)
         longest = max([len(str(staging / r)) for r in [*m['files'], *m['dirs']]] + [0])
         need(longest < 250, 'DESTINATION_PATH_TOO_LONG', 'some paths of the comic would be too long for Windows in this folder.', 'Choose a home folder with a shorter path.')
-        staging.mkdir()  # new and ours: mkdir fails if anything has that name
-        mark = None
+        staging.mkdir()  # new and ours: mkdir fails if anything has that name, and then nothing is removed
         try:
-            mark = open(staging / MARKER, 'xb'); mark.write(b'Sandwich Studio is restoring a backup into this folder. A folder left like this is removed by the next restore.\n'); mark.flush()
-            draft_store._lock(mark, draft_store.OFFSET)
-            extract(z, by, m, staging)
-            validate(staging, m)
-            mark.close(); mark = None; (staging / MARKER).unlink()
+            unpack_checked(z, by, m, home, staging)
             rename(staging, home / target)
         except BaseException as ex:
-            if mark is not None: mark.close()
             remove_staging(home, staging)
             if isinstance(ex, OSError):
                 from . import problems
@@ -461,11 +460,59 @@ def restore(zip_path, home, folder=None, keep_both=False):
             'made_by_version': m['made_by_version'], 'stale_staging_removed': removed, 'note': 'A new folder. The backup file was not changed and nothing was merged.'}
 
 
+def unpack_checked(z, by, m, home, staging, bad=None, keep_marker=False):
+    """Unpack into `staging`, a new empty folder in `home` that the caller has just created, marked and locked while it is
+    used, and run `validate`. On any failure the folder is removed. On success it is left in place, without its marker
+    (with it, unlocked, when `keep_marker`: the folder is then removed by the caller)."""
+    mark = None
+    try:
+        mark = open(staging / MARKER, 'xb'); mark.write(b'Sandwich Studio is checking or restoring a backup in this folder. A folder left like this is removed by the next backup or restore here.\n'); mark.flush()
+        draft_store._lock(mark, draft_store.OFFSET)
+        extract(z, by, m, staging)
+        validate(staging, m, bad or restore_refused)
+        mark.close(); mark = None
+        if not keep_marker: (staging / MARKER).unlink()
+    except BaseException:
+        if mark is not None: mark.close()
+        remove_staging(home, staging)
+        raise
+
+
+def trial(work, digest, bad):
+    """The check in `make`: unpack the finished backup once, exactly as `restore` does, and run the same checks. It is
+    unpacked beside the backup, or in the system temporary folder when the paths would be too long there. The folder is
+    always removed; the project is not read again and never written."""
+    with opened(work) as z:
+        m, by, _ = check(z, read_all=False)  # every entry is read and checked while it is unpacked
+        need(m['digest'] == digest, 'BACKUP_FAILED', 'the written backup does not read back as it was written.', 'Try again; if it happens again, check the disk.')
+        name = staging_name('backup-check')
+        for where in (Path(work).parent.resolve(), Path(tempfile.gettempdir()).resolve()):
+            if max([len(str(where / name / r)) for r in [*m['files'], *m['dirs']]] + [0]) < 250: break
+        else: fail('DESTINATION_PATH_TOO_LONG', 'some paths of the comic are too long for Windows to check the backup, even in the system temporary folder.', 'Give the comic folder or its pages shorter names, then try again.')
+        clean_stale(where)
+        staging = where / name
+        staging.mkdir()  # new and ours: mkdir fails if anything has that name, and then nothing is removed
+        try: unpack_checked(z, by, m, where, staging, bad, keep_marker=True)
+        finally: remove_staging(where, staging)
+
+
 def remove_staging(home, staging):
-    """Remove the staging folder this call created, and nothing else."""
+    """Remove the staging folder this call created, and nothing else. Its marker file goes last, so a folder that cannot
+    be removed now (a virus scanner may hold a fresh file for a moment) stays marked, and the next backup or restore in
+    that folder removes it."""
     s = Path(staging)
-    if s.parent == Path(home) and STAGING.match(s.name) and s.is_dir() and not is_link(s):
-        shutil.rmtree(s, ignore_errors=True)
+    if not (s.parent == Path(home) and STAGING.match(s.name) and s.is_dir() and not is_link(s)): return
+    for i in range(20):
+        try:
+            for c in s.iterdir():
+                if c.name != MARKER: shutil.rmtree(c) if c.is_dir() and not is_link(c) else c.unlink()
+            if os.path.lexists(s / MARKER): (s / MARKER).unlink()
+            s.rmdir(); return
+        except FileNotFoundError:
+            if not os.path.lexists(s): return
+        except OSError:
+            if i == 19: return  # left marked (or without anything of the comic): removed by the next backup or restore here
+            time.sleep(.25)
 
 
 def extract(z, by, m, staging):
@@ -481,9 +528,22 @@ def copy_entry(z, info, want, staging, root, rel):
     with open(p, 'xb') as out: stream(z, info, want, out)
 
 
-def validate(staging, m):
-    """The staging copy must be a readable project whose decisions verify and whose files are exactly the manifest's."""
-    def bad(why): fail('RESTORE_CHECK_FAILED', f'the restored copy did not pass its checks: {why}. The incomplete copy was removed.', 'Keep the backup; restore it with the Sandwich Studio version that made it, or ask for help with this message.')
+def restore_refused(why): fail('RESTORE_CHECK_FAILED', f'the restored copy did not pass its checks: {why}. The incomplete copy was removed.', 'Keep the backup; restore it with the Sandwich Studio version that made it, or ask for help with this message.')
+
+
+def backup_refused(why):
+    fail('PROJECT_NEEDS_ATTENTION', f'a restore of this backup would be refused ({why}), so no backup was made.',
+         'Open the comic in the Studio and settle what it shows (for example artwork or a story file that was changed outside the Studio), then make the backup again. Until then, a plain copy of the whole comic folder, made while the Studio is closed, keeps everything.')
+
+
+def copy_refused(why):
+    fail('PROJECT_NEEDS_ATTENTION', f'the comic cannot be copied in as it is now ({why}), so no copy was made.',
+         'Open the comic where it is (Open it where it is) and settle what it shows (for example artwork or a story file that was changed outside the Studio), then copy it in again.')
+
+
+def validate(staging, m, bad=restore_refused):
+    """The staging copy must be a readable project whose decisions verify and whose files are exactly the manifest's.
+    `restore` and the check in `make` both use this, so a backup that `make` reports is one that `restore` accepts."""
     def same(strict_dirs):
         files, dirs, links = upgrade.content(staging)
         files.pop(MARKER, None)

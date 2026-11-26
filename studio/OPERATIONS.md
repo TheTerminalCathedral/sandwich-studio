@@ -34,7 +34,7 @@ Commands marked **lease** need the Studio to be closed on that project (one writ
 
 | Command | Does |
 |---|---|
-| `backup make --project P [--to FILE]` | **lease**; write a backup `.zip` of the whole comic; nothing in the comic changes (it only takes the comic's writer lock, `cache\STUDIO_WRITER.lock`). Default: `Sandwich backups\<name> <date> <time>.zip` in the folder that holds the comic. Never overwrites |
+| `backup make --project P [--to FILE]` | **lease**; write a backup `.zip` of the whole comic; nothing in the comic changes (it only takes the comic's writer lock, `cache\STUDIO_WRITER.lock`). Default: `Sandwich backups\<name> <date> <time>.zip` in the folder that holds the comic. Never overwrites. Reported only after the finished file passed the same checks as a restore; a comic a restore would refuse gets no backup (`PROJECT_NEEDS_ATTENTION`) |
 | `backup inspect --file F [--home H]` | what a backup holds, after every safety check; extracts nothing. With `--home`: what would collide there |
 | `backup restore --file F --home H [--folder NAME] [--keep-both]` | restore into a new folder in `H`; never merges, never overwrites, never changes the backup. `--keep-both`: a separate copy when the same comic is already there |
 | `import --from P --home H [--folder NAME] [--keep-both]` | copy a comic folder from elsewhere into `H` as a new, checked folder; the original is only read. A comic already directly in `H` is opened, not copied |
@@ -147,6 +147,7 @@ itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 | `PROJECT_CHANGE_*`, `PAGE_NOT_CREATED` | the change was not made; earlier work is unchanged | solve the named cause, then make it again |
 | `PAGE_STATE_UNKNOWN` | page creation was interrupted and the project cannot be read now | run `status` and look before trying again |
 | `CHARACTER_CATALOG_ALTERED` | the catalog was changed outside the Studio | restore a backup or snapshot into a new folder |
+| `PROJECT_NEEDS_ATTENTION` | a backup or copy-in was refused, because a restore of it would be refused (for example artwork changed outside the Studio) | open the comic in the Studio and settle what it shows; nothing was changed |
 | `PROJECT_*` | project folder or path problem | run `doctor --project` |
 | `SINGLE_WORKSPACE_WRITER_ALREADY_RUNNING` | a Studio or command holds the project | use the open Studio, or close it and retry |
 | `PAGE_DRAFT_WRITER_ALREADY_RUNNING`, `DRAFT_HISTORY_*` | another editor has the page open, or a page history is damaged | close the other editor; restore a backup |

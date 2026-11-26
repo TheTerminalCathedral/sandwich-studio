@@ -193,6 +193,20 @@ class ReviewFindings(Base):
         now = upgrade.content(self.home / 'Copied'); self.assertEqual(now[0], before[0]); self.assertEqual(set(now[1]) - {'cache'}, set(before[1]))  # the copy gets the cache/ folder a comic needs
         self.assertFalse((src / 'cache').exists()); ws.Workspace(self.home / 'Copied')
 
+    def test_back_up_and_the_command_tell_the_same_truth_about_a_comic_that_needs_attention(self):
+        """Finding M1 of the PR review: Back up in the Studio and `backup make` both refuse a comic whose artwork was changed
+        outside the Studio, with the same code, and neither leaves a backup; after the change is undone both succeed."""
+        c = self.comic(); art = c / 'assets' / 'art' / 'PAGE_002_ART.png'; good = art.read_bytes(); art.write_bytes(good + b'\n'); before = upgrade.content(c)
+        folder = c.parent / 'Sandwich backups'; st = self.studio(c)
+        s, b = st.nav('/human/backup', {}); self.assertNotEqual(s, 200, b); self.assertIn('PROJECT_NEEDS_ATTENTION', b['error']); self.assertIn('STALE_SOURCE', b['error'])
+        self.assertEqual([x.name for x in folder.iterdir()] if folder.exists() else [], [], 'no backup and no check folder')
+        st.kill(); self.studios.remove(st)
+        code, out, err = run_cli('backup', 'make', '--project', c, '--to', self.tmp / 'cli.zip'); self.assertEqual(code, 2, out)
+        self.assertIn('PROJECT_NEEDS_ATTENTION', err); self.assertIn('STALE_SOURCE', err); self.assertNotIn('Traceback', err); self.assertFalse((self.tmp / 'cli.zip').exists())
+        self.assertEqual(upgrade.content(c), before, 'the comic is not changed')
+        art.write_bytes(good)
+        code, out, err = run_cli('backup', 'make', '--project', c, '--to', self.tmp / 'cli.zip'); self.assertEqual(code, 0, err); self.assertTrue((self.tmp / 'cli.zip').is_file())
+
 
 class Commands(unittest.TestCase):
     def test_text_from_other_programs_is_read_as_utf8(self):

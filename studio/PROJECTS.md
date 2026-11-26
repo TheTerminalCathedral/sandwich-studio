@@ -44,6 +44,16 @@ The first page in the browser (`Start-Sandwich-Studio.cmd` with no comic yet, or
   and their history), except the contents of `cache/` and, in each page, `FACE_CATALOG.json`, `SERVICE_SESSION.json` and
   `draft/WRITER.lock`, which the program makes again. Its manifest lists every file with its SHA-256 and names what was
   left out. A comic that contains a link is not backed up.
+- Before a backup is reported as made, the finished `.zip` is unpacked once into a hidden folder beside it (or in the
+  system temporary folder when the paths would be too long there) and checked exactly as a restore checks it; that
+  folder is always removed. A comic that a restore would refuse gets **no** backup
+  (`PROJECT_NEEDS_ATTENTION`), for example when artwork or a story file was changed outside the Studio, or a SELECTED or
+  FINAL copy no longer matches its record. Nothing in the comic is changed. Open the comic in the Studio and settle what
+  it shows, then back up again; until then, a plain copy of the whole comic folder keeps everything. So every backup
+  that is reported as made has passed the checks of a restore; a restore can still be refused for reasons of the place
+  it goes to (a path too long there, or the same comic already there without keep both). The check needs about as much
+  free space again beside the backup (or on the drive of the system temporary folder). A check folder that cannot be
+  removed at once stays marked and is removed by the next backup or restore in that folder.
 - **Restore**: *Continue an existing comic* and paste the path of the `.zip`, or `backup restore --file F --home H`.
   Before anything happens you see what it holds: the comic's name and project id, the version that made it, and the
   number of pages (`backup inspect` also counts the SELECTED and FINAL pages). The backup is checked
