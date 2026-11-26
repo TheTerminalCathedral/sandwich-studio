@@ -1,7 +1,9 @@
 # Installing and operating Sandwich Studio with Codex
 
-For Codex (or any agent acting for the user). Follow `AGENTS.md`. Every product command below exists and was run during
-qualification on Windows 11 x64. Commands run from the product folder in PowerShell.
+For Codex (or any agent acting for the user). Follow `AGENTS.md`. Every product command below exists. The steps of this
+version were tested only automatically on Windows 11 x64, with simulated people and a stand-in for Codex, not with a real
+Codex. Commands run in PowerShell from the program folder (also called the product folder), unless a step says the home
+folder.
 
 ## Supported versions
 
@@ -13,9 +15,22 @@ qualification on Windows 11 x64. Commands run from the product folder in PowerSh
 | Node.js | 20.9 or newer | required by sharp 0.35.5 |
 | sharp, @napi-rs/canvas | 0.35.5, 0.1.100 | `package-lock.json` (`npm ci`) |
 
+## 0. Where you are started
+
+The person starts you **in the home folder**: the folder that will hold the program folder (`sandwich-studio-<version>`)
+and their comics. Your normal sandbox covers the home folder, the program and the comics in it. Keep it; never ask for
+full access or administrator rights. If a step needs a permission you do not have, stop and tell the person the one
+command to run themselves.
+
+**Private beta:** the person downloads the release ZIP and `SHA256SUMS.txt` with their own GitHub access and puts them
+in the home folder. Never ask for their GitHub login or a token. Ask them for the identity from the release notes.
+
+**Installing is not authorization.** It gives you no access to any comic and no right to decide anything. Only the
+message from *Connect Codex*, pasted by the person, connects you to one comic.
+
 ## 1. Inspect before installing
 
-Tell the user what you will install and where: a `.venv` folder and a `node_modules` folder **inside the product
+Tell the user what you will install and where: a `.venv` folder and a `node_modules` folder **inside the program
 folder**, nothing else. Check prerequisites without changing anything:
 
 ```powershell
@@ -27,13 +42,37 @@ npm --version
 If one is missing, stop and ask the user to install it (see `INSTALL-HUMAN.md`). Do not install system software
 without the user's permission.
 
+Check the download before you unpack it, in the home folder:
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\sandwich-studio-<version>.zip
+```
+
+It must equal the line in `SHA256SUMS.txt` and the number in the release notes. Tell the person that this proves the
+download is complete, not who made it. Then, only if no `sandwich-studio-<version>` folder exists yet:
+
+```powershell
+Expand-Archive -LiteralPath .\sandwich-studio-<version>.zip -DestinationPath .
+```
+
+From the new program folder, before anything is installed:
+
+```powershell
+py -3.12 -B -m sandwich_studio upgrade verify-package --package . --expect-identity <identity from the release notes>
+```
+
+It must say `"verified": true`.
+
 ## 2. Install
+
+From the program folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 ```
 
-Same steps by hand:
+It downloads the locked packages once from PyPI and npm. If your sandbox blocks the network, ask the person to run
+that one line themselves. Same steps by hand:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -46,41 +85,56 @@ npm ci --no-audit --no-fund
 ## 3. Check
 
 ```powershell
+.venv\Scripts\python -m sandwich_studio version --install .
 .venv\Scripts\python -m sandwich_studio doctor
 ```
 
-`overall: READY` means every required check passed. Each check has a status: `READY`, `MISSING_PREREQUISITE`,
-`OPTIONAL_FEATURE_UNAVAILABLE`, `UNSUPPORTED_PLATFORM`, `PROJECT_INVALID` or `CONFIGURATION_REQUIRED`, plus a `fix`.
-The doctor is read-only: no network, no credentials, no Codex task, no paid call. Its `codex CLI` check only looks for
-`codex` on PATH. `image-generation provider` is always `OPTIONAL_FEATURE_UNAVAILABLE` in this beta.
+`version` must say `"verified": true` and the identity from the release notes. `overall: READY` means every required
+check passed. Each check has a status: `READY`, `MISSING_PREREQUISITE`, `OPTIONAL_FEATURE_UNAVAILABLE`,
+`UNSUPPORTED_PLATFORM`, `PROJECT_INVALID` or `CONFIGURATION_REQUIRED`, plus a `fix`. The doctor changes nothing you keep: no network, no
+credentials, no Codex task, no paid call. It writes one test file in the system temp folder and, with `--project` and only
+when the comic's `cache\` folder exists, one test file there; it removes both at once and never creates `cache\` or any other
+folder. Its `codex CLI` check only looks for `codex` on PATH. `image-generation provider` is always
+`OPTIONAL_FEATURE_UNAVAILABLE` in this beta.
 
-## 4. Create the user's project (outside the product folder)
+## 4. Start the Studio once
+
+From the home folder:
+
+```powershell
+Start-Process -FilePath ".\sandwich-studio-<version>\Start-Sandwich-Studio.cmd"
+```
+
+The person's browser shows the first page: **Create a new comic** or **Continue an existing comic**. The person chooses;
+you do not choose for them, and you do not create a comic yourself. After this, the person starts the Studio by
+double-clicking `Start-Sandwich-Studio.cmd`. To stop: *Close Studio*.
+
+## 5. Connect to the comic
+
+When the comic is open, the person presses *Connect Codex* and pastes its message into **this same conversation**. Read
+the files it names. Check the start before anything else, from the comic's folder, with the program folder from the
+message:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "..\sandwich-studio-0.5.0-beta.1\scripts\studio.ps1" --connection SC-... status
+```
+
+Say which comic it answers (`you_are_in`). If it answers `WRONG_PROJECT`, `CONNECTION_*` or `WRONG_START_FOLDER`, stop:
+nothing was changed. Everything you can do is in `AGENT-ACTIONS.md`.
+
+A later conversation gets the same kind of message: from *Connect Codex*, or from *Continue with new AI chats*, which
+gives the comic's current connection code. Start such a conversation in the home folder or in the comic's folder, not in
+the program folder. A comic made with `init` has an `AGENTS.md`; it names the program folder when the comic was made
+beside it.
+
+## Create a comic on the command line (only when the person asks)
 
 ```powershell
 .venv\Scripts\python -m sandwich_studio init --project "..\My Comic" --id MY_COMIC --name "My comic"
 .venv\Scripts\python -m sandwich_studio doctor --project "..\My Comic"
 ```
 
-Ask the user where the project should live; never put it inside the product folder (`PROJECT_INSIDE_PRODUCT`).
-
-## 5. Tell the user how to start and reopen the Studio
-
-Do not start it yourself: its decision windows must belong to the user. Tell the user to double-click
-`Start-Sandwich-Studio.cmd` in the program folder; it finds the comic next to it and opens the browser. To stop: *Close Studio*.
-
-## Work in the project afterwards
-
-The user presses *Connect Codex* in the Studio and pastes its message into a new conversation started **in the comic project
-folder** (or the folder that directly holds it), not in the program folder. `init`
-writes an `AGENTS.md` there. It names this program folder when the project is made beside it; otherwise the user tells
-the new conversation where the program is. Check the start before anything else (with your own program
-folder name):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File "..\sandwich-studio-0.4.0-beta.1\scripts\studio.ps1" --connection SC-... status
-```
-
-Say which comic it answers (`you_are_in`). If it answers `WRONG_PROJECT`, `CONNECTION_*` or `WRONG_START_FOLDER`, stop: nothing was changed. Everything you can do is in `AGENT-ACTIONS.md`.
+Ask the user where the comic should live; never put it inside the program folder (`PROJECT_INSIDE_PRODUCT`).
 
 ## Safe failure handling
 

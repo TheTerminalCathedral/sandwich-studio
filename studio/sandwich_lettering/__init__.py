@@ -1,5 +1,5 @@
 """Sandwich Studio lettering core (TEST_ONLY drafts; no approvals here)."""
-__version__ = '0.4.0b1'
+__version__ = '0.5.0b1'
 
 import sys as _sys
 

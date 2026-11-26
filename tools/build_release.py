@@ -11,7 +11,7 @@ import os, sys  # loaded by Python before this file runs, so never taken from th
 _HERE = os.path.dirname(os.path.abspath(__file__))  # before anything is imported from here: only the tools themselves, from this folder
 if any(os.environ.get(v) for v in ('PYTHONPATH', 'PYTHONHOME', 'PYTHONPYCACHEPREFIX')) or sys.pycache_prefix:
     raise SystemExit('refusing: Python path settings are set (PYTHONPATH, PYTHONHOME or PYTHONPYCACHEPREFIX); unset them')
-_EXTRA = sorted(set(os.listdir(_HERE)) - {'build_release.py', 'licence_texts.txt', 'release_files.py', 'tests', 'verify_repository.py'})
+_EXTRA = sorted(set(os.listdir(_HERE)) - {'build_release.py', 'licence_texts.txt', 'manifest_text.json', 'release_files.py', 'tests', 'verify_repository.py'})
 if _EXTRA: raise SystemExit(f'refusing: unexpected in tools/: {_EXTRA}. Remove them, and run Python with -B')
 sys.path[:] = [_HERE] + [p for p in sys.path if not (p and os.path.isdir(p) and os.path.samefile(p, _HERE))]  # it holds nothing else now
 import io, json, zipfile
@@ -26,6 +26,12 @@ for _m in (release_files, verify_repository):
 def manifest(blobs, inv, ver):
     if ver in FROZEN and FROZEN[ver][0] != identity(inv): raise SystemExit(f'refusing: this is not the frozen {ver}. A changed product needs a new version')
     base = json.loads(blobs[f'provenance/{ver if ver in FROZEN else list(FROZEN)[-1]}/DISTRIBUTION_MANIFEST.json'])
+    text = json.loads(blobs['tools/manifest_text.json']) if ver not in FROZEN and 'tools/manifest_text.json' in blobs else None
+    if text is not None:  # the fixed text of this new version, reviewed with it (docs/MAINTENANCE.md)
+        if text.get('version') != ver: raise SystemExit(f"refusing: tools/manifest_text.json is for {text.get('version')}, but studio/ is {ver}")
+        for k, v in text.items():
+            if k == 'not_under_apache': base['license'][k] = v
+            elif k != 'version': base[k] = v
     by = {x['path']: x['sha256'] for x in inv}
     base['candidate_identity'].update(value=identity(inv), file_count=len(inv), total_bytes=sum(x['bytes'] for x in inv))
     base['license']['files'] = {k: by[k] for k in base['license']['files']}

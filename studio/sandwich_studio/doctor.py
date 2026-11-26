@@ -3,7 +3,8 @@
 Statuses: READY, MISSING_PREREQUISITE, OPTIONAL_FEATURE_UNAVAILABLE, UNSUPPORTED_PLATFORM, PROJECT_INVALID,
 CONFIGURATION_REQUIRED. Every check names the exact problem and one next step. It reads no credentials, makes no
 network request and no paid call, does not look around the home folder, and changes nothing (the only writes are one
-temporary file in the system temp folder and, with --project, one in the project's cache/ folder, both removed)."""
+temporary file in the system temp folder and, with --project and only when the project's cache/ folder exists, one
+test file there; both are removed at once. It never creates cache/ or any other folder."""
 import importlib.metadata as md, json, os, platform, shutil, socket, subprocess, sys, tempfile
 from pathlib import Path
 from sandwich_lettering.english import said
@@ -40,7 +41,7 @@ def run(project=None, port=47870):
                          None if have == want else r'.venv\Scripts\python -m pip install --require-hashes -r requirements.txt'))
     node = node_path(); nv = None
     if node:
-        try: nv = subprocess.run([node, '--version'], capture_output=True, text=True, timeout=20).stdout.strip()
+        try: nv = subprocess.run([node, '--version'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20).stdout.strip()
         except (OSError, subprocess.TimeoutExpired): nv = None
     ok_node = bool(nv) and tuple(int(x) for x in nv.lstrip('v').split('.')[:2]) >= NODE_MIN
     out.append(check('node.js', 'READY' if ok_node else 'MISSING_PREREQUISITE', nv or 'not found on PATH', None if ok_node else 'Install Node.js 20.9 or newer (LTS) and reopen the terminal.'))
@@ -48,7 +49,7 @@ def run(project=None, port=47870):
         js = ("const r=(n)=>{try{const p=require.resolve(n+'/package.json',{paths:[process.cwd()]});return [require(p).version,p]}catch(e){try{const m=require.resolve(n,{paths:[process.cwd()]});"
               "let d=require('path').dirname(m);while(!require('fs').existsSync(require('path').join(d,'package.json')))d=require('path').dirname(d);return [require(require('path').join(d,'package.json')).version,d]}catch(e2){return [null,null]}}};"
               "console.log(JSON.stringify({sharp:r('sharp'),canvas:r('@napi-rs/canvas')}))")
-        try: res = json.loads(subprocess.run([node, '-e', js], cwd=str(PRODUCT_ROOT), capture_output=True, text=True, timeout=60).stdout)
+        try: res = json.loads(subprocess.run([node, '-e', js], cwd=str(PRODUCT_ROOT), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60).stdout)
         except Exception: res = {'sharp': [None, None], 'canvas': [None, None]}
         for key, pkg in (('sharp', 'sharp'), ('canvas', '@napi-rs/canvas')):
             ver, where = res[key]; local = bool(where) and Path(where).resolve().is_relative_to(PRODUCT_ROOT / 'node_modules')
@@ -57,7 +58,7 @@ def run(project=None, port=47870):
                              None if good else 'npm ci   (from the product folder)'))
         js2 = ("require('sharp')(Buffer.from('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#f00\"/></svg>'))"
                ".png().toBuffer().then(b=>console.log(b.length)).catch(e=>{console.error(String(e));process.exit(1)})")
-        try: r = subprocess.run([node, '-e', js2], cwd=str(PRODUCT_ROOT), capture_output=True, text=True, timeout=60); ok_r = r.returncode == 0 and int(r.stdout.strip() or 0) > 0
+        try: r = subprocess.run([node, '-e', js2], cwd=str(PRODUCT_ROOT), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60); ok_r = r.returncode == 0 and int(r.stdout.strip() or 0) > 0
         except Exception: ok_r = False
         out.append(check('preview rendering (sharp/libvips)', 'READY' if ok_r else 'MISSING_PREREQUISITE', 'rendered a test image in memory' if ok_r else 'sharp could not render a test image', None if ok_r else 'npm ci, then run doctor again'))
     font_dir = PRODUCT_ROOT / 'examples' / 'synthetic-connected-project' / 'fonts' / 'comic-neue'
@@ -84,8 +85,10 @@ def run(project=None, port=47870):
         try:
             w = ws.Workspace(project); out.append(check('project', 'READY', f"{w.config['project_id']}: {len(w.page_ids())} page(s)"))
             try:
-                with safe_files.folder(w.path('cache', 'cache')) as d: t, f = safe_files.new(d); f.write(b'x'); f.close(); t.unlink()
-                out.append(check('project writable', 'READY', 'cache/ is writable'))
+                if (w.root / 'cache').is_dir():  # a test file in cache/, removed at once; cache/ itself is never created here
+                    with safe_files.folder(w.path('cache', 'cache')) as d: t, f = safe_files.new(d); f.write(b'x'); f.close(); t.unlink()
+                    out.append(check('project writable', 'READY', 'cache/ is writable'))
+                else: raise PermissionError('cache/ is missing')
             except OSError as ex: out.append(check('project writable', 'CONFIGURATION_REQUIRED', said(ex), 'Check folder permissions or choose another project folder.'))
             from . import problems, project_init
             for rel in (w.studio['masters']['path'], w.studio['story']['scene']['path'], 'cache/STUDIO_WRITER.lock'):

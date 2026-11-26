@@ -5,7 +5,9 @@ import hashlib, importlib.util, json, os, re, shutil, stat, subprocess, sys, tem
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-FROZEN_IDENTITY = '6c5a3e3279c998cee1d0f921e6d71c1a4eb6a53cf327bc6e5b8c8a4c99989718'
+FROZEN_IDENTITY = None  # the identity of the version the tests treat as frozen (set in setUpClass)
+V = None                # that version, for example 0.5.0-beta.1
+COUNT = None            # its number of product files
 ENV = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')} | {
     'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
 
@@ -13,6 +15,14 @@ ENV = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')} 
 def remove(folder):
     def writable(func, path, _): os.chmod(path, stat.S_IWRITE); func(path)
     shutil.rmtree(folder, onexc=writable)
+
+
+def freeze(repo, ver, ident, manifest):
+    """Add `ver` as the last entry of FROZEN in tools/release_files.py of a test copy."""
+    f = Path(repo) / 'tools/release_files.py'; s = f.read_bytes().decode()
+    m = re.search(r"FROZEN = \{.*?'\)\}", s, re.S); assert m, 'FROZEN not found'
+    entry = f"'),\n          {ver!r}: ({ident!r}, {hashlib.sha256(manifest).hexdigest()!r})}}"
+    f.write_bytes((s[:m.end() - 3] + entry + s[m.end():]).encode())
 
 
 class Tools(unittest.TestCase):
@@ -24,6 +34,20 @@ class Tools(unittest.TestCase):
         for a in (['init', '-q', '-b', 'main'], ['config', 'user.name', 'Test'], ['config', 'user.email', 'test'], ['config', 'core.longpaths', 'true'],
                   ['add', '-A'], ['commit', '-q', '-m', 'synthetic']):
             subprocess.run(['git', *a], cwd=first, env=ENV, check=True, capture_output=True)
+        # The tests need a frozen version. When the staged product is a new version that is not frozen yet, freeze it in
+        # this throw-away copy exactly as docs/MAINTENANCE.md says: build it, pin its manifest last in FROZEN, remove the
+        # manifest text of the next version, commit. The real repository is not touched.
+        global FROZEN_IDENTITY, V, COUNT
+        r = subprocess.run([sys.executable, '-B', 'tools/build_release.py', str(cls.base / 'freeze')], cwd=first, env=ENV, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        out = json.loads(r.stdout); V, FROZEN_IDENTITY, COUNT = out['version'], out['identity'], out['files']
+        if out['status'] != 'frozen build':
+            raw = (cls.base / 'freeze' / f'sandwich-studio-{V}' / 'DISTRIBUTION_MANIFEST.json').read_bytes()
+            (first / 'provenance' / V).mkdir(parents=True); (first / 'provenance' / V / 'DISTRIBUTION_MANIFEST.json').write_bytes(raw)
+            freeze(first, V, FROZEN_IDENTITY, raw)
+            if (first / 'tools/manifest_text.json').exists(): (first / 'tools/manifest_text.json').unlink()
+            for a in (['add', '-A'], ['commit', '-q', '-m', 'synthetic freeze']): subprocess.run(['git', *a], cwd=first, env=ENV, check=True, capture_output=True)
+        remove(cls.base / 'freeze')
 
     def setUp(self):
         self.repo = self.base / self._testMethodName[-40:]; shutil.copytree(self.base / 'first', self.repo)
@@ -88,9 +112,9 @@ class Tools(unittest.TestCase):
 
     # R2: versions in provenance/
     def test_r2_an_unrecognized_version_is_rejected(self):
-        raw = (self.repo / 'provenance/0.4.0-beta.1/DISTRIBUTION_MANIFEST.json').read_bytes()
-        for f in ('provenance/9.9.9/DISTRIBUTION_MANIFEST.json', 'provenance/0.4.0/DISTRIBUTION_MANIFEST.json', 'provenance/0.4.0-beta.1/more/DISTRIBUTION_MANIFEST.json',
-                  'provenance/DISTRIBUTION_MANIFEST.json', 'provenance/0.4.0-beta.1/notes.md'):
+        raw = (self.repo / f'provenance/{V}/DISTRIBUTION_MANIFEST.json').read_bytes()
+        for f in ('provenance/9.9.9/DISTRIBUTION_MANIFEST.json', f'provenance/{V.split("-")[0]}/DISTRIBUTION_MANIFEST.json', f'provenance/{V}/more/DISTRIBUTION_MANIFEST.json',
+                  'provenance/DISTRIBUTION_MANIFEST.json', f'provenance/{V}/notes.md'):
             with self.subTest(f):
                 self.put(f, raw); self.git('add', '-f', f)
                 self.assertIn(f'not the manifest of a version in FROZEN: {f}', self.problems()); self.git('rm', '-q', '-f', '--', f)
@@ -99,8 +123,8 @@ class Tools(unittest.TestCase):
         self.put('provenance/9.9.9/DISTRIBUTION_MANIFEST.json', b'{}\n'); self.commit(); self.refused('not the manifest of a version in FROZEN')
 
     def test_r2_a_known_manifest_must_be_there_and_unchanged(self):
-        f = 'provenance/0.4.0-beta.1/DISTRIBUTION_MANIFEST.json'
-        self.change(f, b'"file_count": 295', b'"file_count": 296'); self.git('add', f); self.assertTrue(any('changed or is missing' in p for p in self.problems()))
+        f = f'provenance/{V}/DISTRIBUTION_MANIFEST.json'
+        self.change(f, f'"file_count": {COUNT}'.encode(), f'"file_count": {COUNT + 1}'.encode()); self.git('add', f); self.assertTrue(any('changed or is missing' in p for p in self.problems()))
         self.git('rm', '-q', '-f', '--', f); self.assertTrue(any('changed or is missing' in p for p in self.problems()))
 
     def pin(self, ver, manifest, ident):
@@ -108,7 +132,7 @@ class Tools(unittest.TestCase):
         self.change('tools/release_files.py', b"FROZEN = {", f"FROZEN = {{{ver!r}: ({ident!r}, {hashlib.sha256(manifest).hexdigest()!r}), ".encode()); self.git('add', '-A', '-f')
 
     def test_r2_a_pinned_manifest_must_describe_its_own_build(self):
-        good = json.loads((self.repo / 'provenance/0.4.0-beta.1/DISTRIBUTION_MANIFEST.json').read_bytes())
+        good = json.loads((self.repo / f'provenance/{V}/DISTRIBUTION_MANIFEST.json').read_bytes())
         for i, (edit, ident, why) in enumerate([(lambda m: None, 'f' * 64, 'describes another build'),
                                                 (lambda m: m['files'].pop(), FROZEN_IDENTITY, 'describes another build'),
                                                 (lambda m: m.update(schema='SOMETHING/v9'), FROZEN_IDENTITY, 'unrecognized schema'),
@@ -125,25 +149,25 @@ class Tools(unittest.TestCase):
         at = [t.index(s) for s in steps]; self.assertEqual(at, sorted(at))
 
     def test_r3_the_documented_order_works(self):
-        for f, old in (('package.json', b'"version": "0.4.0-beta.1"'), ('sandwich_studio/version.py', b"VERSION = '0.4.0-beta.1'")):
-            self.change('studio/' + f, old, old.replace(b'0.4.0', b'0.4.1'))
-        p = self.repo / 'studio/package-lock.json'; p.write_bytes(p.read_bytes().replace(b'0.4.0-beta.1', b'0.4.1-beta.1')); self.commit()
+        new = '9.' + V; nb = new.encode(); vb = V.encode()
+        for f, old in (('package.json', b'"version": "' + vb + b'"'), ('sandwich_studio/version.py', b"VERSION = '" + vb + b"'")):
+            self.change('studio/' + f, old, old.replace(vb, nb))
+        p = self.repo / 'studio/package-lock.json'; p.write_bytes(p.read_bytes().replace(vb, nb)); self.commit()
         one, out = self.built(); self.assertEqual(one['status'], 'CANDIDATE, not reviewed')
-        raw = (out / 'sandwich-studio-0.4.1-beta.1/DISTRIBUTION_MANIFEST.json').read_bytes()
-        self.put('provenance/0.4.1-beta.1/DISTRIBUTION_MANIFEST.json', raw)
-        self.change('tools/release_files.py', b"7dda9d280c3ab0ebe1af')}", f"7dda9d280c3ab0ebe1af'),\n          '0.4.1-beta.1': ({one['identity']!r}, {hashlib.sha256(raw).hexdigest()!r})}}".encode())
+        raw = (out / f'sandwich-studio-{new}/DISTRIBUTION_MANIFEST.json').read_bytes()
+        self.put(f'provenance/{new}/DISTRIBUTION_MANIFEST.json', raw); freeze(self.repo, new, one['identity'], raw)
         self.commit(); two, _ = self.built()
         self.assertEqual(two['status'], 'frozen build'); self.assertEqual(one['zip_sha256'], two['zip_sha256']); self.assertEqual(one['identity'], two['identity'])
 
     # R4: the commit is built, not the working files
     def test_r4_a_clean_commit_gives_the_committed_bytes(self):
         r, out = self.built()
-        self.assertEqual(r['commit'], self.git('rev-parse', 'HEAD').strip()); self.assertEqual((r['identity'], r['files'], r['status']), (FROZEN_IDENTITY, 295, 'frozen build'))
-        top = out / 'sandwich-studio-0.4.0-beta.1'
-        with zipfile.ZipFile(out / 'sandwich-studio-0.4.0-beta.1.zip') as z:
-            self.assertEqual(len(z.namelist()), 296)
+        self.assertEqual(r['commit'], self.git('rev-parse', 'HEAD').strip()); self.assertEqual((r['identity'], r['files'], r['status']), (FROZEN_IDENTITY, COUNT, 'frozen build'))
+        top = out / f'sandwich-studio-{V}'
+        with zipfile.ZipFile(out / f'sandwich-studio-{V}.zip') as z:
+            self.assertEqual(len(z.namelist()), COUNT + 1)
             for n in z.namelist():
-                f = n.split('/', 1)[1]; own = self.repo / ('provenance/0.4.0-beta.1/' + f if f == 'DISTRIBUTION_MANIFEST.json' else 'studio/' + f)
+                f = n.split('/', 1)[1]; own = self.repo / (f'provenance/{V}/' + f if f == 'DISTRIBUTION_MANIFEST.json' else 'studio/' + f)
                 self.assertEqual(z.read(n), own.read_bytes()); self.assertEqual((top / f).read_bytes(), z.read(n))
 
     def test_r4_working_changes_stop_the_build(self):
@@ -158,11 +182,11 @@ class Tools(unittest.TestCase):
             with self.subTest(a):
                 self.git('update-index', a, 'studio/README.md'); self.put('studio/README.md', b'hidden change\n')
                 r, out = self.built(); self.assertEqual(r['identity'], FROZEN_IDENTITY)
-                self.assertNotIn(b'hidden change', (out / 'sandwich-studio-0.4.0-beta.1/README.md').read_bytes())
+                self.assertNotIn(b'hidden change', (out / f'sandwich-studio-{V}/README.md').read_bytes())
                 self.git('update-index', '--no' + a[1:], 'studio/README.md'); self.git('checkout', '-q', '--', 'studio/README.md')
         self.put('.git/info/exclude', b'*.md\n'); self.put('studio/docs/IGNORED.md'); self.put('studio/.venv/x.py'); self.put('studio/sandwich_studio/__pycache__/x.pyc')
-        r, out = self.built(); self.assertEqual((r['identity'], r['files']), (FROZEN_IDENTITY, 295))
-        self.assertFalse((out / 'sandwich-studio-0.4.0-beta.1/docs/IGNORED.md').exists())
+        r, out = self.built(); self.assertEqual((r['identity'], r['files']), (FROZEN_IDENTITY, COUNT))
+        self.assertFalse((out / f'sandwich-studio-{V}/docs/IGNORED.md').exists())
 
     def test_r4_tools_that_are_not_the_committed_ones_stop_the_build(self):
         for f in ('tools/release_files.py', 'tools/verify_repository.py', 'tools/build_release.py', 'tools/licence_texts.txt'):
@@ -172,7 +196,7 @@ class Tools(unittest.TestCase):
         self.put('.git/info/exclude', b'extra.py\n'); self.put('tools/extra.py'); self.refused('unexpected in tools/')
 
     def test_r4_a_commit_with_problems_is_not_built(self):
-        self.put('studio/README.md'); self.commit(); self.refused('is not the frozen 0.4.0-beta.1')
+        self.put('studio/README.md'); self.commit(); self.refused(f'is not the frozen {V}')
 
     def test_r4_a_mode_change_is_not_built(self):
         self.git('update-index', '--chmod=+x', 'studio/README.md'); self.git('commit', '-q', '-m', 'synthetic'); self.refused('not an ordinary file: studio/README.md')
@@ -258,12 +282,12 @@ class Tools(unittest.TestCase):
 
     # Follow-up 5: an empty --frozen is refused, not ignored
     def test_f5_an_empty_frozen_version_is_refused(self):
-        for a in (['--frozen='], ['--frozen', ''], ['--frozen', ' '], ['--frozen', '0.4.0-beta.1', '--frozen='], ['--frozen=', '--commit', 'HEAD'], ['--frozen']):
+        for a in (['--frozen='], ['--frozen', ''], ['--frozen', ' '], ['--frozen', V, '--frozen='], ['--frozen=', '--commit', 'HEAD'], ['--frozen']):
             with self.subTest(a=a):
                 r = self.run_tool('verify_repository', *a)
                 self.assertEqual(r.returncode, 2); self.assertNotIn('"checked"', r.stdout); self.assertNotIn('Traceback', r.stderr)
                 self.assertTrue('--frozen needs a version' in r.stderr or 'expected one argument' in r.stderr, r.stderr)
-        self.assertEqual(self.problems('--frozen', '0.4.0-beta.1'), [])
+        self.assertEqual(self.problems('--frozen', V), [])
         self.assertIn('studio/ is not the frozen 9.9.9', self.problems('--frozen', '9.9.9'))
 
     # Follow-up 6: help and options never build
@@ -280,7 +304,7 @@ class Tools(unittest.TestCase):
                 self.assertNotEqual(r.returncode, 0); self.assertNotIn('Traceback', r.stderr); self.assertNotIn('zip_sha256', r.stdout)
                 self.assertEqual(list(here.iterdir()), []); self.assertEqual(self.git('status', '--porcelain', '--ignored'), '')
         r = subprocess.run([sys.executable, '-B', tool, 'out'], cwd=here, env=ENV, capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(json.loads(r.stdout)['zip_sha256'], hashlib.sha256((here / 'out/sandwich-studio-0.4.0-beta.1.zip').read_bytes()).hexdigest())
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(json.loads(r.stdout)['zip_sha256'], hashlib.sha256((here / f'out/sandwich-studio-{V}.zip').read_bytes()).hexdigest())
 
     # Creator feedback: the forms and guides keep the person in charge, and no workflow can be added
     def test_c1_a_workflow_or_another_github_file_is_rejected(self):
@@ -312,8 +336,8 @@ class Tools(unittest.TestCase):
         self.assertIn('They never go into the repository.', pilot); self.assertIn('Codex keeps its usual sandbox.', pilot)
         flow = (self.repo / 'CONTRIBUTING.md').read_text(encoding='utf-8')
         self.assertIn('merged with a merge commit', flow); self.assertIn('an agent that helps a creator never creates one', flow)
-        self.assertIn('Set-Location -LiteralPath', codex); self.assertNotIn('in the program folder:', codex)  # Codex starts in the comic's folder
-        for c in ('-B -m sandwich_studio version --install .', "-B -m sandwich_studio doctor --project '..\\<my comic folder>'"):
+        self.assertIn('Push-Location -LiteralPath', codex); self.assertNotIn('in the program folder:', codex)  # Codex starts in the comic's folder, wherever it is
+        for c in ('-B -m sandwich_studio version --install .', '-B -m sandwich_studio doctor --project $comic', "write each ' in it as ''"):
             self.assertIn(c, codex)
 
     def test_c4_the_forms_use_existing_labels_and_promise_no_private_channel(self):
@@ -327,7 +351,7 @@ class Tools(unittest.TestCase):
         self.assertIn('A private way to report them is not set up yet', t('bug_report.yml'))
         self.assertIn('Not set up yet: a private way to report security problems.', (self.repo / 'docs/MAINTENANCE.md').read_text(encoding='utf-8'))
         install = (self.repo / 'docs/INSTALL-FROM-RELEASE.md').read_text(encoding='utf-8')
-        for must in ('Expand-Archive .\\sandwich-studio-<version>.zip -DestinationPath .', 'It does **not**\n   prove who made it', 'cd .\\sandwich-studio-<version>',
+        for must in ('Expand-Archive -LiteralPath .\\sandwich-studio-<version>.zip -DestinationPath .', 'It does **not**\n   prove who made it', 'cd .\\sandwich-studio-<version>',
                      'but it does not stop either'):  # Expand-Archive fills in an existing folder instead of stopping
             self.assertIn(must, install)
 
@@ -364,6 +388,29 @@ class Tools(unittest.TestCase):
         self.assertLessEqual(set(c), {'blank_issues_enabled', 'contact_links'}); self.assertIs(c['blank_issues_enabled'], False)
         for link in c['contact_links']:
             self.assertEqual(set(link), {'name', 'url', 'about'}); self.assertTrue(link['url'].startswith('https://'))
+
+
+    # Finding A: names that Windows cannot use, or that differ only in case
+    def test_a_windows_names_and_case_collisions_are_refused(self):
+        blob = self.git('hash-object', '-w', 'studio/README.md').strip()  # names put straight into the index: Windows itself cannot create these files
+        for f in ('studio/docs/a:b.md', 'studio/docs/CON.md', 'studio/docs/con.txt', 'studio/docs/x.md ', 'studio/docs/x.md.', 'studio/docs/q?.md', 'docs/LPT1.md', 'studio/docs/a<b.md'):
+            with self.subTest(f):
+                subprocess.run(['git', '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', f'100644,{blob},{f}'], cwd=self.repo, env=ENV, check=True, capture_output=True)  # as another system could commit it
+                self.assertIn(f'a name Windows cannot use: {f}', self.problems()); subprocess.run(['git', '-c', 'core.protectNTFS=false', 'update-index', '--force-remove', '--', f], cwd=self.repo, env=ENV, check=True, capture_output=True)
+        self.git('update-index', '--add', '--cacheinfo', f'100644,{blob},studio/docs/README.MD'); self.git('update-index', '--add', '--cacheinfo', f'100644,{blob},studio/docs/readme.md')
+        self.assertTrue(any('differ only in upper and lower case' in x for x in self.problems()), self.problems())
+
+    # Finding B: the fixed manifest text of a new version
+    def test_b_manifest_text_of_a_new_version(self):
+        mt = self.repo / 'tools/manifest_text.json'
+        for body, why in (('{"version": "%s", "colour": "red"}' % V, 'only "version"'), ('{"version": "%s"}' % V, 'names a frozen version'), ('not json', 'is not JSON')):
+            with self.subTest(why): mt.write_text(body); self.git('add', '-f', 'tools/manifest_text.json'); self.assertTrue(any(why in x for x in self.problems()), self.problems())
+        new = '9.' + V; vb, nb = V.encode(), new.encode()
+        for f, old in (('package.json', b'"version": "' + vb + b'"'), ('sandwich_studio/version.py', b"VERSION = '" + vb + b"'")): self.change('studio/' + f, old, old.replace(vb, nb))
+        p = self.repo / 'studio/package-lock.json'; p.write_bytes(p.read_bytes().replace(vb, nb))
+        mt.write_text(json.dumps({'version': '8.' + V, 'known_limitations': ['x']})); self.commit(); self.refused('tools/manifest_text.json is for')
+        mt.write_text(json.dumps({'version': new, 'known_limitations': ['only a test'], 'not_under_apache': ['test fonts']})); self.commit(); r, out = self.built()
+        m = json.loads((out / f'sandwich-studio-{new}/DISTRIBUTION_MANIFEST.json').read_bytes()); self.assertEqual((m['known_limitations'], m['license']['not_under_apache']), (['only a test'], ['test fonts']))
 
 
 if __name__ == '__main__': unittest.main()

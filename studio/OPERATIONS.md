@@ -10,9 +10,9 @@ Commands marked **lease** need the Studio to be closed on that project (one writ
 
 | Command | Does |
 |---|---|
-| `doctor [--project P] [--port N]` | read-only diagnostics (`INSTALL-CODEX.md` §3) |
+| `doctor [--project P] [--port N]` | diagnostics (`INSTALL-CODEX.md` §3); `P` may be a relative or a whole path. It writes one test file in the system temp folder and, only when `P\cache\` exists, one there; both are removed at once. It never creates `cache\` |
 | `init --project P --id ID --name NAME` / `init --demo --project P` | new empty project / the fictional demo; also writes `SANDWICH-STUDIO.md` and `AGENTS.md` into the new project |
-| `open [--project P] [--home H] [--port N] [--no-browser]` | what `Start-Sandwich-Studio.cmd` runs: name the comic and version, start the Studio once, show it in the browser |
+| `open [--project P] [--home H] [--port N] [--no-browser] [--welcome]` | what `Start-Sandwich-Studio.cmd` runs: name the comic and version, start the Studio once, show it in the browser. With no comic in the home folder (and no `--project`), or with `--welcome`, it shows the first page: *Create a new comic* or *Continue an existing comic* |
 | `serve --project P [--port 47870] [--editor-port N]` | start the Studio on 127.0.0.1 |
 | `version [--install DIR]` | name and verify this or another program folder (reads only) |
 | `project-note --project P --connection CODE [--create-agents]` | write `SANDWICH-STUDIO.md` (and `AGENTS.md` only if there is none); never overwrites |
@@ -29,6 +29,27 @@ Commands marked **lease** need the Studio to be closed on that project (one writ
 | `upgrade restore --snapshot DIR --to DIR` | copy a snapshot into a new folder |
 | `upgrade rollback --home DIR --confirm "SWITCH BACK TO V"` | make the previous version active; HUMAN decides |
 | `upgrade status --home DIR` | which version is active (reads only) |
+
+## Backups, comics from elsewhere (see `PROJECTS.md`)
+
+| Command | Does |
+|---|---|
+| `backup make --project P [--to FILE]` | **lease**; write a backup `.zip` of the whole comic; nothing in the comic changes (it only takes the comic's writer lock, `cache\STUDIO_WRITER.lock`). Default: `Sandwich backups\<name> <date> <time>.zip` in the folder that holds the comic. Never overwrites |
+| `backup inspect --file F [--home H]` | what a backup holds, after every safety check; extracts nothing. With `--home`: what would collide there |
+| `backup restore --file F --home H [--folder NAME] [--keep-both]` | restore into a new folder in `H`; never merges, never overwrites, never changes the backup. `--keep-both`: a separate copy when the same comic is already there |
+| `import --from P --home H [--folder NAME] [--keep-both]` | copy a comic folder from elsewhere into `H` as a new, checked folder; the original is only read. A comic already directly in `H` is opened, not copied |
+
+## Handoff packages and Layer 1 prompts
+
+| Command | Does |
+|---|---|
+| `handoff preview --project P [--story-text] [--previews]` | show the files a handoff package would hold; writes nothing |
+| `handoff create --project P [--story-text] [--previews] [--home H]` | write the package into `Sandwich handoffs` in `H` (default: the folder that holds the comic); never overwrites; the comic is only read |
+| `handoff validate --file F` | check a handoff package (reads only) |
+| `layer1 prompt --project P [--handoff F]` | print the first message for a Layer 1 chat as plain text (not JSON): without `--handoff` the new-comic text, but only for a comic with nothing in it yet (otherwise `HANDOFF_REQUIRED`); with `--handoff` the text that continues an existing comic with that package (checked first when the file is there). Like *Start Layer 1* |
+
+A handoff package is not a backup. It is meant for the HUMAN to attach to a new Layer 1 chat; an agent never creates
+or sends one (`AGENTS.md`). In the Studio, *Start Layer 1* and *Continue with new AI chats* do the same.
 
 ## Agent operations (see `AGENT-ACTIONS.md`)
 
@@ -78,8 +99,13 @@ itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 ## Studio lifecycle
 
 - One Studio per project (`SINGLE_WORKSPACE_WRITER_ALREADY_RUNNING`), ports bound exclusively (`PORT_IN_USE`).
-- `Start-Sandwich-Studio.cmd` starts it by double-click; *Close Studio* and Ctrl+C finish what is being saved, also in the lettering editor, and end both (at most a few minutes; an open decision window is waited for). When its window is closed, Windows allows only a few seconds (saved work is on disk).
+- `Start-Sandwich-Studio.cmd` starts it by double-click (with no comic yet: the first page); *Close Studio* and Ctrl+C finish what is being saved, also in the lettering editor, and end both (at most a few minutes; an open decision window is waited for). When its window is closed, Windows allows only a few seconds (saved work is on disk).
 - The lettering editor runs as a child process on the next port and cannot outlive the Studio.
+- The header has *Connect Codex*, *Start Layer 1*, *Continue with new AI chats*, *Back up* and *Other comic*.
+  *Continue with new AI chats* shows a first message for a new Codex chat with the comic's current connection code
+  (the same one *Connect Codex* gives) and makes a handoff package and a Layer 1 prompt; nothing ends. *Back up* writes a
+  backup into `Sandwich backups` beside the comic. *Other comic* opens the first page in a new window; this comic stays
+  open. *End all connections* (under *Connect Codex*) ends every connection code of this comic.
 - The header shows whether everything is saved, and the observed editor state: open (`EDITOR_READY`: it answered just now), starting (`EDITOR_STARTING`), closed (`EDITOR_STOPPED`)
   (closed or not opened) or stopped (`EDITOR_FAILED`: it ended by itself, does not answer, or could not start), and whether a
   saved revision is available. *Details* on a page holds the technical record. *Restart editor* stops only the editor this Studio started and opens the same page at
@@ -100,7 +126,7 @@ itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 
 | Prefix | Meaning | Next step |
 |---|---|---|
-| `HANDOFF_*` | the story package is not acceptable | fix the package (`STORY-HANDOFF.md` §2) |
+| `HANDOFF_*` (story) | the story package is not acceptable | fix the package (`STORY-HANDOFF.md` §2) |
 | `STORY_*`, `STALE_STORY_APPOINTMENT_RELOAD` | story area or appointment conflict | reload the Studio; re-read the proposal |
 | `IMAGE_*` | artwork/reference file refused | supply a PNG or JPEG within the limits |
 | `EDIT_NOT_SAVED` | the edit did not happen; the page is as it was | close the named program, then make the edit again |
@@ -126,6 +152,9 @@ itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 | `PAGE_DRAFT_WRITER_ALREADY_RUNNING`, `DRAFT_HISTORY_*` | another editor has the page open, or a page history is damaged | close the other editor; restore a backup |
 | `ARTWORK_*`, `LETTERING_WOULD_CHANGE`, `PREVIEW_IS_STALE`, `CLOSE_THE_LETTERING_EDITOR_FIRST`, `STATE_CONFLICT_STALE_WRITE` | artwork replacement refused | read the message; use an image of the same size; close the editor; preview again |
 | upgrade codes (`PREFLIGHT_BLOCKED`, `SNAPSHOT_*`, `CONFIRMATION_REQUIRED`, …) | upgrade step refused; nothing was switched | `UPGRADE.md` |
+| `BACKUP_NOT_READABLE`, `BACKUP_UNSAFE`, `BACKUP_TOO_LARGE`, `BACKUP_FORMAT`, `BACKUP_FROM_NEWER_VERSION` | the backup file was refused before anything was unpacked | use another copy, or a backup made by this or an older version |
+| `DESTINATION_*`, `PROJECT_ID_IN_USE`, `INCOMPLETE_BACKUP_EXISTS`, `RESTORE_*`, `BACKUP_FAILED`, `PROJECT_CONTAINS_LINKS` | a backup, restore or import was not made; nothing else was changed | read the message: choose a free name, `--keep-both`, or close the Studio |
+| `HANDOFF_FOLDER_*`, `HANDOFF_TOO_LARGE`, `HANDOFF_UNSAFE`, `HANDOFF_TAMPERED`, `HANDOFF_FORMAT`, `HANDOFF_OTHER_COMIC` | a handoff package was not made, or a package file was refused | read the message; make a new package in the Studio |
 | `NOT_CONFIRMED_BY_HUMAN`, other `DECISION_*` | the HUMAN did not press OK in the window, or the request is stale, answered or interrupted | check the current state; the agent may ask again |
 | `WRONG_START_FOLDER`, `SEVERAL_PROJECTS`, `NOT_THE_ACTIVE_VERSION`, `PROJECT_BUSY`, `PATH_*`, `INSTRUCTION_*`, `ARGUMENT_*`, `OPERATION_UNKNOWN`, `OUTCOME_UNKNOWN`, `REFLOW_TIME_LIMIT` | an agent operation was refused before anything changed (`OUTCOME_UNKNOWN`: look first) | `AGENT-ACTIONS.md` |
 | `PREVIEW_*`, `SAVED_PREVIEW_INCOMPLETE`, `EXPORT_*` | a preview was not saved, or is not complete | your draft and earlier previews are unchanged; read the reason and save again |

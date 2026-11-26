@@ -61,12 +61,16 @@ const short = h => h ? h.slice(0, 12) + '…' : '—';
 let current = null, editorUrl = null, looking = null, closed = false;
 
 function show(view) {
-  for (const v of ['start', 'pages', 'story', 'masters', 'review', 'look', 'connect', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
+  for (const v of ['start', 'pages', 'story', 'masters', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   if (view === 'story') story(); if (view === 'masters') masters(); if (view === 'orders') orders(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
 $('#connect-codex').onclick = () => connect();
+$('#start-layer1').onclick = () => layer1();
+$('#new-ai-chats').onclick = () => newChats();
+$('#backup-comic').onclick = () => backupComic();
+$('#other-comic').onclick = () => otherComic();
 $('#close-studio').onclick = () => closeStudio();
 $('#close-editor').onclick = async () => { await human('/human/close-lettering', {}); await project(); };
 $('#restart-editor').onclick = () => openEditor($('#restart-editor').dataset.page, true);
@@ -265,6 +269,67 @@ async function connect() {
     el('p', {class: 'muted'}, 'Codex can then work on this comic only: in any other comic it is refused before anything is changed. It can never approve anything; only you can.'),
     more('Details', el('table', {id: 'connect-details'}, row('Project id', c.project_id), row('Project folder', c.project_folder), row('Studio program folder', c.program_folder), row('Program', c.program_verified ? `matches its release (${c.program_identity})` : 'development copy, not a verified release'), row('Instructions for Codex', c.agents_md === 'present' ? 'AGENTS.md in the project (never changed by connecting)' : 'the project has no AGENTS.md; the message names the guides'), row('Operations Codex can use', c.operations), row('Connections now', c.connections)),
       el('button', {id: 'connect-end', onclick: async () => { try { await human('/human/disconnect', {}); await connect(); $('#connect-msg').textContent = 'All connections to this comic have ended.'; } catch (e) { tell(msg, e); } }}, 'End all connections')));
+}
+
+// ---- Start Layer 1, Continue with new AI chats, Back up, Other comic ----------------------------------------------------------
+function promptBox(text, id, label, done) {
+  const area = el('textarea', {id, readonly: '', rows: 16, 'aria-label': label}); area.value = text; const note = el('p', {role: 'status'});
+  return el('div', {}, el('div', {class: 'row'}, el('button', {class: 'primary', onclick: () => clip(text, area, note, done)}, 'Copy')), note, area);
+}
+async function layer1(handoff) {
+  show('layer1'); const box = $('#view-layer1'); const msg = el('div', {role: 'status'});
+  let r; try { r = await get('/api/layer1' + (handoff ? '?handoff=' + encodeURIComponent(handoff) : '')); } catch (e) { tell(msg, e); box.replaceChildren(msg); return; }
+  const intro = el('p', {class: 'lead'}, 'Layer 1 is a normal AI chat that helps you think, plan and review. It cannot change anything on this computer. You decide; Codex does the local work.');
+  if (r.needs_handoff) {
+    box.replaceChildren(el('h2', {}, 'Start Layer 1'), intro, el('p', {}, 'This comic already has work in it. So that the new chat continues it instead of starting over, first make a handoff package for it.'), msg);
+    await handoffStep(box, false); return;
+  }
+  box.replaceChildren(el('h2', {}, 'Start Layer 1'), intro,
+    el('ol', {}, el('li', {}, 'Copy the text below.'), el('li', {}, 'Open a new conversation in your chat AI.'), r.variant === 'existing' ? el('li', {}, 'Attach the handoff package (', el('b', {}, r.handoff), ').') : '', el('li', {}, 'Paste the text and send it.')),
+    promptBox(r.prompt, 'layer1-prompt', 'Prompt for Layer 1', 'Copied. Paste it into a new conversation in your chat AI.'), msg);
+}
+async function handoffStep(box, chats) {
+  const msg = el('div', {role: 'status'}), story = el('input', {type: 'checkbox', id: 'handoff-story'}), pics = el('input', {type: 'checkbox', id: 'handoff-previews'}), list = el('div', {id: 'handoff-preview'});
+  const look = async () => { try { const p = await post('/human/handoff-preview', {story_text: story.checked, previews: pics.checked}); list.replaceChildren(el('p', {}, 'The package will hold these files. Open one to read exactly what is shared:'), ...Object.entries(p.files).map(([n, v]) => more(n, el('pre', {class: 'mono'}, String(v))))); } catch (e) { tell(msg, e); } };
+  const make = el('button', {class: 'primary', id: 'handoff-create', onclick: async () => {
+    make.disabled = true;
+    try {
+      const r = await post('/human/handoff-create', {story_text: story.checked, previews: pics.checked}); msg.className = 'ok';
+      msg.replaceChildren('Made: ' + r.name + ' (in the folder "' + r.folder + '" next to your comic). ', el('a', {href: r.download, download: r.name}, 'Download it'), '. Nothing was sent anywhere.');
+      if (!chats) await layer1(r.name); else $('#chats-layer1').replaceChildren(el('button', {class: 'primary', id: 'chats-prompt', onclick: () => layer1(r.name)}, 'Show the prompt for the new Layer 1 chat'));
+    } catch (e) { tell(msg, e); } finally { make.disabled = false; }
+  }}, 'Create the package');
+  story.onchange = look; pics.onchange = look;
+  box.append(el('h3', {}, 'Handoff package for a new Layer 1 chat'), el('p', {class: 'muted'}, 'A small ZIP with the state of this comic, read from its own records. It is not a backup. It holds no connection codes, logs or folder paths, and it is never uploaded: you decide where it goes.'),
+    el('p', {}, el('label', {}, story, ' Also include the story text')), el('p', {}, el('label', {}, pics, ' Also include small page previews')), list, el('div', {class: 'row'}, make), msg);
+  await look();
+}
+async function newChats() {
+  show('chats'); const box = $('#view-chats'); const msg = el('div', {role: 'status'}), out = el('div', {id: 'chats-codex'});
+  const go = el('button', {class: 'primary', id: 'chats-connect', onclick: async () => {
+    go.disabled = true;
+    try {
+      const r = await human('/human/new-ai-chats', {});
+      out.replaceChildren(promptBox(r.message, 'chats-message', 'First message for a new Codex conversation', 'Copied. Open a new Codex conversation in the folder of your comic, paste it and send it.'));
+    } catch (e) { tell(msg, e); } finally { go.disabled = false; }
+  }}, 'Show the message for a new Codex chat');
+  box.replaceChildren(el('h2', {}, 'Continue with new AI chats'), el('p', {class: 'lead'}, 'When your AI chats have become long, continue with new ones. Your comic, its history and your decisions stay as they are.'),
+    el('h3', {}, '1. A new Codex chat'), el('p', {}, 'Copy this message into a new Codex conversation. You decide which chats you use; an older chat keeps working too.'), go, out,
+    el('h3', {}, '2. A new Layer 1 chat'), el('div', {id: 'chats-handoff'}), el('div', {id: 'chats-layer1'}), msg);
+  await handoffStep($('#chats-handoff'), true);
+}
+async function backupComic() {
+  show('backup'); const box = $('#view-backup'); const msg = el('div', {role: 'status'});
+  const go = el('button', {class: 'primary', id: 'backup-make', onclick: async () => {
+    go.disabled = true;
+    try { const r = await post('/human/backup', {}); msg.className = 'ok'; msg.textContent = 'Backup made: ' + r.file + ' in the folder "' + r.folder + '" next to your comic. Keep a copy somewhere else too, for example on a USB stick.'; }
+    catch (e) { tell(msg, e); } finally { go.disabled = false; }
+  }}, 'Make a backup now');
+  box.replaceChildren(el('h2', {}, 'Back up this comic'), el('p', {class: 'lead'}, 'A backup is one file with everything your comic needs: story, characters, pages, artwork, lettering, revisions, work orders and your decisions. You can bring it back on this or another computer with "Continue an existing comic".'), go, msg,
+    more('Details', el('p', {}, 'Left out, because the Studio makes them again: the cache folder (locks, connections, temporary files) and a few derived files. The comic is only read.')));
+}
+async function otherComic() {
+  try { await post('/human/other-comic', {}); $('#save-status').textContent = 'A new window opens with: create a new comic, or continue an existing one.'; } catch (e) { $('#save-status').textContent = e.message; }
 }
 
 // ---- Replace artwork, keep lettering (one HUMAN decision on the working draft; never an approval) ----

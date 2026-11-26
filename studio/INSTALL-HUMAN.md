@@ -35,18 +35,20 @@ Close and reopen any terminal window afterwards.
 
 ## 3. Install Sandwich Studio
 
-First put the Sandwich Studio folder somewhere simple, for example `Documents\Comics\sandwich-studio`. (The
-beta is not published yet; you receive the folder from the maintainer.) Your comic projects will be created
-*next to* this folder, not inside it.
+Make an empty folder for Sandwich Studio, for example `Documents\Sandwich Studio`. This is your **home folder**: the
+program folder (`sandwich-studio-<version>`) goes into it, and your comics, backups and handoff packages are kept beside
+the program, never inside it.
 
-**With Codex (recommended):** open Codex in the Sandwich Studio folder and say:
+**Private beta:** download the release ZIP and `SHA256SUMS.txt` yourself, with your own GitHub access, and put them in the
+home folder. Never give Codex your GitHub login. You also need the identity from the release notes.
 
-> Install Sandwich Studio following INSTALL-CODEX.md, then create my project in the folder "My Comic" next to it,
-> and tell me when I can double-click Start-Sandwich-Studio.cmd.
+**With Codex (recommended):** start Codex **in the home folder**, with its normal permissions, and paste the prompt from
+*Install with Codex* in the repository README. Codex checks the checksum and the identity, unpacks, verifies and
+installs. Its normal sandbox covers the home folder; never give it full access or administrator rights. If its sandbox
+blocks the network for the installer, Codex asks you to run that one line yourself. At the end it starts the Studio
+for you.
 
-Codex should tell you what it installs before it does it. Everything goes into the Sandwich Studio folder.
-
-**Yourself:** open the Sandwich Studio folder, click the address bar, type `powershell` and press Enter. Then run:
+**Yourself:** open the program folder, click the address bar, type `powershell` and press Enter. Then run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
@@ -54,24 +56,29 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 
 It ends with a check (the "doctor"). If something is missing, it says exactly what to do next.
 
-## 4. Start your first project
+Installing is not permission. It gives Codex no access to any comic and no right to decide anything.
 
-```powershell
-.venv\Scripts\python -m sandwich_studio init --project "..\My Comic" --id MY_COMIC --name "My comic"
-```
+## 4. Start your first comic
 
-`..\My Comic` means: a folder called *My Comic* next to the Sandwich Studio folder. Then **double-click
-`Start-Sandwich-Studio.cmd`** in the Sandwich Studio folder. A small window says which comic and version it starts, and
-your browser opens. Leave the window open while you work. With several comics next to the program it asks which one; a comic
-kept elsewhere is opened by dragging its folder into that window when it asks. Double-clicking again shows the comic that is already
-open. A new project opens on **Start**, with a short checklist. To look around first, make the demo instead:
+**Double-click `Start-Sandwich-Studio.cmd`** in the program folder. A small window says what it starts, and your browser
+opens. Leave the window open while you work. With no comic yet, the browser shows two choices:
+
+- **Create a new comic**: type its name. The Studio makes its folder in the home folder and opens it.
+- **Continue an existing comic**: open one of your comics, or paste the path of a comic folder or a Sandwich Studio
+  backup (`.zip`). You see what it is before anything happens. It is checked and copied into the home folder as a new
+  folder; the original is only read.
+
+With one comic in the home folder, the double-click opens it. With several, the small window asks which one; to get the
+two choices again, press **Other comic** in the Studio. Double-clicking again shows the comic that is already open. A new
+comic opens on **Start**, with a short checklist. To look around first, make the demo instead:
 
 ```powershell
 .venv\Scripts\python -m sandwich_studio init --demo --project "..\Kettle Lighthouse"
 ```
 
-**Connect Codex.** Press *Connect Codex* in the Studio, copy the message, start a new Codex conversation in the folder of
-your comic with its normal permissions, and paste it. Codex answers with the name of your comic. It can then change that comic only.
+**Connect Codex.** Press *Connect Codex* in the Studio and copy the message. If Codex installed the Studio, paste it into
+that same conversation. Otherwise start a new Codex conversation in the home folder or the folder of your comic, with its
+normal permissions, and paste it there. Codex answers with the name of your comic. It can then change that comic only.
 
 ## 5. Bring in your story
 
@@ -101,8 +108,17 @@ and after and what changed; *Approve this page* makes it SELECTED after one conf
 
 ## Backing up
 
-Close the Studio and copy the whole project folder (for example to an external drive or a cloud folder you trust).
-A copy opens anywhere, even with another installation of the Studio. See `PROJECTS.md`.
+Press **Back up** in the Studio, then *Make a backup now*. It writes one `.zip` with the whole comic into
+`Sandwich backups` beside your comic; the comic is only read. Keep a copy somewhere else too, for example on a USB stick.
+To bring it back, on this PC or another one: **Continue an existing comic** and paste the path of the `.zip`. It becomes a
+new folder; nothing is merged or overwritten. See `PROJECTS.md`.
+
+## When your AI chats become long
+
+Press **Continue with new AI chats** in the Studio. It gives you a first message for a new Codex conversation, with the
+comic's current connection, and a small handoff package (`.zip`) plus a prompt for a new Layer 1 chat. You choose which
+chats you use. Nothing ends: an older chat keeps working too. To end every Codex connection to the comic, press
+*End all connections* under *Connect Codex*. See `WORKFLOW.md`.
 
 ## What can cost money
 
@@ -117,7 +133,9 @@ internet only to install, and for whatever Codex or your Layer 1 assistant need.
 
 ## If something goes wrong
 
-- Run `.venv\Scripts\python -m sandwich_studio doctor --project "..\My Comic"`. It changes nothing and says what to fix.
+- Run `.venv\Scripts\python -m sandwich_studio doctor --project "..\My Comic"` from the program folder (for a comic kept
+  elsewhere, give its whole path). It changes nothing you keep and says what to fix. It writes one test file in the system
+  temp folder and, if the comic has a `cache` folder, one there; it removes both at once and never creates a folder.
 - "The browser did not show Sandwich Studio": open the address that the small window names.
 - "Another window or command is using this comic": wait until it has finished, or close it, and double-click again.
 - If the program folder is damaged, install it again in a new folder; your project is not affected.

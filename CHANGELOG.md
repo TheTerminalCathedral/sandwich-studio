@@ -2,6 +2,41 @@
 
 Nothing has been released. Earlier versions were private candidates and are not part of this history.
 
+## 0.5.0-beta.1 (in development, not released)
+
+A laboratory candidate. The new functions were tested only automatically, on Windows 11 x64, with simulated people and a
+stand-in for Codex. No real person and no real Codex have used this version.
+
+- **First page**: with no comic yet, the browser shows *Create a new comic* and *Continue an existing comic*. A new comic is
+  made in a hidden folder and then given its name. *Other comic* in the Studio opens this page again; `open --welcome` too.
+- **Backup and restore**: *Back up* writes one `.zip` with the whole comic into `Sandwich backups`; `backup make`,
+  `backup inspect`, `backup restore`. A backup is checked before anything is unpacked and always becomes a new folder;
+  nothing is merged or overwritten.
+- **A comic from elsewhere**: *Continue an existing comic* or `import` makes a checked copy in the home folder; the original is
+  only read.
+- **Handoff package**: a small `.zip` for a new Layer 1 chat with what is recorded about the comic, never the work itself,
+  connection codes or paths. Not a backup. `handoff preview`, `handoff create`, `handoff validate`.
+- **Start Layer 1**: the first message for a Layer 1 chat; for a comic with work in it, after a handoff package.
+  `layer1 prompt`.
+- **Continue with new AI chats**: a first message for a new Codex chat with the comic's current connection code, and a
+  handoff package and prompt for a new Layer 1 chat. The Studio does not manage AI conversations and ends nothing;
+  *End all connections* stays the person's choice.
+- **Agent operation `handoff.prepare`** (reads only): what a handoff package would contain. 67 operations.
+- **doctor** no longer creates `cache\`. It writes one temporary file in the system temp folder and, only when `cache\`
+  exists, one test file there; both are removed at once.
+- **Install with Codex**: one prompt in the README. Codex is started in the home folder and starts the Studio once.
+- Repository tools refuse names Windows cannot use and names that differ only in upper and lower case; the manifest text of
+  a new version comes from `tools/manifest_text.json`.
+
+### Open findings
+
+The four product findings of 0.4.0 below stay open: 0.5.0 does not change the code they are about.
+
+### Not verified
+
+A real person and real Codex with this version; moving a comic between two physical PCs (tested only between separate
+folders on one PC); a reinstall of Windows; other machines.
+
 ## 0.4.0-beta.1 (beta candidate, laboratory-qualified, not released)
 
 Identity `6c5a3e3279c998cee1d0f921e6d71c1a4eb6a53cf327bc6e5b8c8a4c99989718`.

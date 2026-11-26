@@ -6,7 +6,7 @@ version stays until you remove it yourself. You can do every step yourself or as
 
 | Kind | Where it is | Replaced by an upgrade? |
 |---|---|---|
-| A. Program | one folder per version, for example `sandwich-studio-0.4.0-beta.1` | never overwritten; a new folder is added |
+| A. Program | one folder per version, for example `sandwich-studio-0.5.0-beta.1` | never overwritten; a new folder is added |
 | B. Your projects | your own folders, outside every program folder | no |
 | C. Stories, artwork, revisions, SELECTED, FINAL | inside your project | no |
 | D. Runtime state and caches | `cache/` in the project; `.venv`, `node_modules` in the program folder | rebuilt when needed |
@@ -18,9 +18,10 @@ the check below stops and asks you to move it first. Nothing is moved or deleted
 ```text
 Comics home\
   ACTIVE_STUDIO.json
-  sandwich-studio-0.3.0-beta.1\ old program
-  sandwich-studio-0.4.0-beta.1\ new program
+  sandwich-studio-0.4.0-beta.1\ old program
+  sandwich-studio-0.5.0-beta.1\ new program
   My Comic\                     your project (it may also be anywhere else outside the programs)
+  Sandwich backups\             backups (0.5.0 and later; not touched by an upgrade)
 ```
 
 ## 1. Get the new version and check it before you run it
@@ -30,7 +31,7 @@ only come from someone who gives you the release files: the ZIP, `SHA256SUMS.txt
 the ZIP **before** unpacking, because a program cannot prove its own origin by being run:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\sandwich-studio-0.4.0-beta.1.zip
+Get-FileHash -Algorithm SHA256 .\sandwich-studio-0.5.0-beta.1.zip
 ```
 
 Compare the result with `SHA256SUMS.txt` from a source you trust. The same number from the same untrusted place only
@@ -46,10 +47,10 @@ inside the new folder. If it fails, the old version still works; run it again or
 
 ## 2. Read-only preflight
 
-Close the Studio and the lettering editor first (*Close editor*, then Ctrl+C). From the new folder:
+Close the Studio first (*Close Studio*; it also closes the lettering editor). From the new folder:
 
 ```powershell
-.venv\Scripts\python -m sandwich_studio upgrade preflight --from "..\sandwich-studio-0.3.3-beta.1" --project "..\My Comic"
+.venv\Scripts\python -m sandwich_studio upgrade preflight --from "..\sandwich-studio-0.4.0-beta.1" --project "..\My Comic"
 ```
 
 Use your real folder names (an unpacked 0.1.0 may simply be called `sandwich-studio`). Before the new version is
@@ -72,11 +73,13 @@ that everything is closed.
 
 Repeat `--project` for every project you use. `font_qualification_renewal_needed` lists pages for section 4.
 
-## 3. Snapshot, then choose the new version
+## 3. Snapshot, then choose the new version, then verify
+
+Always in this order: **preflight** (section 2), **snapshot**, **select**, **verify**. Never select before the snapshot is made.
 
 ```powershell
 .venv\Scripts\python -m sandwich_studio upgrade snapshot --project "..\My Comic" --to "..\My Comic snapshot"
-.venv\Scripts\python -m sandwich_studio upgrade select --home ".." --from "..\sandwich-studio-0.3.3-beta.1" --project "..\My Comic" --snapshot "..\My Comic snapshot" --expect-identity <identity from the release notes> --confirm "SWITCH TO 0.4.0-beta.1"
+.venv\Scripts\python -m sandwich_studio upgrade select --home ".." --from "..\sandwich-studio-0.4.0-beta.1" --project "..\My Comic" --snapshot "..\My Comic snapshot" --expect-identity <identity from the release notes> --confirm "SWITCH TO 0.5.0-beta.1"
 .venv\Scripts\python -m sandwich_studio upgrade verify --project "..\My Comic" --snapshot "..\My Comic snapshot"
 ```
 
@@ -121,7 +124,7 @@ After renewing with a new version, the old version asks for its own renewal if y
 - **`select` refused or was interrupted**: the old version is still the active one. Read the reason and try again.
 - **A snapshot was interrupted**: a folder ending in `.incomplete` remains and is never used. Choose another name. Very
   long folder names are refused (`DESTINATION_PATH_TOO_LONG`).
-- **Go back**: `.venv\Scripts\python -m sandwich_studio upgrade rollback --home ".." --confirm "SWITCH BACK TO 0.2.0-beta.1"`
+- **Go back**: `.venv\Scripts\python -m sandwich_studio upgrade rollback --home ".." --confirm "SWITCH BACK TO 0.4.0-beta.1"`
   (`upgrade status --home ".."` shows both versions). The version in the phrase
   is the one `status` shows; 0.1.0 calls itself `0.1.0-dev.1`. This changes only which program is active, and it only
   goes back; to go forward again, use `select`.
@@ -146,6 +149,12 @@ does not block the upgrade for it, and completes the history when the page is ne
 
 **Pages without a font check.** An interrupted page creation in 0.3.1 or earlier could leave a page without bold and italic. 0.3.2 makes the
 missing check by itself when you open the project. It changes no lettering, revision, SELECTED or FINAL.
+
+**What 0.4.0 can read after 0.5.0.** The project format is the same: 0.5.0 adds no new kind of file inside a comic.
+Backups and handoff packages are kept beside it, in `Sandwich backups` and `Sandwich handoffs`, and an upgrade does not
+touch them. 0.4.0 has no first page, *Back up*, *Start Layer 1* or *Continue with new AI chats*, and it cannot restore a backup
+`.zip`: restore with 0.5.0. A connection belongs to one version: after a switch either way, press *Connect Codex* again.
+A snapshot is not a backup; you may also press *Back up* before the upgrade.
 
 **What 0.3.3 can read after 0.4.0.** The project format is the same. 0.3.3 opens everything made with 0.4.0, also an approval or a FINAL made with
 the shorter screens. A FINAL reference that was left out is shown as `(not given)`. A connection from *Connect Codex* belongs to one version: after a switch, press

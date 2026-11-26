@@ -21,7 +21,8 @@ account it runs under. It does not try to protect you from other programs runnin
 - **Connect Codex.** Every agent operation, and every plain command of `sandwich_studio` that changes a project's content, needs a connection code that the HUMAN
   made in the open Studio of that project. It is checked before the project is opened, recovered, locked or written, and again
   when the operation begins, and it fits one project id, one folder and one program version. The project keeps a hash, not the code. A wrong but valid project
-  is therefore refused (`WRONG_PROJECT`). *End all connections* ends them at once; an operation already running is finished first. It prevents mistakes. It is not a password or an identity, gives no
+  is therefore refused (`WRONG_PROJECT`). A copy, a restored backup or an imported folder is another place and needs a new
+  *Connect Codex*. The project keeps up to 8 codes; older ones drop out. *End all connections* ends them at once; an operation already running is finished first. It prevents mistakes. It is not a password or an identity, gives no
   permission to decide anything, and does not stop a program that runs freely as you. `status` without a code only names the project.
   Two parts write derived font records without a connection: the font renewal that `UPGRADE.md` section 4 names (`qualify_faces`, only when the HUMAN asks for it) and the inner artwork check. They change no dialogue, draft or decision.
   The inner parts of the Studio (the lettering process and the raw channel of its editor) are bound to the same project and folder and refuse a request that does not name it; they are not commands for agents. (Starting a lettering editor by hand on a project opens that project, as before.) The `upgrade`
@@ -36,6 +37,32 @@ account it runs under. It does not try to protect you from other programs runnin
 - Files named in an agent operation must be in the project folder or the folder that holds it (a work-order result: in
   the project), and not links, network locations or another project.
 - The plain commands (the CLI) have no command that approves, authorizes or accepts anything.
+
+- **AI conversations.** The Studio cannot see, count or end an AI conversation, and it does not try to. A connection code
+  is bound to a comic, not to a conversation: whoever has the code can use it on that comic while it is valid. *Continue
+  with new AI chats* gives the comic's current code to a new Codex chat and ends nothing. To stop every conversation that
+  has a code from working on the comic, press *End all connections*; then press *Connect Codex* for the conversation you
+  want to keep. What protects the comic stays the same for every conversation: the comic, folder and version check before
+  any write, one writer at a time (locks), refusing a stale revision or state, and decisions only by the HUMAN. Two agents on
+  one comic are taken one after the other; the later one is refused if it works from an old revision.
+
+## Backups and restore
+
+- A backup is made only from the HUMAN's Studio (*Back up*, which holds the comic's writer lock while it reads) or by
+  `backup make`, which takes that lock itself and refuses while the Studio or another command has the comic. It refuses a
+  comic that holds a link or an interrupted write, reads each file once, and checks afterwards that nothing changed.
+- A backup is opened as untrusted data. Before anything is unpacked it is refused if it is not a complete ZIP, if an entry
+  has an absolute path, a drive, `..`, a backslash, a reserved Windows name, a forbidden or control character, a trailing dot
+  or space, or a path over 240 characters, if an entry is a link, not an ordinary file or encrypted, if two names differ only
+  in upper and lower case, if an entry is not in the manifest or a listed file is missing, if it is too large (over 20 000
+  entries, 4 GiB in all, 1 GiB for one file, or compressed more than 200 to 1), if the manifest does not match, or if a newer
+  version made it.
+- A restore writes only into a new hidden folder, checks every file's SHA-256 and the whole comic (approval and FINAL chains
+  included), and only then gives the folder its name in one step. It never merges, never overwrites and never changes the
+  backup file. On any failure the hidden folder is removed. Restoring decides nothing: decisions come back as the records
+  they were and are checked, not made.
+- A handoff package is checked by the same rules when it is read (`handoff validate`), allows only its own file names, and
+  is checked against its hashes.
 
 ## Files and paths
 

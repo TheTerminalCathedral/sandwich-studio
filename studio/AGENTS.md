@@ -33,6 +33,16 @@ creative decisions. Details: `HUMAN-SANDWICH.md` (roles), `AGENT-ACTIONS.md` (wh
 9. `WRONG_PROJECT`, `CONNECTION_*`, `WRONG_START_FOLDER`, `SEVERAL_PROJECTS` or `PROJECT_ID_*`: stop before changing anything and tell the HUMAN
    which comic you are in. Never look for another project, never change another project or the program instead, and
    never make, read or guess a connection code. Never overwrite an existing `AGENTS.md`.
+10. **Backups and handoff packages are the HUMAN's.** Never create, restore or send a backup or a handoff package
+    yourself, and never upload one anywhere. You may run `handoff.prepare`: it says what a handoff package would contain and
+    writes nothing. The HUMAN makes the package (*Continue with new AI chats* or *Start Layer 1*) and the backup (*Back up*)
+    in the Studio, and decides where they go.
+11. **The HUMAN chooses the conversations.** The Studio does not know or manage AI conversations. A new conversation for
+    the same comic gets the comic's current connection code from the HUMAN; nothing ends when it starts. Do not ask the
+    HUMAN to end other conversations or connections. *End all connections* is their choice.
+12. **Installing is not authorization.** After an installation you start the Studio once with `Start-Process` on
+    `Start-Sandwich-Studio.cmd` (`INSTALL-CODEX.md`); the HUMAN then chooses or creates the comic. You never choose or create
+    a comic for them, and you get access to a comic only through the message of *Connect Codex*.
 
 ## Typical requests
 
@@ -47,5 +57,10 @@ creative decisions. Details: `HUMAN-SANDWICH.md` (roles), `AGENT-ACTIONS.md` (wh
 - "Import my story package" → `story.validate`, `story.import`, then `decision.request kind=STORY_APPOINT`.
 - "Make page 1 from this image" → after the story is appointed: `page.add` with `from_plan=true`.
 - "Approve page 1" → `page.prepare_review`, then `decision.request kind=PAGE_SELECT`. The HUMAN answers in the Studio.
-- "Open my comic" → the HUMAN double-clicks `Start-Sandwich-Studio.cmd`; you never start the Studio.
+- "Open my comic" → the HUMAN double-clicks `Start-Sandwich-Studio.cmd`. You start the Studio only once, at the end of an
+  installation (rule 12).
+- "Summarize where we are" or "What would the handoff hold?" → `handoff.prepare`; then tell the HUMAN to make the package
+  in the Studio.
+- "Back up my comic" → tell the HUMAN to press *Back up* in the Studio. You do not make the backup.
+- "My chats are too long" → tell the HUMAN about *Continue with new AI chats* in the Studio.
 - "Do work order WO-…" → `work-order show`, then `start`, do the work, `submit`, `validate`, report.

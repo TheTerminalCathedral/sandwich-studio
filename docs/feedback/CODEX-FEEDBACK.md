@@ -24,14 +24,16 @@ write to `Sandwich feedback` with its usual settings, it shows the cleaned draft
 Something in Sandwich Studio did not work. Help me write a bug report. Rules:
 1. Do not change, repair or reinstall anything in the program folder, and do not change my comic to work around it.
    Do not retry with wider permissions, and do not change your sandbox. Do not approve, select or make anything FINAL.
-2. Collect, without changing anything. You work in my comic's folder. The program folder is the one before
-   \scripts\studio.ps1 in the Connect Codex message, usually ..\sandwich-studio-<version> beside my comic. From my comic's
-   folder, with that folder name filled in (each command changes folder only for itself):
-   powershell -NoProfile -Command "Set-Location -LiteralPath '..\sandwich-studio-<version>'; .venv\Scripts\python -B -m sandwich_studio version --install ."
-   powershell -NoProfile -Command "Set-Location -LiteralPath '..\sandwich-studio-<version>'; .venv\Scripts\python -B -m sandwich_studio doctor --project '..\<my comic folder>'"
-   Neither changes anything you keep: doctor writes one test file in the system temp folder and one in my comic's
-   cache\ folder, and removes both at once. Also note the exact error line (it starts with "sandwich-studio"), the
-   command or Studio action, and the steps before it. If a command is refused, say so; do not look for another way.
+2. Collect, without changing anything. You work in my comic's folder; it does not have to be beside the program. The
+   program folder is the part before \scripts\studio.ps1 in the Connect Codex message. In PowerShell, from my comic's
+   folder, with that program folder filled in between the single quotes (write each ' in it as ''):
+   Push-Location -LiteralPath '<program folder>'; .venv\Scripts\python -B -m sandwich_studio version --install .; Pop-Location
+   $comic = (Get-Location).Path; Push-Location -LiteralPath '<program folder>'; .venv\Scripts\python -B -m sandwich_studio doctor --project $comic; Pop-Location
+   The comic's whole path comes from the current folder, so apostrophes, $ or & in it are safe. Neither command changes
+   anything you keep: doctor writes one test file in the system temp folder and, only if my comic has a cache\ folder, one
+   there, and removes both at once; it never creates cache\ or any other folder. Also note the exact error line (it
+   starts with "sandwich-studio"), the command or Studio action, and the steps before it. If a command is refused, say so;
+   do not look for another way.
 3. Write the draft in English, with the headings of the bug report form: Installed version and identity; Where the program
    came from; Windows, Python and Node.js versions; Steps to reproduce; What you expected; What happened instead;
    Doctor output; Was Codex involved?; Does it happen again?
