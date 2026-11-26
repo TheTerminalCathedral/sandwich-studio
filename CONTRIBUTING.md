@@ -28,9 +28,10 @@ release, because it has no `DISTRIBUTION_MANIFEST.json`; that is expected.
 |---|---|
 | Repository, licences, secrets, paths, language | `py -3.12 -B tools/verify_repository.py` (stage your change first) |
 | Is `studio/` still the frozen candidate? | add `--frozen 0.4.0-beta.1` (stops being true with the first product change) |
+| Tests of the repository tools (a few minutes; stage your change first) | `py -3.12 -B -m unittest discover -s tools/tests` |
 | Tests (about 90 minutes; in the copy) | `.venv\Scripts\python -B -m unittest discover -s tests` |
 | Language of the product only | `.venv\Scripts\python -B -m unittest discover -s tests -p "test_english*.py"` |
-| Build | `py -3.12 -B tools/build_release.py ..\build-1` |
+| Build (of the commit; commit your change first) | `py -3.12 -B tools/build_release.py ..\build-1` |
 | Verify a build | in the installed build: `.venv\Scripts\python -m sandwich_studio version --install .` |
 
 The tests start local services on 127.0.0.1, mostly with the Windows confirmation window replaced by a file. They use synthetic
@@ -43,7 +44,8 @@ projects in the temp folder, and no Codex or paid service.
   never changed, it gets a new number.
 - A change to project files must keep older projects readable, and must be tested with upgrade, interruption and rollback
   (`studio/UPGRADE.md`).
-- A new file in `studio/` must be on the positive list in `tools/release_files.py`.
+- A new file in `studio/` must be on the positive list in `tools/release_files.py`; a licence text is named in
+  `tools/licence_texts.txt`.
 - Test data is synthetic and says so.
 
 ## Releasing

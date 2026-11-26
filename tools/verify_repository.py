@@ -1,18 +1,29 @@
 """Local checks of this repository. Reads only; no network. Stage your change, then run it before every commit:
 
-    py -3.12 -B tools/verify_repository.py [--frozen 0.4.0-beta.1]
+    py -3.12 -B tools/verify_repository.py [--frozen 0.4.0-beta.1] [--commit HEAD]
 
-It checks the STAGED content (modes and bytes, not the working files): only expected paths; studio/ is exactly the positive list;
+It checks the STAGED content (modes and bytes, not the working files), or a commit. The checks are those of the tools that run, so
+these must be the ones of the checked content: only expected paths; only known versions in provenance/; studio/ is exactly the positive list;
 approved licence files and unchanged provenance; version numbers and lockfiles agree; no secrets, personal paths, addresses, or
 other language outside studio/ (studio/ has its own language tests). With --frozen: studio/ is that exact build. A word search is
 necessary, not sufficient: it cannot see a secret it does not know or a comic in a picture. Read the diff too."""
-import hashlib, json, re, subprocess, sys
-from release_files import EXAMPLES, FROZEN, LICENCE_FILES, REPO, identity, sha, on_list
+import os, sys  # loaded by Python before this file runs, so never taken from this folder
+_HERE = os.path.dirname(os.path.abspath(__file__))  # before anything is imported from here: only the tools themselves, from this folder
+if any(os.environ.get(v) for v in ('PYTHONPATH', 'PYTHONHOME', 'PYTHONPYCACHEPREFIX')) or sys.pycache_prefix:
+    raise SystemExit('refusing: Python path settings are set (PYTHONPATH, PYTHONHOME or PYTHONPYCACHEPREFIX); unset them')
+_EXTRA = sorted(set(os.listdir(_HERE)) - {'build_release.py', 'licence_texts.txt', 'release_files.py', 'tests', 'verify_repository.py'})
+if _EXTRA: raise SystemExit(f'refusing: unexpected in tools/: {_EXTRA}. Remove them, and run Python with -B')
+sys.path[:] = [_HERE] + [p for p in sys.path if not (p and os.path.isdir(p) and os.path.samefile(p, _HERE))]  # it holds nothing else now
+import argparse, hashlib, json, re
+from release_files import EXAMPLES, FROZEN, LICENCE_FILES, LICENCE_TEXTS, content, identity, inventory, on_list, own_repository, resolve, sha, working_tools
+import release_files
+if not os.path.samefile(os.path.dirname(os.path.abspath(release_files.__file__)), _HERE): raise SystemExit('refusing: release_files was not loaded from tools/')
 
 FILES = {'.gitattributes', '.gitignore', '.github/pull_request_template.md', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'NOTICE',
          'README.md', 'docs/ARCHITECTURE.md', 'docs/CI_PLAN.md', 'docs/MAINTENANCE.md', 'docs/PROVENANCE.md', 'docs/ci/validate.yml',
-         'tools/build_release.py', 'tools/release_files.py', 'tools/verify_repository.py'}  # a new file here is named on purpose
-MANIFEST = re.compile(r'provenance/([0-9A-Za-z.-]+)/DISTRIBUTION_MANIFEST\.json')
+         'tools/build_release.py', 'tools/licence_texts.txt', 'tools/release_files.py', 'tools/verify_repository.py',
+         'tools/tests/test_repository_tools.py'}  # a new file here is named on purpose
+SCHEMA = 'SANDWICH_DISTRIBUTION_MANIFEST/v2'
 BINARY = ('.png', '.ttf')
 SECRET = re.compile('|'.join([
     r'gh[pousr]_[A-Za-z0-9]{30,}', r'github_pat_[A-Za-z0-9_]{30,}', r'\bsk-[A-Za-z0-9_-]{20,}', r'AKIA[0-9A-Z]{16}', r'xox[abprs]-[A-Za-z0-9-]{10,}',
@@ -24,23 +35,34 @@ MAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z][A-Za-z0-9.-]+')
 MAIL_OK = re.compile(r'^studio/(LICENSES|third_party)/|(^|/)OFL\.txt$')  # published third-party texts carry their authors' public addresses
 
 
-def git(*a): return subprocess.run(['git', *a], cwd=REPO, capture_output=True, check=True).stdout
+def provenance(v, raw):
+    """What is wrong with the manifest of version v."""
+    want, manifest_sha = FROZEN[v]
+    if sha(raw) != manifest_sha: return [f'the manifest of the frozen {v} changed or is missing']
+    try:
+        m = json.loads(raw); c = m['candidate_identity']
+        pack = [x['sha256'] for x in m['files'] if x['path'] == 'package.json']
+        if m['schema'] != SCHEMA: return [f'the manifest of {v} has an unrecognized schema']
+        if not c['value'] == identity(m['files']) == want or c['file_count'] != len(m['files']): return [f'the manifest of {v} describes another build']
+        if pack != [m['lockfiles']['package.json']]: return [f'the manifest of {v} contradicts itself about package.json']
+    except (KeyError, TypeError, ValueError) as e: return [f'unreadable manifest of {v}: {e}']
+    return []
 
 
-def main(argv):
-    bad = []; blobs = {}
-    for row in git('ls-files', '-s', '-z').decode('utf-8').split('\0'):
-        if not row: continue
-        meta, path = row.split('\t', 1); mode, blob, stage = meta.split()
-        if mode != '100644' or stage != '0': bad.append(f'not an ordinary file: {path} (mode {mode}, stage {stage})'); continue
-        blobs[path] = git('cat-file', 'blob', blob)
+def check(blobs, frozen=None):
+    """(summary, problems) of the content {path: bytes}"""
+    bad = []
     studio = {f[7:]: b for f, b in blobs.items() if f.startswith('studio/')}
+    known = {f'provenance/{v}/DISTRIBUTION_MANIFEST.json' for v in FROZEN}
     for f in blobs:
-        if not (f in FILES or f.startswith('studio/') or MANIFEST.fullmatch(f)): bad.append(f'unexpected path: {f}')
+        if f.startswith('provenance/') and f not in known: bad.append(f'not the manifest of a version in FROZEN: {f}')
+        elif not (f in FILES or f in known or f.startswith('studio/')): bad.append(f'unexpected path: {f}')
     bad += [f'expected file is missing: {f}' for f in sorted(FILES - set(blobs))]
     bad += [f'not on the positive list: studio/{f}' for f in studio if not on_list(f)]
     ex = {f for f in studio if f.startswith('examples/')}
     if ex != EXAMPLES: bad.append(f'the examples differ from the named ones: {sorted(ex ^ EXAMPLES)[:5]}')
+    texts = {f for f in studio if f.startswith(('LICENSES/', 'third_party/'))}
+    if texts != LICENCE_TEXTS: bad.append(f'the licence texts differ from the named ones: {sorted(texts ^ LICENCE_TEXTS)[:5]}')
     for k, v in LICENCE_FILES.items():
         if sha(studio.get(k, b'')) != v: bad.append(f'licence file changed: studio/{k}')
     for k in ('LICENSE', 'NOTICE'):
@@ -68,16 +90,24 @@ def main(argv):
         if not f.startswith('studio/'):
             w = foreign(u)
             if w: bad.append(f'other language in {f}: {w[:5]}')
-    inv = [{'path': f, 'sha256': sha(b), 'bytes': len(b)} for f, b in sorted(studio.items())]; ident = identity(inv)
-    for v, (want, manifest_sha) in FROZEN.items():
-        raw = blobs.get(f'provenance/{v}/DISTRIBUTION_MANIFEST.json', b'')
-        if sha(raw) != manifest_sha: bad.append(f'the manifest of the frozen {v} changed')
+    inv = inventory(studio); ident = identity(inv)
+    for v, (want, _) in FROZEN.items():
+        bad += provenance(v, blobs.get(f'provenance/{v}/DISTRIBUTION_MANIFEST.json', b''))
         if ver == v and ident != want: bad.append(f'studio/ says {v} but is not the frozen {v}: a changed product needs a new version')
-    if '--frozen' in argv:
-        v = argv[argv.index('--frozen') + 1]
-        if v not in FROZEN or FROZEN[v][0] != ident: bad.append(f'studio/ is not the frozen {v}')
-    print(json.dumps({'staged': len(blobs), 'studio_files': len(inv), 'version': ver, 'identity': ident, 'problems': bad}, indent=1))
-    return 2 if bad else 0
+    if frozen and (frozen not in FROZEN or FROZEN[frozen][0] != ident): bad.append(f'studio/ is not the frozen {frozen}')
+    return {'files': len(blobs), 'studio_files': len(inv), 'version': ver, 'identity': ident}, bad
+
+
+def main(argv):
+    p = argparse.ArgumentParser(allow_abbrev=False); p.add_argument('--frozen'); p.add_argument('--commit'); a = p.parse_args(argv)
+    if a.commit is not None and not a.commit.strip(): p.error('--commit needs a commit')
+    if a.frozen is not None and not a.frozen.strip(): p.error('--frozen needs a version')
+    if not own_repository(): raise SystemExit('refusing: this folder is not the top of a Git repository')
+    commit = resolve(a.commit) if a.commit is not None else None
+    blobs, bad = content(commit); summary, more = check(blobs, a.frozen)
+    bad += [f'{f} differs from the checked content, and the checks are those of the working file: stage it, or check that commit out' for f in working_tools(blobs)]
+    print(json.dumps({'checked': commit or 'staged', **summary, 'problems': bad + more}, indent=1))
+    return 2 if bad or more else 0
 
 
 if __name__ == '__main__': sys.exit(main(sys.argv[1:]))

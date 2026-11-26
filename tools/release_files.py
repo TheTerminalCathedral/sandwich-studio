@@ -1,16 +1,19 @@
 """What belongs in a release: a positive list of the files under studio/. Standard library only."""
-import fnmatch, hashlib, json
+import fnmatch, hashlib, json, os, subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-STUDIO = REPO / 'studio'
+# A * stays within one folder: 'tests/*.py' does not accept tests/more/x.py.
 ALLOW = ['README.md', '.gitignore', '.gitattributes', 'Start-Sandwich-Studio.cmd', 'LICENSE', 'NOTICE', 'LICENSE_POLICY.md',
          'ATTRIBUTION.md', 'AGENTS.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'HUMAN-SANDWICH.md', 'WORKFLOW.md',
          'STORY-HANDOFF.md', 'PROJECTS.md', 'AGENT-ACTIONS.md', 'OPERATIONS.md', 'UPGRADE.md', 'RELEASING.md', 'SECURITY.md',
          'PRIVACY.md', 'THIRD_PARTY_NOTICES.md', 'package.json', 'package-lock.json', 'requirements.txt',
-         'docs/*.md', 'scripts/*.ps1', 'LICENSES/*', 'third_party/*', 'tools/*.py', 'tests/*.py',
+         'docs/*.md', 'scripts/*.ps1', 'tools/*.py', 'tests/*.py',
          'tests/word_fingerprints.json', 'sandwich_lettering/*.py', 'sandwich_lettering/*.cjs', 'sandwich_lettering/web/*',
          'sandwich_lettering/inherited/*', 'sandwich_studio/*.py', 'sandwich_studio/web/*']
+# Licence texts of others, and what belongs to them, are named one by one.
+LICENCE_TEXTS = frozenset((Path(__file__).parent / 'licence_texts.txt').read_text(encoding='utf-8').split('\n')) - {''} | {
+    'third_party/INVENTORY.json', 'third_party/canvas-0.1.100.RECONSTRUCTED.Cargo.lock'}
 # Examples are named one by one, so that nobody's comic is taken for one.
 EXAMPLES = frozenset('''
 examples/story-handoff-kettle-lighthouse/scenes/SC01.md
@@ -51,7 +54,7 @@ LICENCE_FILES = {
     'LICENSE_POLICY.md': '016acfa10230620c2a92d463b353f5a7beca4edd7805048b9ff436cba853d827',
     'THIRD_PARTY_NOTICES.md': 'b806dbe7c633563d51343a210e061b817a515cd018121e3f3a1b39df511184ca'}
 
-# Frozen builds: identity, SHA-256 of the manifest. Never change an entry; add a new one after its review.
+# Frozen builds: identity, SHA-256 of the manifest. Never change an entry; add a new one after its review (docs/MAINTENANCE.md).
 FROZEN = {'0.4.0-beta.1': ('6c5a3e3279c998cee1d0f921e6d71c1a4eb6a53cf327bc6e5b8c8a4c99989718',
                            '37566f76484d89a535c7859913388ff3f6b48509b4647dda9d280c3ab0ebe1af')}
 
@@ -60,27 +63,66 @@ def sha(b): return hashlib.sha256(b).hexdigest()
 
 
 def on_list(f):
-    def hit(pats): return any(fnmatch.fnmatchcase(f, a) or fnmatch.fnmatchcase('/' + f, a) for a in pats)
-    return (f in EXAMPLES or hit(ALLOW)) and not hit(DENY)
+    parts = f.split('/')
+
+    def allowed(pat):
+        want = pat.split('/')
+        return len(want) == len(parts) and all(map(fnmatch.fnmatchcase, parts, want))
+    if any(fnmatch.fnmatchcase(f, d) or fnmatch.fnmatchcase('/' + f, d) for d in DENY): return False
+    return f in EXAMPLES or f in LICENCE_TEXTS or any(map(allowed, ALLOW))
 
 
-def listed(root=STUDIO):
-    """(files on the positive list, every other file that is not an installed dependency or a cache)"""
-    files = sorted(p.relative_to(root).as_posix() for p in Path(root).rglob('*') if p.is_file())
-    take = [f for f in files if on_list(f)]
-    rest = [f for f in files if f not in set(take) and not f.startswith(('.venv/', 'node_modules/')) and '__pycache__/' not in f]
-    return take, rest
-
-
-def inventory(root=STUDIO):
-    out = []
-    for f in listed(root)[0]:
-        b = (Path(root) / f).read_bytes()
-        out.append({'path': f, 'sha256': sha(b), 'bytes': len(b)})
-    return out
+def inventory(files): return [{'path': f, 'sha256': sha(b), 'bytes': len(b)} for f, b in sorted(files.items())]
 
 
 def identity(inv): return sha(''.join(f"{x['path']}\t{x['bytes']}\t{x['sha256']}\n" for x in inv).encode())
 
 
-def version(root=STUDIO): return json.loads((Path(root) / 'package.json').read_text(encoding='utf-8'))['version']
+def git(*a, stdin=None):
+    """Git in this repository: not in another one that the environment names, and without replaced objects."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')} | {'GIT_NO_REPLACE_OBJECTS': '1', 'GIT_OPTIONAL_LOCKS': '0'}
+    try: return subprocess.run(['git', '--no-replace-objects', *a], cwd=REPO, env=env, input=stdin, capture_output=True, check=True).stdout
+    except OSError as e: raise SystemExit(f'refusing: Git cannot be started: {e}')
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f"refusing: git {a[0]} failed: {e.stderr.decode('utf-8', 'replace').strip()[:300]}")
+
+
+def own_repository():
+    try: top = Path(git('rev-parse', '--show-toplevel').decode('utf-8').strip())
+    except SystemExit as e:
+        if str(e).startswith('refusing: git rev-parse failed'): return False
+        raise
+    return top.exists() and top.samefile(REPO)
+
+
+def resolve(commit):
+    """The full id of a commit; a name that looks like an option is only a name."""
+    try: return git('rev-parse', '--verify', '--end-of-options', commit + '^{commit}').decode().strip()
+    except SystemExit: raise SystemExit(f'refusing: {commit!r} is not a commit here') from None
+
+
+TOOL_FILES = ('build_release.py', 'licence_texts.txt', 'release_files.py', 'verify_repository.py')
+
+
+def working_tools(blobs):
+    """The tool files that run but are not the ones in blobs, the checked content."""
+    here = Path(__file__).resolve().parent
+    return [f'tools/{n}' for n in TOOL_FILES if (here / n).read_bytes() != blobs.get(f'tools/{n}')]
+
+
+def content(commit=None):
+    """({path: bytes}, problems) of the staged files, or of a commit. Never of the working files."""
+    rows = git('ls-tree', '-r', '-z', '--full-tree', commit) if commit else git('ls-files', '-s', '-z')
+    bad = []; want = []
+    for row in rows.decode('utf-8').split('\0'):
+        if not row: continue
+        meta, path = row.split('\t', 1); m = meta.split()
+        mode, blob, stage = (m[0], m[2], '0') if commit else m
+        if mode != '100644' or stage != '0': bad.append(f'not an ordinary file: {path} (mode {mode}, stage {stage})')
+        else: want.append((path, blob))
+    out = git('cat-file', '--batch', stdin=''.join(b + '\n' for _, b in want).encode()); at = 0; blobs = {}
+    for path, blob in want:
+        end = out.index(b'\n', at); head = out[at:end].decode().split()
+        if len(head) != 3 or head[0] != blob or head[1] != 'blob': raise SystemExit(f'refusing: Git cannot read {path}')
+        n = int(head[2]); blobs[path] = out[end + 1:end + 1 + n]; at = end + n + 2
+    return blobs, bad

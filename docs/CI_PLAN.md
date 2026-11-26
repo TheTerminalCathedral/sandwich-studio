@@ -9,6 +9,7 @@ more than once, and the full suite takes about 90 minutes; therefore automation 
 | Check | Locally | Prepared | Remaining |
 |---|---|---|---|
 | Repository, licences, secrets, paths, language | `tools/verify_repository.py` | yes | approval |
+| Tests of the repository tools | `tools/tests` | yes | approval |
 | Build and identity | `tools/build_release.py` | yes | approval |
 | Distribution: install the built ZIP and verify it | by hand | yes | approval |
 | English-only product tests | yes | yes | approval |

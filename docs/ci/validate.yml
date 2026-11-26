@@ -27,6 +27,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -B tools/verify_repository.py
+      - run: python -B -m unittest discover -s tools/tests
       - run: python -B tools/build_release.py "$env:RUNNER_TEMP\build"
       - name: Install the built ZIP and verify it
         run: |
