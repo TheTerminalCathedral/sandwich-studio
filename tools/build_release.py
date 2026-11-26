@@ -68,5 +68,7 @@ def main(out):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] in (['-h'], ['--help']): print(__doc__); sys.exit(0)
     if len(sys.argv) != 2: raise SystemExit(__doc__)
+    if sys.argv[1].startswith('-'): raise SystemExit(f'refusing: {sys.argv[1]!r} is an option, not a folder. See --help')
     main(sys.argv[1])

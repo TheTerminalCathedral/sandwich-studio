@@ -101,6 +101,7 @@ def check(blobs, frozen=None):
 def main(argv):
     p = argparse.ArgumentParser(allow_abbrev=False); p.add_argument('--frozen'); p.add_argument('--commit'); a = p.parse_args(argv)
     if a.commit is not None and not a.commit.strip(): p.error('--commit needs a commit')
+    if a.frozen is not None and not a.frozen.strip(): p.error('--frozen needs a version')
     if not own_repository(): raise SystemExit('refusing: this folder is not the top of a Git repository')
     commit = resolve(a.commit) if a.commit is not None else None
     blobs, bad = content(commit); summary, more = check(blobs, a.frozen)

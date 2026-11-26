@@ -256,5 +256,31 @@ class Tools(unittest.TestCase):
                 self.assertTrue(f'refusing: {c!r} is not a commit here' in r.stderr or '--commit needs a commit' in r.stderr, r.stderr)
         r = self.run_tool('verify_repository', '--commit', 'HEAD'); self.assertIn(f'"checked": "{self.git("rev-parse", "HEAD").strip()}"', r.stdout)
 
+    # Follow-up 5: an empty --frozen is refused, not ignored
+    def test_f5_an_empty_frozen_version_is_refused(self):
+        for a in (['--frozen='], ['--frozen', ''], ['--frozen', ' '], ['--frozen', '0.4.0-beta.1', '--frozen='], ['--frozen=', '--commit', 'HEAD'], ['--frozen']):
+            with self.subTest(a=a):
+                r = self.run_tool('verify_repository', *a)
+                self.assertEqual(r.returncode, 2); self.assertNotIn('"checked"', r.stdout); self.assertNotIn('Traceback', r.stderr)
+                self.assertTrue('--frozen needs a version' in r.stderr or 'expected one argument' in r.stderr, r.stderr)
+        self.assertEqual(self.problems('--frozen', '0.4.0-beta.1'), [])
+        self.assertIn('studio/ is not the frozen 9.9.9', self.problems('--frozen', '9.9.9'))
+
+    # Follow-up 6: help and options never build
+    def test_f6_help_shows_help_and_builds_nothing(self):
+        here = self.base / (self.repo.name + '-cwd'); here.mkdir(); tool = str(self.repo / 'tools/build_release.py')
+        for a in (['--help'], ['-h']):
+            with self.subTest(a=a):
+                r = subprocess.run([sys.executable, '-B', tool, *a], cwd=here, env=ENV, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr); self.assertIn('build_release.py <new-output-folder>', r.stdout)
+                self.assertEqual(list(here.iterdir()), []); self.assertEqual(self.git('status', '--porcelain', '--ignored'), '')
+        for a in (['--output'], ['-x'], ['--'], ['-'], ['--help', 'x'], ['x', '--help'], [], ['a', 'b']):
+            with self.subTest(a=a):
+                r = subprocess.run([sys.executable, '-B', tool, *a], cwd=here, env=ENV, capture_output=True, text=True)
+                self.assertNotEqual(r.returncode, 0); self.assertNotIn('Traceback', r.stderr); self.assertNotIn('zip_sha256', r.stdout)
+                self.assertEqual(list(here.iterdir()), []); self.assertEqual(self.git('status', '--porcelain', '--ignored'), '')
+        r = subprocess.run([sys.executable, '-B', tool, 'out'], cwd=here, env=ENV, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(json.loads(r.stdout)['zip_sha256'], hashlib.sha256((here / 'out/sandwich-studio-0.4.0-beta.1.zip').read_bytes()).hexdigest())
+
 
 if __name__ == '__main__': unittest.main()
