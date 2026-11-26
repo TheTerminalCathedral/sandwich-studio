@@ -81,12 +81,33 @@ def identity(inv): return sha(''.join(f"{x['path']}\t{x['bytes']}\t{x['sha256']}
 def git(*a, stdin=None):
     """Git in this repository: not in another one that the environment names, and without replaced objects."""
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')} | {'GIT_NO_REPLACE_OBJECTS': '1', 'GIT_OPTIONAL_LOCKS': '0'}
-    return subprocess.run(['git', '--no-replace-objects', *a], cwd=REPO, env=env, input=stdin, capture_output=True, check=True).stdout
+    try: return subprocess.run(['git', '--no-replace-objects', *a], cwd=REPO, env=env, input=stdin, capture_output=True, check=True).stdout
+    except OSError as e: raise SystemExit(f'refusing: Git cannot be started: {e}')
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f"refusing: git {a[0]} failed: {e.stderr.decode('utf-8', 'replace').strip()[:300]}")
 
 
 def own_repository():
-    top = Path(git('rev-parse', '--show-toplevel').decode('utf-8').strip())
+    try: top = Path(git('rev-parse', '--show-toplevel').decode('utf-8').strip())
+    except SystemExit as e:
+        if str(e).startswith('refusing: git rev-parse failed'): return False
+        raise
     return top.exists() and top.samefile(REPO)
+
+
+def resolve(commit):
+    """The full id of a commit; a name that looks like an option is only a name."""
+    try: return git('rev-parse', '--verify', '--end-of-options', commit + '^{commit}').decode().strip()
+    except SystemExit: raise SystemExit(f'refusing: {commit!r} is not a commit here') from None
+
+
+TOOL_FILES = ('build_release.py', 'licence_texts.txt', 'release_files.py', 'verify_repository.py')
+
+
+def working_tools(blobs):
+    """The tool files that run but are not the ones in blobs, the checked content."""
+    here = Path(__file__).resolve().parent
+    return [f'tools/{n}' for n in TOOL_FILES if (here / n).read_bytes() != blobs.get(f'tools/{n}')]
 
 
 def content(commit=None):

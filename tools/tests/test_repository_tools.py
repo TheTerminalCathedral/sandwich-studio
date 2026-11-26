@@ -149,7 +149,7 @@ class Tools(unittest.TestCase):
     def test_r4_working_changes_stop_the_build(self):
         for name, do in (('changed', lambda: self.put('studio/README.md')), ('staged', lambda: (self.put('studio/README.md'), self.git('add', '-A'))),
                          ('deleted', lambda: (self.repo / 'studio/README.md').unlink()), ('untracked in studio', lambda: self.put('studio/docs/NEW.md')),
-                         ('untracked at the top of tools', lambda: self.put('tools/new.py')), ('a guide', lambda: self.put('README.md'))):
+                         ('untracked in tools/tests', lambda: self.put('tools/tests/new.py')), ('a guide', lambda: self.put('README.md'))):
             with self.subTest(name):
                 do(); self.refused('uncommitted or untracked'); self.git('reset', '-q', '--hard'); self.git('clean', '-q', '-f', '-d')
 
@@ -169,7 +169,7 @@ class Tools(unittest.TestCase):
             with self.subTest(f):
                 self.git('update-index', '--assume-unchanged', f); p = self.repo / f; b = p.read_bytes(); p.write_bytes(b + b'\n')
                 self.refused(f'{f} is not the committed file'); p.write_bytes(b); self.git('update-index', '--no-assume-unchanged', f)
-        self.put('.git/info/exclude', b'extra.py\n'); self.put('tools/extra.py'); self.refused('tools/extra.py is not the committed file')
+        self.put('.git/info/exclude', b'extra.py\n'); self.put('tools/extra.py'); self.refused('unexpected in tools/')
 
     def test_r4_a_commit_with_problems_is_not_built(self):
         self.put('studio/README.md'); self.commit(); self.refused('is not the frozen 0.4.0-beta.1')
@@ -192,6 +192,69 @@ class Tools(unittest.TestCase):
     def test_r4_an_existing_or_inner_folder_is_refused(self):
         for out in (self.base / 'first', self.repo / 'build'):
             r = self.run_tool('build_release', str(out)); self.assertNotEqual(r.returncode, 0); self.assertIn('name a new folder', r.stderr)
+
+    # Follow-up 1: nothing in tools/ runs unless it is one of the tools
+    def test_f1_extra_code_in_tools_is_refused_before_it_runs(self):
+        mark = self.base / (self.repo.name + '-ran')
+        code = f'open({str(mark)!r}, "w").close()\nraise SystemExit("planted code ran")\n'.encode()
+        self.put('.git/info/exclude', b'/tools/*\n!/tools/*.py\n!/tools/licence_texts.txt\n!/tools/tests/\n')
+        for f in ('zipfile/__init__.py', 'json.py', 'argparse.py', '__pycache__/release_files.cpython-312.pyc', '__pycache__/x.pyc', 'release_files.pyc', 'notes.txt'):
+            for tool in ('build_release', 'verify_repository'):
+                with self.subTest(f, tool=tool):
+                    p = self.put('tools/' + f, code)
+                    r = self.run_tool(tool, *([str(self.base / (self.repo.name + '-out'))] if tool == 'build_release' else []))
+                    self.assertNotEqual(r.returncode, 0); self.assertIn('unexpected in tools/', r.stderr); self.assertFalse(mark.exists(), 'planted code ran')
+                    p.unlink(); p.parent.rmdir() if p.parent.name != 'tools' else None
+        self.assertEqual(self.problems(), [])
+
+    def test_f1_python_path_settings_are_refused(self):
+        for v in ('PYTHONPATH', 'PYTHONPYCACHEPREFIX'):  # a wrong PYTHONHOME stops Python itself
+            with self.subTest(v):
+                env = ENV | {v: str(self.base)}; self.refused('Python path settings', env)
+                r = self.run_tool('verify_repository', env=env); self.assertNotEqual(r.returncode, 0); self.assertIn('Python path settings', r.stderr)
+
+    def test_f1_a_module_of_the_same_name_elsewhere_is_not_loaded(self):
+        venv = self.base / (self.repo.name + '-venv'); mark = self.base / (self.repo.name + '-ran')
+        subprocess.run([sys.executable, '-m', 'venv', '--without-pip', str(venv)], env=ENV, check=True, capture_output=True)
+        py = venv / 'Scripts' / 'python.exe'
+        site = subprocess.run([str(py), '-c', 'import sysconfig; print(sysconfig.get_paths()["purelib"])'], env=ENV, check=True, capture_output=True, text=True).stdout.strip()
+        for n in ('release_files', 'verify_repository', 'build_release'):
+            Path(site, n + '.py').write_text(f'open({str(mark)!r}, "w").close()\nraise SystemExit("planted code ran")\n', encoding='utf-8')
+        Path(site, 'planted.pth').write_text(str(self.base / 'nowhere') + '\n', encoding='utf-8')
+        for tool, a in (('verify_repository', []), ('build_release', [str(self.base / (self.repo.name + '-out'))])):
+            with self.subTest(tool):
+                r = subprocess.run([str(py), '-B', f'tools/{tool}.py', *a], cwd=self.repo, env=ENV, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr); self.assertFalse(mark.exists(), 'a module from site-packages ran')
+
+    # Follow-up 6: the checks that run are the checks of the checked content
+    def test_f6_working_tools_that_differ_from_the_checked_content_are_a_problem(self):
+        f = 'LICENSES/zz/LICENSE'; p = self.repo / 'tools/licence_texts.txt'
+        self.put('studio/' + f); self.git('add', '-f', 'studio/' + f); p.write_bytes(p.read_bytes() + f.encode() + b'\n')
+        self.assertIn('tools/licence_texts.txt differs from the checked content, and the checks are those of the working file: stage it, or check that commit out', self.problems())
+        self.git('add', '-A'); self.assertFalse([x for x in self.problems() if 'differs from the checked content' in x])
+        self.assertIn('tools/licence_texts.txt differs from the checked content, and the checks are those of the working file: stage it, or check that commit out', self.problems('--commit', 'HEAD'))
+        self.git('reset', '-q', '--hard')
+        for t in ('release_files.py', 'verify_repository.py', 'build_release.py'):
+            with self.subTest(t):
+                q = self.repo / 'tools' / t; b = q.read_bytes(); q.write_bytes(b + b'\n')
+                self.assertIn(f'tools/{t} differs from the checked content, and the checks are those of the working file: stage it, or check that commit out', self.problems('--commit', 'HEAD'))
+                q.write_bytes(b)
+
+    # Follow-up 7: clear refusals instead of tracebacks
+    def test_f7_without_any_repository_the_tools_refuse_clearly(self):
+        remove(self.repo / '.git')
+        for tool in ('verify_repository', 'build_release'):
+            with self.subTest(tool):
+                r = self.run_tool(tool, *([str(self.base / (self.repo.name + '-out'))] if tool == 'build_release' else []))
+                self.assertNotEqual(r.returncode, 0); self.assertIn('refusing: this folder is not the top of a Git repository', r.stderr); self.assertNotIn('Traceback', r.stderr)
+
+    def test_f7_unknown_empty_or_option_like_commits_are_refused(self):
+        for c in ('nosuchcommit', 'HEAD~5', '--output=x', '-h', 'HEAD:studio', ' '):
+            with self.subTest(c):
+                r = self.run_tool('verify_repository', f'--commit={c}')
+                self.assertNotEqual(r.returncode, 0); self.assertNotIn('Traceback', r.stderr); self.assertNotIn('"checked"', r.stdout)
+                self.assertTrue(f'refusing: {c!r} is not a commit here' in r.stderr or '--commit needs a commit' in r.stderr, r.stderr)
+        r = self.run_tool('verify_repository', '--commit', 'HEAD'); self.assertIn(f'"checked": "{self.git("rev-parse", "HEAD").strip()}"', r.stdout)
 
 
 if __name__ == '__main__': unittest.main()

@@ -2,12 +2,22 @@
 
     py -3.12 -B tools/verify_repository.py [--frozen 0.4.0-beta.1] [--commit HEAD]
 
-It checks the STAGED content (modes and bytes, not the working files), or a commit: only expected paths; only known versions in provenance/; studio/ is exactly the positive list;
+It checks the STAGED content (modes and bytes, not the working files), or a commit. The checks are those of the tools that run, so
+these must be the ones of the checked content: only expected paths; only known versions in provenance/; studio/ is exactly the positive list;
 approved licence files and unchanged provenance; version numbers and lockfiles agree; no secrets, personal paths, addresses, or
 other language outside studio/ (studio/ has its own language tests). With --frozen: studio/ is that exact build. A word search is
 necessary, not sufficient: it cannot see a secret it does not know or a comic in a picture. Read the diff too."""
-import argparse, hashlib, json, re, sys
-from release_files import EXAMPLES, FROZEN, LICENCE_FILES, LICENCE_TEXTS, content, identity, inventory, on_list, own_repository, sha
+import os, sys  # loaded by Python before this file runs, so never taken from this folder
+_HERE = os.path.dirname(os.path.abspath(__file__))  # before anything is imported from here: only the tools themselves, from this folder
+if any(os.environ.get(v) for v in ('PYTHONPATH', 'PYTHONHOME', 'PYTHONPYCACHEPREFIX')) or sys.pycache_prefix:
+    raise SystemExit('refusing: Python path settings are set (PYTHONPATH, PYTHONHOME or PYTHONPYCACHEPREFIX); unset them')
+_EXTRA = sorted(set(os.listdir(_HERE)) - {'build_release.py', 'licence_texts.txt', 'release_files.py', 'tests', 'verify_repository.py'})
+if _EXTRA: raise SystemExit(f'refusing: unexpected in tools/: {_EXTRA}. Remove them, and run Python with -B')
+sys.path[:] = [_HERE] + [p for p in sys.path if not (p and os.path.isdir(p) and os.path.samefile(p, _HERE))]  # it holds nothing else now
+import argparse, hashlib, json, re
+from release_files import EXAMPLES, FROZEN, LICENCE_FILES, LICENCE_TEXTS, content, identity, inventory, on_list, own_repository, resolve, sha, working_tools
+import release_files
+if not os.path.samefile(os.path.dirname(os.path.abspath(release_files.__file__)), _HERE): raise SystemExit('refusing: release_files was not loaded from tools/')
 
 FILES = {'.gitattributes', '.gitignore', '.github/pull_request_template.md', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'NOTICE',
          'README.md', 'docs/ARCHITECTURE.md', 'docs/CI_PLAN.md', 'docs/MAINTENANCE.md', 'docs/PROVENANCE.md', 'docs/ci/validate.yml',
@@ -89,10 +99,13 @@ def check(blobs, frozen=None):
 
 
 def main(argv):
-    a = argparse.ArgumentParser(allow_abbrev=False); a.add_argument('--frozen'); a.add_argument('--commit'); a = a.parse_args(argv)
+    p = argparse.ArgumentParser(allow_abbrev=False); p.add_argument('--frozen'); p.add_argument('--commit'); a = p.parse_args(argv)
+    if a.commit is not None and not a.commit.strip(): p.error('--commit needs a commit')
     if not own_repository(): raise SystemExit('refusing: this folder is not the top of a Git repository')
-    blobs, bad = content(a.commit); summary, more = check(blobs, a.frozen)
-    print(json.dumps({'checked': a.commit or 'staged', **summary, 'problems': bad + more}, indent=1))
+    commit = resolve(a.commit) if a.commit is not None else None
+    blobs, bad = content(commit); summary, more = check(blobs, a.frozen)
+    bad += [f'{f} differs from the checked content, and the checks are those of the working file: stage it, or check that commit out' for f in working_tools(blobs)]
+    print(json.dumps({'checked': commit or 'staged', **summary, 'problems': bad + more}, indent=1))
     return 2 if bad or more else 0
 
 

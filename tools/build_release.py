@@ -3,13 +3,24 @@
     py -3.12 -B tools/build_release.py <new-output-folder>
 
 It takes the bytes from the current commit (HEAD), never from the working files, after the checks of verify_repository.py on that
-commit. Uncommitted or untracked files, or tools that are not the committed ones, stop it. A frozen version is built only if the result
+commit. Uncommitted or untracked files, other files in tools/ (a __pycache__ too), Python path settings, or tools that differ
+from the committed ones stop it; ignored files never get in. A frozen version is built only if the result
 is that exact version. Another version takes the manifest text that is not derived from files from the newest frozen one, and is marked
 as a candidate: review that text before freezing it."""
-import io, json, sys, zipfile
+import os, sys  # loaded by Python before this file runs, so never taken from this folder
+_HERE = os.path.dirname(os.path.abspath(__file__))  # before anything is imported from here: only the tools themselves, from this folder
+if any(os.environ.get(v) for v in ('PYTHONPATH', 'PYTHONHOME', 'PYTHONPYCACHEPREFIX')) or sys.pycache_prefix:
+    raise SystemExit('refusing: Python path settings are set (PYTHONPATH, PYTHONHOME or PYTHONPYCACHEPREFIX); unset them')
+_EXTRA = sorted(set(os.listdir(_HERE)) - {'build_release.py', 'licence_texts.txt', 'release_files.py', 'tests', 'verify_repository.py'})
+if _EXTRA: raise SystemExit(f'refusing: unexpected in tools/: {_EXTRA}. Remove them, and run Python with -B')
+sys.path[:] = [_HERE] + [p for p in sys.path if not (p and os.path.isdir(p) and os.path.samefile(p, _HERE))]  # it holds nothing else now
+import io, json, zipfile
 from pathlib import Path
-from release_files import FROZEN, REPO, content, git, identity, inventory, own_repository, sha
+from release_files import FROZEN, REPO, content, git, identity, inventory, own_repository, resolve, sha, working_tools
 from verify_repository import check
+import release_files, verify_repository
+for _m in (release_files, verify_repository):
+    if not os.path.samefile(os.path.dirname(os.path.abspath(_m.__file__)), _HERE): raise SystemExit(f'refusing: {_m.__name__} was not loaded from tools/')
 
 
 def manifest(blobs, inv, ver):
@@ -28,13 +39,11 @@ def manifest(blobs, inv, ver):
 def source():
     """(commit, its content) after all checks"""
     if not own_repository(): raise SystemExit('refusing: this folder is not the top of a Git repository')
-    commit = git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+    commit = resolve('HEAD')
     changed = git('-c', 'core.fileMode=false', 'status', '--porcelain=v1', '-z', '-uall').decode('utf-8').strip('\0').split('\0')
     if changed != ['']: raise SystemExit(f'refusing: uncommitted or untracked files: {changed[:10]}')
     blobs, bad = content(commit)
-    for p in sorted(Path(__file__).resolve().parent.glob('*')):  # the tools that run are the committed ones, whatever Git was told to overlook
-        f = p.relative_to(REPO).as_posix()
-        if p.is_file() and p.read_bytes() != blobs.get(f): raise SystemExit(f'refusing: {f} is not the committed file')
+    for f in working_tools(blobs): raise SystemExit(f'refusing: {f} is not the committed file')  # whatever Git was told to overlook
     summary, more = check(blobs)
     if bad or more: raise SystemExit('refusing: the commit has problems:\n' + '\n'.join((bad + more)[:20]))
     return commit, summary, blobs
