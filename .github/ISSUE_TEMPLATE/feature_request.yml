@@ -1,13 +1,15 @@
 name: Feature request
 description: Suggest a change to Sandwich Studio.
 title: "Feature: "
-labels: [enhancement, needs-triage]
+labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
         Write this as if it were public. Do not include your comic's story, dialogue, artwork, character names or personal
         details. The checkbox at the end is your confirmation; it does not check the content.
+        This repository is private, and GitHub enforces fields marked as required only in public repositories:
+        please fill them in, and tick the boxes yourself.
         Sandwich Studio keeps the creative decisions with the human: an agent asks, a human decides.
   - type: textarea
     id: problem

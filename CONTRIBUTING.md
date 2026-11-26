@@ -50,7 +50,8 @@ projects in the temp folder, and no Codex or paid service.
 
 ## From an issue to a merged change
 
-1. **Triage**: the owner labels a new issue (`bug`, `enhancement`, and `pilot` once it exists) and removes `needs-triage`.
+1. **Triage**: the owner reads each new issue; the forms add `bug` or `enhancement`. Other labels, such as `needs-triage`
+   or `pilot`, are used only after a separate decision creates them.
    Can it be reproduced? A person submits issues in the browser; an agent that helps a creator never creates one.
 2. **Branch**: `fix/<issue number>-<short-name>` or `feat/<issue number>-<short-name>`, from `main`.
 3. **Test first**: a regression test that fails before the change.
@@ -74,6 +75,11 @@ the owner's account as its author; the owner has accepted this, and history is n
 | comic folders, beside the program | the creator's work | in a repository, or opened by a development copy |
 | `Sandwich feedback\`, beside the comics | drafts and test notes | in a repository |
 | this repository | source, documents, tools | a comic, a log, test notes, a release ZIP |
+
+## Security problems
+
+Do not describe a security problem in an issue. A private way to report one is not set up yet: contact the owner directly,
+by a way you already use with them. A working private way is required before any public release (`docs/MAINTENANCE.md`).
 
 ## Releasing
 

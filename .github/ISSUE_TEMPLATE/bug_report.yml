@@ -1,7 +1,7 @@
 name: Bug report
 description: Something in an installed Sandwich Studio does not work as described.
 title: "Bug: "
-labels: [bug, needs-triage]
+labels: [bug]
 body:
   - type: markdown
     attributes:
@@ -10,7 +10,10 @@ body:
         **Clean everything first**, also doctor output, error lines and logs: no story, dialogue, artwork, character or
         comic names, no connection code, token or key, no path with your user name (write `C:\Users\<you>\...`), no
         names or other personal details. The checkboxes at the end are your confirmation; they do not check the content.
-        Security problems: do not open an issue, see the link on the previous page.
+        This repository is private, and GitHub enforces fields marked as required only in public repositories:
+        please fill them in, and tick the boxes yourself.
+        Security problems: do not describe them in an issue. A private way to report them is not set up yet;
+        contact the repository owner directly, by a way you already use with them.
   - type: input
     id: version
     attributes:

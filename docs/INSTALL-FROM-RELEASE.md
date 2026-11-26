@@ -23,13 +23,32 @@ The *Source code* archives that GitHub adds to every release are for reading, no
    ```
 
    It must equal the line in `SHA256SUMS.txt` and the number in the release notes.
-3. Unpack it into a **new** folder inside your Sandwich Studio home folder, beside your comics, never into an existing program
-   folder or a comic.
-4. In that folder, before installing:
+
+   **What this proves:** that the file you have is the file on the release page, complete and undamaged. It does **not**
+   prove who made it: the ZIP, `SHA256SUMS.txt` and the notes come from the same page, so whoever could change one could
+   change all three. Releases are not signed. If the owner gave you the identity or the checksum in another way, compare
+   with that too.
+3. Copy the ZIP into your Sandwich Studio home folder, the folder that holds your comics, and extract it there. In PowerShell,
+   in that folder:
 
    ```powershell
+   Expand-Archive .\sandwich-studio-<version>.zip -DestinationPath .
+   ```
+
+   The ZIP holds one folder, so this creates `sandwich-studio-<version>\` directly in the home folder, beside your comics.
+   Check first that the home folder has no `sandwich-studio-<version>\` yet. In an existing folder, Expand-Archive does not
+   overwrite files, but it does not stop either: it reports an error for each file and fills in the missing ones. Never
+   extract over an existing program folder or into a comic.
+   *Extract All* in Explorer proposes a folder named after the ZIP, which would put the program one level too deep: if you
+   use it, choose the home folder itself as the destination.
+4. Go into the new folder and check it before installing:
+
+   ```powershell
+   cd .\sandwich-studio-<version>
    py -3.12 -B -m sandwich_studio upgrade verify-package --package . --expect-identity <identity from the release notes>
    ```
+
+   If it says `MANIFEST_MISSING` or `No module named sandwich_studio`, you are one level too high or too deep.
 
 5. Install, then verify the installed copy:
 

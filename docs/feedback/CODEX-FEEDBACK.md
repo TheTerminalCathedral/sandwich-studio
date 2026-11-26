@@ -24,10 +24,14 @@ write to `Sandwich feedback` with its usual settings, it shows the cleaned draft
 Something in Sandwich Studio did not work. Help me write a bug report. Rules:
 1. Do not change, repair or reinstall anything in the program folder, and do not change my comic to work around it.
    Do not retry with wider permissions, and do not change your sandbox. Do not approve, select or make anything FINAL.
-2. Collect, without changing anything:
-   - in the program folder: .venv\Scripts\python -m sandwich_studio version --install .
-   - .venv\Scripts\python -m sandwich_studio doctor --project "<my comic folder>"
-   - the exact error line (it starts with "sandwich-studio"), the command or Studio action, and the steps before it.
+2. Collect, without changing anything. You work in my comic's folder. The program folder is the one before
+   \scripts\studio.ps1 in the Connect Codex message, usually ..\sandwich-studio-<version> beside my comic. From my comic's
+   folder, with that folder name filled in (each command changes folder only for itself):
+   powershell -NoProfile -Command "Set-Location -LiteralPath '..\sandwich-studio-<version>'; .venv\Scripts\python -B -m sandwich_studio version --install ."
+   powershell -NoProfile -Command "Set-Location -LiteralPath '..\sandwich-studio-<version>'; .venv\Scripts\python -B -m sandwich_studio doctor --project '..\<my comic folder>'"
+   Neither changes anything you keep: doctor writes one test file in the system temp folder and one in my comic's
+   cache\ folder, and removes both at once. Also note the exact error line (it starts with "sandwich-studio"), the
+   command or Studio action, and the steps before it. If a command is refused, say so; do not look for another way.
 3. Write the draft in English, with the headings of the bug report form: Installed version and identity; Where the program
    came from; Windows, Python and Node.js versions; Steps to reproduce; What you expected; What happened instead;
    Doctor output; Was Codex involved?; Does it happen again?
