@@ -15,12 +15,21 @@ def say(*lines): print('\n'.join(lines), flush=True)
 def stop(*lines): say('', *lines); return 2
 
 
+SPECIAL = ('Sandwich backups', 'Sandwich handoffs', 'Sandwich feedback')
+
+
+def comic_name(name):
+    """A folder name that can be a comic: not a hidden working folder of an unfinished copy or restore, and not one of
+    the folders for backups, handoffs and feedback."""
+    return not name.startswith('.') and name.casefold() not in {x.casefold() for x in SPECIAL}  # Windows ignores letter case
+
+
 def projects(home):
     """The comics directly in the home folder."""
     out = []
     for d in sorted(Path(home).iterdir()):
         try:
-            if not is_link(d) and (d / 'sandwich-project.json').is_file(): out.append((d, connection.facts(d)))
+            if comic_name(d.name) and not is_link(d) and (d / 'sandwich-project.json').is_file(): out.append((d, connection.facts(d)))
         except (OSError, ValueError): pass  # not a comic that can be named; it is not offered
     return out
 
@@ -106,9 +115,14 @@ def already(ch, browser):
 
 def main(a):
     home = Path(a.home).resolve() if a.home else ws.PRODUCT_ROOT.parent
-    try: p = a.project or choose(home)
+    try:
+        if not a.project and (getattr(a, 'welcome', False) or not projects(home)):  # the first time, or asked for: the two choices in the browser
+            from . import welcome
+            p = welcome.serve(home, None, not a.no_browser)
+            if not p: return stop('No comic was chosen. Nothing was changed.', 'Double-click Start-Sandwich-Studio.cmd again when you want to start.')
+        else: p = a.project or choose(home)
     except OSError as ex: return stop('The folder next to the Studio could not be read.', problems.explain(ex))
-    if not p: return stop('No comic was chosen.', 'Put your comic folder next to the Sandwich Studio folder and double-click again.', 'A new comic: INSTALL-HUMAN.md.')
+    if not p: return stop('No comic was chosen.', 'Put your comic folder next to the Sandwich Studio folder and double-click again.', 'To create a new comic or bring in an existing one: python -m sandwich_studio open --welcome')
     return open_project(p, a.port, not a.no_browser, home)
 
 

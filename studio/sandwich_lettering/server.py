@@ -349,10 +349,10 @@ def find_node(explicit=None):
     try: sharp = subprocess.run([node, '-e', "require('sharp')"], cwd=str(PACKAGE), capture_output=True, timeout=60)
     except OSError: raise RuntimeError('NODE_REQUIRED: the configured Node.js executable cannot be run')
     if sharp.returncode: raise RuntimeError('SHARP_REQUIRED: run "npm ci" in the product directory')
-    where = subprocess.run([node, '-p', "require.resolve('sharp')"], cwd=str(PACKAGE), capture_output=True, text=True, timeout=60).stdout.strip()
+    where = subprocess.run([node, '-p', "require.resolve('sharp')"], cwd=str(PACKAGE), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60).stdout.strip()
     if not where or not Path(where).resolve().is_relative_to(PACKAGE.parent.resolve() / 'node_modules'):
         raise RuntimeError('SHARP_NOT_PRODUCT_LOCAL: sharp must be installed in this product directory ("npm ci")')
-    canvas = subprocess.run([node, '-p', "require.resolve('@napi-rs/canvas')"], cwd=str(PACKAGE), capture_output=True, text=True, timeout=60).stdout.strip()
+    canvas = subprocess.run([node, '-p', "require.resolve('@napi-rs/canvas')"], cwd=str(PACKAGE), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60).stdout.strip()
     if not canvas or not Path(canvas).resolve().is_relative_to(PACKAGE.parent.resolve() / 'node_modules'):
         raise RuntimeError('CANVAS_NOT_PRODUCT_LOCAL: @napi-rs/canvas must be installed in this product directory ("npm ci")')
     return node

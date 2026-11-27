@@ -1,7 +1,13 @@
 # Installing a release
 
-**No release exists yet.** This is the procedure for the first private pre-release and later ones. The product guides
-are `../studio/INSTALL-HUMAN.md` and `../studio/UPGRADE.md`; this page adds where the files come from and how to check them.
+**There is no public release.** 0.5.0-beta.1 is in development and has not been released. This is the procedure for a
+private pre-release and later ones. The product guides are `../studio/INSTALL-HUMAN.md`, `../studio/INSTALL-CODEX.md` and
+`../studio/UPGRADE.md`; this page adds where the files come from and how to check them.
+
+**With Codex:** put the ZIP and `SHA256SUMS.txt` in your home folder yourself (private beta: with your own GitHub access;
+never give Codex your login), start Codex in that folder with its normal permissions, and paste the prompt from *Install
+with Codex* in `../README.md`. It runs the steps below, starts the Studio once, and waits for the message of *Connect
+Codex* in the same conversation. The steps below are the same by hand.
 
 ## What a release holds
 
@@ -19,7 +25,7 @@ The *Source code* archives that GitHub adds to every release are for reading, no
 2. Compare the checksum before you unpack anything:
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\sandwich-studio-<version>.zip
+   Get-FileHash -Algorithm SHA256 -LiteralPath .\sandwich-studio-<version>.zip
    ```
 
    It must equal the line in `SHA256SUMS.txt` and the number in the release notes.
@@ -32,7 +38,7 @@ The *Source code* archives that GitHub adds to every release are for reading, no
    in that folder:
 
    ```powershell
-   Expand-Archive .\sandwich-studio-<version>.zip -DestinationPath .
+   Expand-Archive -LiteralPath .\sandwich-studio-<version>.zip -DestinationPath .
    ```
 
    The ZIP holds one folder, so this creates `sandwich-studio-<version>\` directly in the home folder, beside your comics.
@@ -58,8 +64,10 @@ The *Source code* archives that GitHub adds to every release are for reading, no
    ```
 
    It must say `"verified": true` and the identity from the release notes.
-6. A new installation: create a comic as in `INSTALL-HUMAN.md`. An upgrade: follow `UPGRADE.md` (preflight, snapshot,
-   `upgrade select`, verify). Going back: `upgrade rollback`, also in `UPGRADE.md`.
+6. A new installation: double-click `Start-Sandwich-Studio.cmd` in the program folder (or, from the home folder,
+   `Start-Process -FilePath ".\sandwich-studio-<version>\Start-Sandwich-Studio.cmd"`). The browser shows *Create a new
+   comic* and *Continue an existing comic* (`INSTALL-HUMAN.md`). An upgrade: follow `UPGRADE.md` in this order: preflight,
+   **snapshot before `upgrade select`**, then verify. Going back: `upgrade rollback`, also in `UPGRADE.md`.
 
 ## For the maintainer: making the pre-release
 

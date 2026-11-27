@@ -15,6 +15,12 @@ decision first.
 - The person works; Codex helps as usual. Nobody changes the program.
 - When something goes wrong, the person or Codex writes one line in `Sandwich feedback\LOG.md`: time, task, what
   happened, the error line. Codex may prepare a draft as in `CODEX-FEEDBACK.md`.
+- Doctor output for the test comic: use the commands in `CODEX-FEEDBACK.md`, step 2. They work also when the comic is not
+  beside the program, and with apostrophes or other special characters in its path. The doctor no longer creates the
+  comic's `cache\` folder; it writes only one test file in the system temp folder and, when `cache\` exists, one there,
+  and removes both at once.
+- Backups and handoff packages of the test comic stay in `Sandwich backups\` and `Sandwich handoffs\` on that computer,
+  like the comic.
 - Unclear words, slow steps and surprises are findings too.
 
 ## After
@@ -32,4 +38,4 @@ decision first.
 |---|---|---|
 | Log, plan, notes, screenshots | yes | no |
 | Cleaned issue drafts | yes | only what the person submits |
-| The comic | yes | never |
+| The comic, its backups and handoff packages | yes | never |

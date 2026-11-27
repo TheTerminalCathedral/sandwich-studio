@@ -72,9 +72,9 @@ the owner's account as its author; the owner has accepted this, and history is n
 | Place | Holds | Never |
 |---|---|---|
 | installed program, `sandwich-studio-<version>\` | one release, unchanged | edited, or used for development |
-| comic folders, beside the program | the creator's work | in a repository, or opened by a development copy |
+| comic folders, beside the program, with `Sandwich backups\` and `Sandwich handoffs\` beside them | the creator's work, its backups and its handoff packages (a backup holds the whole comic) | in a repository or a release, or opened by a development copy |
 | `Sandwich feedback\`, beside the comics | drafts and test notes | in a repository |
-| this repository | source, documents, tools | a comic, a log, test notes, a release ZIP |
+| this repository | source, documents, tools | a comic, a backup or handoff package, a log, test notes, a release ZIP |
 
 ## Security problems
 

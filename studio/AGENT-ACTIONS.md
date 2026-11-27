@@ -5,8 +5,9 @@ below; they run the same checks and write the same revisions as the buttons. App
 
 ## For the HUMAN
 
-1. Open your comic in the Studio and press **Connect Codex**. Copy the message, start a new Codex conversation in the folder
-   of your comic, with its normal permissions, and paste it. Codex answers with the name of your comic. It can change that comic
+1. Open your comic in the Studio and press **Connect Codex**. Copy the message and paste it into the Codex conversation
+   that installed the Studio, or into a new Codex conversation started in the home folder or the folder of your comic, with
+   its normal permissions. Codex answers with the name of your comic. It can change that comic
    only: anywhere else it is told `WRONG_PROJECT` before anything is changed.
 2. Ask, for example: *"Fix the lettering on page 2."* Codex edits, saves a draft and prepares the review. The Studio may be open or closed. An open lettering editor shows Codex's edits after *Reload*.
 3. The Studio says when a page is ready: you see it before and after, with what changed, and choose *Approve this page*, *Change
@@ -14,8 +15,13 @@ below; they run the same checks and write the same revisions as the buttons. App
    decision is then confirmed in a small window that the Studio opens on your desktop and that names exactly what you
    decide. If a window appears that you did not ask for, press Cancel.
 
-Codex never starts the Studio: you double-click `Start-Sandwich-Studio.cmd`, so that its windows
-belong to you and not to Codex.
+You start the Studio: double-click `Start-Sandwich-Studio.cmd`, so that its windows belong to you and not to Codex.
+Codex starts it only once, at the end of an installation (`INSTALL-CODEX.md`), and you then choose or create the comic.
+
+When your chats have become long, press **Continue with new AI chats**: it gives a first message for a new Codex
+conversation with the comic's current connection code, and a handoff package and prompt for a new Layer 1 chat. You choose
+which conversations you use; the Studio does not know them and ends none. *End all connections* is your choice. Codex can
+say what a handoff package would hold (`handoff.prepare`); it never makes, restores or sends a backup or a handoff package.
 
 ## For the agent
 
@@ -87,6 +93,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `page.preview` | Image files to look at: artwork, the latest saved preview, SELECTED, FINAL (paths inside the project). | page* |
 | `page.show` | One page: artwork, draft, saved revisions, decisions. | page* |
 | `page.versions` | Prepared review versions of a page. | page* |
+| `handoff.prepare` | What a context handoff for a new Layer 1 conversation would contain (file names and sizes, what is left out). It writes nothing; the HUMAN creates the package in the Studio. | story_text, previews |
 | `project.status` | Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps. | - |
 | `revision.compare` | Two saved revisions side by side: image files and what differs in the lettering. | page*, before*, after* |
 | `revision.show` | A saved revision with its consistency checks and findings. | page*, state_hash* |
@@ -171,6 +178,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Start | open the Studio | `studio.open` | HUMAN starts it; agent gives the command |
 | Start | steps, guides, version | `project.status`, `guide.list`, `guide.read`, `studio.version`, `doctor.run` | both |
 | header | editor status | `editor.status` | both |
+| header | Start Layer 1, Continue with new AI chats: what the handoff package holds | `handoff.prepare` | both (only the HUMAN creates the package; it writes nothing) |
+| header | Back up, Other comic, Continue with new AI chats: make the handoff package, the message for a new Codex chat | - | HUMAN only |
 | header | Restart editor, Close editor | `editor.restart`, `editor.close` | both |
 | Pages | list, open a page, Refresh | `page.list`, `page.show` | both |
 | Pages | Open in lettering editor | `editor.open` | both |

@@ -101,11 +101,15 @@ def ready(w, active):
             'agents_md': 'present' if (w.root / 'AGENTS.md').is_file() else 'missing', 'operations': len(actions.OPS), 'connections': len([r for r in records(w.root) if r.get('version') == VERSION]), 'ready': not problems, 'problems': problems, **active}
 
 
-def message(w, code):
-    """The first message for a new conversation. It gives no authority beyond what the HUMAN then asks for."""
+def message(w, code, continuing=False):
+    """The first message for a new conversation. It gives no authority beyond what the HUMAN then asks for. `continuing`:
+    the person continues this comic in a fresh conversation (Continue with new AI chats). Which conversations they use is
+    theirs to decide; the Studio does not know or manage them."""
     f = facts(w.root); name = f['name'].replace('"', "'"); script = f'{ws.PRODUCT_ROOT}\\scripts\\studio.ps1'; script = "'" + script.replace("'", "''") + "'" if set('$`') & set(script) else f'"{script}"'; cmd = 'powershell -ExecutionPolicy Bypass -File ' + script
     return '\n'.join([
         f'Help me with my comic "{name}" in Sandwich Studio {VERSION}.', '',
+        *(['This is a fresh conversation for an existing comic. Do not start it over: its story, pages and my decisions are recorded in the Studio.',
+           'Start with the status command below, then ask me what to continue. When I ask for a summary, run handoff.prepare.', ''] if continuing else []),
         f'Project: {f["project_id"]}', f'Project folder: {w.root}', f'Studio program folder: {ws.PRODUCT_ROOT}', f'Connection: {code}', '',
         '1. Read AGENTS.md and AGENT-ACTIONS.md in the Studio program folder, and AGENTS.md in the project folder if it is there.',
         '2. From the project folder, run:', f'   {cmd} --connection {code} status',

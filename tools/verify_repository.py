@@ -11,7 +11,7 @@ import os, sys  # loaded by Python before this file runs, so never taken from th
 _HERE = os.path.dirname(os.path.abspath(__file__))  # before anything is imported from here: only the tools themselves, from this folder
 if any(os.environ.get(v) for v in ('PYTHONPATH', 'PYTHONHOME', 'PYTHONPYCACHEPREFIX')) or sys.pycache_prefix:
     raise SystemExit('refusing: Python path settings are set (PYTHONPATH, PYTHONHOME or PYTHONPYCACHEPREFIX); unset them')
-_EXTRA = sorted(set(os.listdir(_HERE)) - {'build_release.py', 'licence_texts.txt', 'release_files.py', 'tests', 'verify_repository.py'})
+_EXTRA = sorted(set(os.listdir(_HERE)) - {'build_release.py', 'licence_texts.txt', 'manifest_text.json', 'release_files.py', 'tests', 'verify_repository.py'})
 if _EXTRA: raise SystemExit(f'refusing: unexpected in tools/: {_EXTRA}. Remove them, and run Python with -B')
 sys.path[:] = [_HERE] + [p for p in sys.path if not (p and os.path.isdir(p) and os.path.samefile(p, _HERE))]  # it holds nothing else now
 import argparse, hashlib, json, re
@@ -26,6 +26,17 @@ FILES = {'.gitattributes', '.gitignore', '.github/pull_request_template.md', '.g
          'tools/build_release.py', 'tools/licence_texts.txt', 'tools/release_files.py', 'tools/verify_repository.py',
          'tools/tests/test_repository_tools.py'}  # a new file here is named on purpose
 SCHEMA = 'SANDWICH_DISTRIBUTION_MANIFEST/v2'
+OPTIONAL = {'tools/manifest_text.json'}  # the fixed text of the manifest of the next version, until it is frozen
+MANIFEST_TEXT = {'version', 'status', 'distribution_model', 'install', 'test_evidence', 'known_limitations', 'not_under_apache'}
+RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
+
+
+def windows_name(path):
+    """Every part of the path is a name Windows can create and that means the same on every Windows computer."""
+    for part in path.split('/'):
+        if not part or part != part.rstrip(' .') or part.split('.')[0].upper() in RESERVED: return False
+        if any(c in '<>:"\\|?*' or ord(c) < 32 for c in part): return False
+    return len(path) <= 240
 BINARY = ('.png', '.ttf')
 SECRET = re.compile('|'.join([
     r'gh[pousr]_[A-Za-z0-9]{30,}', r'github_pat_[A-Za-z0-9_]{30,}', r'\bsk-[A-Za-z0-9_-]{20,}', r'AKIA[0-9A-Z]{16}', r'xox[abprs]-[A-Za-z0-9-]{10,}',
@@ -58,7 +69,19 @@ def check(blobs, frozen=None):
     known = {f'provenance/{v}/DISTRIBUTION_MANIFEST.json' for v in FROZEN}
     for f in blobs:
         if f.startswith('provenance/') and f not in known: bad.append(f'not the manifest of a version in FROZEN: {f}')
-        elif not (f in FILES or f in known or f.startswith('studio/')): bad.append(f'unexpected path: {f}')
+        elif not (f in FILES or f in known or f in OPTIONAL or f.startswith('studio/')): bad.append(f'unexpected path: {f}')
+        if not windows_name(f): bad.append(f'a name Windows cannot use: {f}')
+    seen = {}
+    for f in sorted(blobs):
+        k = f.casefold(); seen.setdefault(k, []).append(f)
+    bad += [f'names that differ only in upper and lower case: {v}' for v in seen.values() if len(v) > 1]
+    text = blobs.get('tools/manifest_text.json')
+    if text is not None:
+        try:
+            mt = json.loads(text)
+            if not isinstance(mt, dict) or set(mt) - MANIFEST_TEXT or 'version' not in mt: bad.append('tools/manifest_text.json: only "version" and ' + ', '.join(sorted(MANIFEST_TEXT - {'version'})) + ' are allowed')
+            elif mt['version'] in FROZEN: bad.append('tools/manifest_text.json names a frozen version; remove it after freezing')
+        except ValueError as e: bad.append(f'tools/manifest_text.json is not JSON: {e}')
     bad += [f'expected file is missing: {f}' for f in sorted(FILES - set(blobs))]
     bad += [f'not on the positive list: studio/{f}' for f in studio if not on_list(f)]
     ex = {f for f in studio if f.startswith('examples/')}

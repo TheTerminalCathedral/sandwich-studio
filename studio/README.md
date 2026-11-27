@@ -43,22 +43,29 @@ Read `HUMAN-SANDWICH.md` (one page: the roles and what you control). `WORKFLOW.m
 
 ## How to start
 
-1. **Install** — easiest through Codex (`INSTALL-HUMAN.md`), exact steps for Codex in `INSTALL-CODEX.md`.
-2. **Create a project** in a folder outside the program, or try the fictional demo first.
-3. **Bring in your story** from your Layer 1 conversation (`STORY-HANDOFF.md`) and confirm it in the Studio.
-4. **Prepare your first page** from your own artwork, and letter it in the editor.
+1. **Install** — easiest through Codex (`INSTALL-HUMAN.md`), exact steps for Codex in `INSTALL-CODEX.md`. Codex is started
+   in your Sandwich Studio home folder: the folder that holds the program folder and, later, your comics.
+2. **Start the Studio**: double-click `Start-Sandwich-Studio.cmd` in the program folder (at the end of the installation
+   Codex starts it once for you). With no comic yet, the browser shows two choices: **Create a new comic** and **Continue an
+   existing comic** (a comic folder or a backup `.zip`).
+3. **Connect Codex**: press it in the Studio and paste the message into your Codex conversation. Installing gives Codex no
+   access to a comic; only this button does, for one comic.
+4. **Start Layer 1**: press it and paste the text into a new conversation in your chat AI. Bring your story back from it
+   (`STORY-HANDOFF.md`) and confirm it in the Studio.
+5. **Prepare your first page** from your own artwork, and letter it in the editor.
+
+The same by hand, from the program folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 .venv\Scripts\python -m sandwich_studio init --project "..\My Comic" --id MY_COMIC --name "My comic"
 ```
 
-Then double-click `Start-Sandwich-Studio.cmd` in the program folder. It opens your comic in your browser.
+Working in ordinary words through Codex: `AGENT-ACTIONS.md`. Later versions: `UPGRADE.md` (your comics stay where they are).
 
-Working in ordinary words through Codex: `AGENT-ACTIONS.md`. Later versions: `UPGRADE.md` (your projects stay where they are).
-
-The Studio opens on **Start** for a new project; it walks you through these steps. To work with Codex, press
-**Connect Codex** in the Studio and paste the message it gives you into a new Codex conversation. To try the fictional demo instead:
+The Studio opens on **Start** for a new comic; it walks you through these steps. Other buttons in its header:
+**Back up** (one `.zip` with the whole comic), **Continue with new AI chats** (when your chats have become long) and
+**Other comic**. To try the fictional demo instead:
 
 ```powershell
 .venv\Scripts\python -m sandwich_studio init --demo --project "..\Kettle Lighthouse"
@@ -69,12 +76,11 @@ The Studio opens on **Start** for a new project; it walks you through these step
 | | |
 |---|---|
 | Works and tested (Windows 11 x64) | story handoff import and HUMAN confirmation, versioned story sources, characters and references, pages from your own PNG/JPEG artwork, lettering editor with revisions and previews, review versions, SELECTED, FINAL, work orders, diagnostics, two clean installations (one in a path with spaces) |
+| New in 0.5.0, tested only automatically | the first page (create or continue a comic), backup and restore, bringing in a comic from another folder, the handoff package, Start Layer 1, Continue with new AI chats. Tested with simulated people and a stand-in for Codex, not with a real person or real Codex |
 | Designed for, not yet verified | a real Codex session using this version's agent operations (tested with a deterministic stand-in; one real Codex work order was done with 0.2.0) |
+| Not verified | moving a comic to another PC: tested only between separate folders on one PC |
 | Not available | image generation, other page formats, macOS / Linux qualification |
 | Not done | a usability study with real users (browser flows were tested by automated, synthetic test actions) |
-
-Further limits: one page format (US comic book with bleed); new pages start with default balloon positions; the local
-approval channel is a browser session, not proof of identity; one Studio per project at a time.
 
 ## Your content is yours
 
@@ -88,12 +94,12 @@ terms. See `PRIVACY.md` → *Your content*.
 | File | For | Content |
 |---|---|---|
 | `HUMAN-SANDWICH.md` | everyone | the method in the Studio, roles, what you control |
-| `INSTALL-HUMAN.md` | you | installing, first project, data, backup, costs, offline, help |
+| `INSTALL-HUMAN.md` | you | installing, first comic, data, backup, costs, offline, help |
 | `INSTALL-CODEX.md` | Codex | verified commands, doctor, failures, upgrades |
 | `AGENTS.md` | Codex | the rules Codex follows in this product |
-| `WORKFLOW.md` | everyone | idea to reviewed page, step by step |
+| `WORKFLOW.md` | everyone | idea to reviewed page, step by step; new AI chats |
 | `STORY-HANDOFF.md` | you, Layer 1, Codex | the story handoff format and confirmation |
-| `PROJECTS.md` | everyone | project folders, backup, moving, page format |
+| `PROJECTS.md` | everyone | where comics, backups and handoffs live; backup and restore; moving; page format |
 | `AGENT-ACTIONS.md` | Codex, you | what you can ask Codex to do in your project, and what stays yours |
 | `OPERATIONS.md` | Codex, you | every command, the Studio lifecycle, errors |
 | `SECURITY.md`, `PRIVACY.md` | everyone | trust model, data, your content, limits |

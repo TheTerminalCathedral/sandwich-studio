@@ -12,6 +12,21 @@
   give to Codex is handled by those services, not by Sandwich Studio. Codex reads files in the folders you let it work
   in, so keep private material you do not want it to see outside those folders.
 - **Sharing a project** shares everything in it, including history. Copy only what you want to share.
+- **A backup holds the whole comic**: story, characters, pages, artwork, lettering, revisions, work orders, your decisions
+  and their history, the agent journal and what agents asked you. Only `cache/` and a few files the program makes again
+  are left out. Treat a backup `.zip` like the comic itself. It is written into `Sandwich backups` and goes nowhere else. To check it
+  before it is reported as made, it is unpacked once into a hidden folder beside it (or, when the paths would be too long
+  there, in your own system temporary folder), which is removed at once; one that cannot be removed at once stays marked
+  and is removed by the next backup or restore in that folder.
+- **A handoff package** (for a new Layer 1 chat) holds what is recorded about the comic, not the comic: its name and id,
+  the Studio version, the story title and source, characters (names and roles; descriptions only with the story text),
+  pages in order with their SELECTED and FINAL records, work orders and open decision requests. Only if you tick them: the
+  text of the appointed story source, and one review picture per page (at most 2 MB each, without text or time data in the
+  file). It never holds artwork files, fonts, lettering drafts, saved previews, `cache/`, connection codes, the agent
+  journal, logs, tokens, keys or passwords, or the absolute paths of your computer: every text in it is cleaned of paths,
+  connection codes and common token patterns. You see each file before it is made. It is not a backup.
+- **Nothing is uploaded.** Backups and handoff packages are files on your computer. You decide whether to attach a
+  package to a chat; that chat service then handles it under its own terms.
 
 ## Your content
 

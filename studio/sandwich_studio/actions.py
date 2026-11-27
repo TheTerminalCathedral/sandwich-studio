@@ -197,6 +197,14 @@ def execute(ctx, name, given, project_id):
 def language(w): return (w.studio.get('content_language') or 'en')
 
 
+@op('handoff.prepare', READ, 'What a context handoff for a new Layer 1 conversation would contain (file names and sizes, what is left out). It writes nothing; the HUMAN creates the package in the Studio.', ['Continue with new AI chats'], story_text='bool', previews='bool')
+def _handoff_prepare(c, story_text=None, previews=None):
+    from . import handoff
+    p = handoff.preview(c.w.root, {'story_text': story_text is True, 'previews': previews is True})
+    files = {n: (len(v.encode('utf-8')) if isinstance(v, str) else v) for n, v in p['files'].items()}
+    return {'files': files, 'bytes': p.get('bytes'), 'excluded': p.get('excluded'), 'next': 'Ask the HUMAN to press "Continue with new AI chats" in the Studio, look at the package and create it. You do not create or send it.'}
+
+
 @op('project.status', READ, 'Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps.', ['Start', 'Pages list', 'header'])
 def _status(c):
     from . import decisions, project_init, work_orders

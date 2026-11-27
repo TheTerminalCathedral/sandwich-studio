@@ -8,7 +8,7 @@ Architecture (same shape as the original Studio: a workspace service plus a per-
 Approvals (Phase 3B): exact-version HUMAN page review approval projected to SELECTED, through the browser channel only
 (see approvals.py). FINAL is a separate decision outside page review."""
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
 import argparse, atexit, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time
 from pathlib import Path
 from sandwich_lettering.english import english, said, request_body
@@ -33,6 +33,7 @@ W = None; A = None; PROV = None; PORT = None; EDITOR_PORT = None; NODE = None
 CHILD = {'proc': None, 'page': None, 'starting': None, 'last_page': None, 'error': None, 'agent': None}
 HTTPD = None; ACTIVE = [0]; ACTIVE_LOCK = threading.Lock(); CLOSING = threading.Event(); CLOSED = threading.Event(); START = {'error': None, 'window': False}; SENT = [0]
 CONNECT = {'code': None, 'last': None}   # this session's connection code and the last time an agent used a connection
+HANDOFFS = {}                            # handoff ZIPs made by the HUMAN in this session: name -> path (the only ones served)
 AGENT_TOKEN = secrets.token_hex(24)      # agents: the action layer only, never a HUMAN decision
 
 
@@ -261,6 +262,22 @@ def decision_facts(f):
     return [f'{k.replace("_", " ")}: {native.plain(v, 120)}' for k, v in f.items() if k in ('page', 'version_id', 'editor_revision', 'title', 'proposal_id', 'id', 'operation', 'balloon_id', 'component', 'text') and v is not None]
 
 
+def HOME_FOLDER():
+    """The folder that holds this comic: backups and handoffs go next to it (never into the comic or the program)."""
+    return W.root.parent
+
+
+def layer1_info(handoff_name=''):
+    """The prompt for a new Layer 1 conversation. A comic with nothing in it yet gets the new-comic prompt; any other comic
+    needs a handoff package first, so that the new conversation continues instead of starting over."""
+    from . import layer1
+    with LOCK: empty = not PROV and layer1.is_new(W)
+    f = {**connection.facts(W.root), 'studio_version': VERSION}
+    if empty: return {'variant': 'new', 'prompt': layer1.new_comic(f), 'needs_handoff': False}
+    if handoff_name and handoff_name in HANDOFFS: return {'variant': 'existing', 'prompt': layer1.continue_comic(f, handoff_name), 'needs_handoff': False, 'handoff': handoff_name}
+    return {'variant': 'existing', 'prompt': None, 'needs_handoff': True}
+
+
 def close_studio():
     """An orderly end: nothing new begins, and what is being done (also an open decision window) is finished first."""
     CLOSING.set(); time.sleep(.2); finish(150)
@@ -358,6 +375,11 @@ class Handler(BaseHTTPRequestHandler):
                     try: s['recorded_pages'] = [providers.check_page(x) for x in PROV.pages()]
                     except Exception as ex: s['provider_error'] = said(ex)  # a provider failure never hides the generic pages
                 return self.json(s | {'editor': editor_status()})
+            if p == '/api/layer1': return self.json(layer1_info((q.get('handoff') or [''])[0]))
+            if p == '/handoff-file':
+                n = (q.get('name') or [''])[0]; f = HANDOFFS.get(n)
+                if not f or not f.is_file(): return self.send(404, b'{}')
+                self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Disposition', 'attachment; filename="handoff.zip"'); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(f.read_bytes()); return None
             if p == '/api/connect': return self.json(connection.ready(W, {'last_used_utc': CONNECT['last'], 'studio_open': True}))
             if p == '/api/editor': return self.json(editor_status())
             if p == '/api/decisions':
@@ -431,6 +453,29 @@ class Handler(BaseHTTPRequestHandler):
                     if not r['ready']: raise ValueError(r['problems'][0])
                     if not (CONNECT['code'] and connection.known(W.root, CONNECT['code'])): CONNECT['code'] = connection.make(W)
                     return self.json({'code': CONNECT['code'], 'message': connection.message(W, CONNECT['code']), **r})
+            if self.path == '/human/new-ai-chats':  # Continue with new AI chats: the message for a fresh Codex conversation; nothing ends, nothing is decided
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                with LOCK:
+                    r = connection.ready(W, {})
+                    if not r['ready']: raise ValueError(r['problems'][0])
+                    if not (CONNECT['code'] and connection.known(W.root, CONNECT['code'])): CONNECT['code'] = connection.make(W)
+                    return self.json({'code': CONNECT['code'], 'message': connection.message(W, CONNECT['code'], continuing=True), **r})
+            if self.path in ('/human/handoff-preview', '/human/handoff-create'):  # a context package for a new Layer 1 conversation; it changes nothing in the comic
+                from . import handoff
+                opts = {'story_text': body.get('story_text') is True, 'previews': body.get('previews') is True}
+                with LOCK:
+                    if self.path.endswith('preview'): return self.json(handoff.preview(W.root, opts))
+                    made = handoff.create(W.root, HOME_FOLDER(), opts); HANDOFFS[made['name']] = Path(made['path'])
+                    return self.json({k: v for k, v in made.items() if k != 'path'} | {'folder': 'Sandwich handoffs', 'download': '/handoff-file?name=' + quote(made['name'])})
+            if self.path == '/human/backup':  # a backup of this comic beside it; the comic is only read
+                from . import backup
+                with EDITOR_LOCK, LOCK:
+                    made = backup.make(W.root, home=HOME_FOLDER(), in_studio=True)
+                    return self.json({k: v for k, v in made.items() if k not in ('backup', 'path')} | {'folder': 'Sandwich backups', 'file': Path(made['backup']).name})
+            if self.path == '/human/other-comic':  # the first page in a new window: create or continue another comic; this one stays open
+                flags = getattr(subprocess, 'CREATE_NEW_CONSOLE', 0)
+                q = subprocess.Popen([sys.executable, '-m', 'sandwich_studio', 'open', '--home', str(HOME_FOLDER()), '--welcome'], cwd=str(ws.PRODUCT_ROOT), creationflags=flags)
+                return self.json({'started': True, 'process': q.pid})
             if self.path == '/human/disconnect':
                 with EDITOR_LOCK, LOCK: connection.end(W); CONNECT.update(code=None, last=None); return self.json(connection.ready(W, {'last_used_utc': None}))
             if self.path == '/human/review':  # prepares the immutable version to look at, if the draft has a preview; never an approval
@@ -497,7 +542,7 @@ def main(argv=None):
     i.add_argument('--project', required=True); i.add_argument('--id'); i.add_argument('--name'); i.add_argument('--demo', action='store_true', help='create the fictional demo "The Kettle Lighthouse"')
     s = sub.add_parser('serve', help='start the local Studio for one project')
     s.add_argument('--project', required=True); s.add_argument('--port', type=int, default=47870); s.add_argument('--editor-port', type=int, default=None); s.add_argument('--node', default=None); s.add_argument('--provider', default=None, help='optional read-only project provider module (kept outside the product)'); s.add_argument('--show', action='store_true', help='show the Studio in the browser')
-    o = sub.add_parser('open', help='start the Studio for one comic and show it in the browser (Start-Sandwich-Studio.cmd)'); o.add_argument('--project'); o.add_argument('--home'); o.add_argument('--port', type=int, default=None); o.add_argument('--no-browser', action='store_true')
+    o = sub.add_parser('open', help='start the Studio for one comic and show it in the browser (Start-Sandwich-Studio.cmd)'); o.add_argument('--project'); o.add_argument('--home'); o.add_argument('--port', type=int, default=None); o.add_argument('--no-browser', action='store_true'); o.add_argument('--welcome', action='store_true', help='show the first page: create a new comic or continue an existing one')
     a = ap.parse_args(argv)
     if a.cmd == 'init':
         try:

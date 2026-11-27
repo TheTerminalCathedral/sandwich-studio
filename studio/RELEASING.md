@@ -44,7 +44,7 @@ and the tag is `v` plus that number. A published tag or ZIP is never replaced: f
 
 ## Never in a release
 
-Private or customer projects and their artwork, dialogue or decisions; private adapters; test evidence and lab
+Private or customer projects and their artwork, dialogue or decisions; their backups and handoff packages; private adapters; test evidence and lab
 folders; credentials, tokens or local settings; local paths; another repository's history; `.venv`, `node_modules`,
 caches; anything not on the positive list.
 

@@ -1,0 +1,12 @@
+{
+ "version": "0.5.0-beta.1",
+ "status": "APACHE_2_0_SOURCE_CANDIDATE_NOT_PUBLISHED",
+ "known_limitations": [
+  "not published; experimental beta",
+  "Windows x64 is the qualified platform",
+  "the first-time setup, backup and restore, Layer 1 prompts and Continue with new AI chats were tested with simulated people and a deterministic stand-in for Codex, not with a real person or real Codex",
+  "moving a comic to another PC was tested only between separate folders on one PC",
+  "no image generation; bring your own artwork",
+  "one page format"
+ ]
+}

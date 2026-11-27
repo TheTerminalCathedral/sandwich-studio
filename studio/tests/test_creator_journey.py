@@ -1,6 +1,6 @@
 """The creator's short journey: double-click, Connect Codex, ask, look at before and after, decide. HUMAN steps are SIMULATED
 with the headers a browser sends and a replaced window; no real person and no real Codex takes part."""
-import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, unittest.mock
+import hashlib, http.client, json, os, re, shutil, subprocess, sys, tempfile, threading, time, unittest, unittest.mock
 from pathlib import Path
 from support import PRODUCT, PY
 from test_studio import Studio
@@ -47,7 +47,7 @@ class Binding(Base):
         st = self.studio(); r = self.human(st, '/human/connect'); self.assertTrue(r['ready']); self.assertIn(r['code'], r['message']); self.assertIn(str(self.proj.resolve()), r['message']); self.assertIn(PID, r['message']); self.assertIn('AGENTS.md', r['message'])
         self.assertNotIn('full access', r['message'].replace('do not ask for full access', '')); self.assertEqual(self.human(st, '/human/connect')['code'], r['code'], 'the same conversation starter while the Studio is open')
         o = raw(self.proj, '--connection', r['code'], 'status'); self.assertTrue(o['ok']); self.assertTrue(o['result']['connected']); self.assertEqual(next(iter(o)), 'you_are_in'); self.assertIn(PID, o['you_are_in']); self.assertIn(version.VERSION, o['you_are_in'])
-        s, c = st.http.get('/api/connect'); self.assertEqual(s, 200); self.assertIsNotNone(c['last_used_utc']); self.assertEqual((c['project_id'], c['studio_version'], c['agents_md'], c['operations']), (PID, version.VERSION, 'present', 66))
+        s, c = st.http.get('/api/connect'); self.assertEqual(s, 200); self.assertIsNotNone(c['last_used_utc']); self.assertEqual((c['project_id'], c['studio_version'], c['agents_md'], c['operations']), (PID, version.VERSION, 'present', 67))
         self.assertNotIn(r['code'], json.dumps(c)); self.assertNotIn(r['code'].split('-')[2], ''.join(p.read_text(encoding='utf-8', errors='replace') for p in self.proj.rglob('*') if p.is_file() and p.suffix in ('.json', '.jsonl', '.md')), 'the code itself is kept nowhere')
         agent(self.proj, 'project.set_language', CODE=r['code'], language='fr'); e = actions.journal(self.w())[-1]; self.assertEqual(e['connection'], connection.short(r['code']))
 
@@ -67,7 +67,7 @@ class Binding(Base):
         self.assertEqual(everything(other), before, 'also the same project id is another project in another folder')
 
     def test_every_operation_is_refused_for_a_wrong_project_also_by_an_open_studio(self):
-        other = self.tmp / 'Other'; cli('init', '--demo', '--project', other); code = connection.make(self.w()); before = everything(other); self.assertEqual(len(actions.OPS), 66)
+        other = self.tmp / 'Other'; cli('init', '--demo', '--project', other); code = connection.make(self.w()); before = everything(other); self.assertEqual(len(actions.OPS), 67)
         for n in actions.OPS:
             for c, err in ((code, 'WRONG_PROJECT'), (None, 'CONNECTION_REQUIRED'), ('SC-x', 'CONNECTION_INVALID'), (code + '\n', 'CONNECTION_INVALID')):
                 with self.assertRaisesRegex(ValueError, err): actions.call(other, n, {}, PID, c)
@@ -297,9 +297,17 @@ class Start(Base):
         if os.name != 'nt' or not (PRODUCT / '.venv/Scripts/python.exe').is_file(): self.skipTest('needs an installed copy on Windows')
         b = self.tmp / 'a browser.cmd'; b.write_text(f'@"{PY}" -c "import sys,urllib.request;urllib.request.urlopen(sys.argv[1]).read()" %1\n', encoding='utf-8'); env = dict(os.environ, BROWSER=str(b), PYTHONIOENCODING='utf-8')
         if len(launch.projects(PRODUCT.parent)) == 1: self.skipTest('one comic stands next to this copy; it would be opened')
-        p = subprocess.Popen(['cmd', '/d', '/c', str(PRODUCT / 'Start-Sandwich-Studio.cmd')], cwd=str(self.tmp), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace'); p.stdin.write(str(self.proj) + '\n'); p.stdin.flush(); port = self.channel(); until = time.time() + 25
+        p = subprocess.Popen(['cmd', '/d', '/c', str(PRODUCT / 'Start-Sandwich-Studio.cmd')], cwd=str(self.tmp), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
+        seen = []; threading.Thread(target=lambda: [seen.append(x) for x in p.stdout], daemon=True).start(); until = time.time() + 60  # no comic next to this copy: the first page (welcome) opens
+        while time.time() < until and not re.search(r'Address: http://127\.0\.0\.1:(\d+)/', ''.join(seen)): time.sleep(.2)
+        wp = int(re.search(r'Address: http://127\.0\.0\.1:(\d+)/', ''.join(seen)).group(1)); until = time.time() + 25
+        while time.time() < until and not launch.views(wp): time.sleep(.3)
+        self.assertEqual(launch.views(wp), 1, 'the browser asked for the first page')
+        c = http.client.HTTPConnection('127.0.0.1', wp, timeout=30); c.request('GET', '/', headers={'Host': f'127.0.0.1:{wp}'}); tok = re.search(r"STUDIO_SESSION='([0-9a-f]+)'", c.getresponse().read().decode()).group(1)
+        body = json.dumps({'path': str(self.proj)}).encode(); c.request('POST', '/human/open', body, {'Host': f'127.0.0.1:{wp}', 'X-Session': tok, 'Origin': f'http://127.0.0.1:{wp}', 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json', 'Content-Length': str(len(body))}); self.assertEqual(c.getresponse().status, 200); c.close()  # SIMULATED HUMAN: "Open it where it is"
+        port = self.channel(); until = time.time() + 25
         while time.time() < until and not launch.views(port): time.sleep(.3)
-        self.assertEqual(launch.views(port), 1, 'the browser asked for the page'); time.sleep(1); self.end(port); out = p.communicate(timeout=60)[0]; self.assertEqual(p.returncode, 0, out); self.assertIn('Your browser shows Sandwich Studio.', out); self.assertIn('My Comic', out)
+        self.assertEqual(launch.views(port), 1, 'the browser asked for the page'); time.sleep(1); self.end(port); p.wait(60); out = ''.join(seen); self.assertEqual(p.returncode, 0, out); self.assertIn('Your browser shows Sandwich Studio.', out); self.assertIn('My Comic', out)
         (self.tmp / 'A').mkdir(); (self.tmp / 'mark.cmd').write_text('@echo ran>"%~dp0ran.txt"\n')  # what Explorer passes for a dropped folder whose name has & and no space
         r = subprocess.run(f'cmd /d /c ""{PRODUCT / "Start-Sandwich-Studio.cmd"}" x\\A&mark"', cwd=str(self.tmp), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors='replace', timeout=60); self.assertEqual(r.returncode, 2); self.assertIn('Double-click this file instead', r.stdout); self.assertFalse((self.tmp / 'ran.txt').exists(), 'the rest of a name is never a command')
 
