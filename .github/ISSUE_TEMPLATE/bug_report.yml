@@ -6,20 +6,18 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you. Please write this as if it were public: issues stay with the repository if it is ever made public.
+        Thank you. This repository is public: everything you submit here is publicly visible.
         **Clean everything first**, also doctor output, error lines and logs: no story, dialogue, artwork, character or
         comic names, no connection code, token or key, no path with your user name (write `C:\Users\<you>\...`), no
         names or other personal details. The checkboxes at the end are your confirmation; they do not check the content.
-        This repository is private, and GitHub enforces fields marked as required only in public repositories:
-        please fill them in, and tick the boxes yourself.
-        Security problems: do not describe them in an issue. A private way to report them is not set up yet;
-        contact the repository owner directly, by a way you already use with them.
+        Security vulnerabilities: do not describe them in a public issue. Use GitHub's private vulnerability reporting
+        on the repository's Security tab if enabled, or contact the repository owner privately through an existing channel.
   - type: input
     id: version
     attributes:
       label: Installed version and identity
       description: 'In the program folder: `.venv\Scripts\python -m sandwich_studio version --install .` Copy "version", "identity" and "verified".'
-      placeholder: 0.4.0-beta.1, 6c5a3e32..., verified true
+      placeholder: 0.5.0-beta.1, 64e8405f..., verified true
     validations:
       required: true
   - type: dropdown

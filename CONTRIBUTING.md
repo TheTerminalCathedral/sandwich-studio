@@ -62,7 +62,7 @@ projects in the temp folder, and no Codex or paid service.
 7. **Close** the issue when the change is in a release that was tried, with a link to that release.
 
 A change to `studio/` always means a new version number, built and frozen in the order of `docs/MAINTENANCE.md`.
-Issues, pull requests and releases stay with the repository if it is ever made public: write them that way.
+This repository is public: write issues, pull requests, and release notes accordingly.
 
 Commits made locally use the owner's GitHub noreply address. A merge commit that GitHub makes carries the address of
 the owner's account as its author; the owner has accepted this, and history is not rewritten for it.
@@ -78,8 +78,8 @@ the owner's account as its author; the owner has accepted this, and history is n
 
 ## Security problems
 
-Do not describe a security problem in an issue. A private way to report one is not set up yet: contact the owner directly,
-by a way you already use with them. A working private way is required before any public release (`docs/MAINTENANCE.md`).
+Do not describe a security vulnerability in a public issue. Use GitHub's private vulnerability reporting on the repository's
+**Security** tab if enabled, or contact the repository owner privately through an existing channel.
 
 ## Releasing
 
