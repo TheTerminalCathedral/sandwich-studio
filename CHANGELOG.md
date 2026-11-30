@@ -1,11 +1,16 @@
 # Changelog and status
 
-Nothing has been released. Earlier versions were private candidates and are not part of this history.
+Sandwich Studio **`0.5.0-beta.1`** is published as a public GitHub pre-release. Earlier versions (`0.4.0-beta.1` and prior)
+were private beta candidates/pre-releases kept for historical provenance.
 
-## 0.5.0-beta.1 (in development, not released)
+## 0.5.0-beta.1 (public pre-release)
 
-A laboratory candidate. The new functions were tested only automatically, on Windows 11 x64, with simulated people and a
-stand-in for Codex. No real person and no real Codex have used this version.
+Identity `64e8405f62b5a07a2b03c18d9831ceb3df080ad9f88d513839e5a8b062840f4b` (305 files).
+ZIP SHA-256 `66059eaf3339669feac23102ab5d546936a223a31af54400efcf1e8aa12b8638`.
+
+Laboratory-qualified public pre-release. The new functions were tested automatically on Windows 11 x64 with simulated users
+and a deterministic stand-in for Codex. This release has not yet completed its intended real-user + real-Codex installation
+pilot.
 
 - **First page**: with no comic yet, the browser shows *Create a new comic* and *Continue an existing comic*. A new comic is
   made in a hidden folder and then given its name. *Other comic* in the Studio opens this page again; `open --welcome` too.
@@ -38,7 +43,7 @@ The four product findings of 0.4.0 below stay open: 0.5.0 does not change the co
 A real person and real Codex with this version; moving a comic between two physical PCs (tested only between separate
 folders on one PC); a reinstall of Windows; other machines.
 
-## 0.4.0-beta.1 (beta candidate, laboratory-qualified, not released)
+## 0.4.0-beta.1 (historical private pre-release)
 
 Identity `6c5a3e3279c998cee1d0f921e6d71c1a4eb6a53cf327bc6e5b8c8a4c99989718`.
 

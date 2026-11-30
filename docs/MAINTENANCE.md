@@ -25,9 +25,7 @@
   get the licence files approved again.
 - **History is permanent.** If something that must not be here was committed, stop and tell the owner before pushing anything.
   Deleting a file later does not remove it from the history.
-- **Going public** needs its own decision. Before it: read the complete history again, confirm that the language fingerprints in `studio/tests/` hold ordinary words only, check issues and pull requests, the settings,
-  a private way to report security problems, and everything the README says.
-- **Not set up yet: a private way to report security problems.** Private vulnerability reporting is not available for this
-  repository, and no contact address is published. It is required before any public release; until then, people who have
-  access contact the owner directly.
+- **Public repository and security reporting:** This repository is public. Do not describe security vulnerabilities in public
+  issues. Use GitHub's private vulnerability reporting on the repository's **Security** tab if enabled, or contact the
+  repository owner privately through an existing channel.
 - **Known findings** are in `../CHANGELOG.md`. Close one only with a test that shows it.
