@@ -132,7 +132,7 @@ def _path_ok(line, m):
 
 def problems(text, avoid=()):
     """[{kind, line, column}] for everything private this check recognizes. Line 0 is the title. Placeholders such as
-    C:\\Users\\<you>\\... pass; a name matches across spaces and line breaks."""
+    <drive>:\\Users\\<you>\\... pass; a name matches across spaces and line breaks."""
     found, lines, folded = [], text.split('\n'), fold(text)
     allowed = [(m.start(), m.end()) for a in ALLOWED for m in re.finditer(re.escape(fold(a)), folded)]
     def at(pos):

@@ -13,7 +13,7 @@ GHP = 'ghp_' + 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2'  # built here so that the 
 CODE = 'SC-' + '1A2B3C4D-' + '0123456789ABCDEF01234567'
 USER_PATH = 'C:' + '\\Users' + '\\Someone Private\\Desktop\\x.txt'
 TITLE = 'Bug: The welcome screen shows a raw value for an unknown folder'
-CLEAN = ('Steps to reproduce\n1. Start the Studio from C:\\Users\\<you>\\Sandwich Studio.\n2. Paste the path of an empty '
+CLEAN = ('Steps to reproduce\n1. Start the Studio from C:' '\\Users\\<you>\\Sandwich Studio.\n2. Paste the path of an empty '
          'synthetic folder into <my comic>.\n3. Press Check.\n\nWhat happened instead\nThe page shows a raw value instead of an '
          'explanation. Node.js in C:\\Program Files\\nodejs\\node.exe; pressing Home/End and users/groups are unrelated.\n')
 
@@ -66,7 +66,7 @@ class Feedback(unittest.TestCase):
         self.allow(); first = self.cast[0]['name'].split()[0]; story_cast = self.m['characters'][0]
         cases = {'path': USER_PATH, 'user folder': 'see \\Users\\someone\\Documents', 'e-mail address': 'write to someone.private' + '@' + 'example.org',
                  'token': 'it printed ' + GHP, 'connection code': 'the code was ' + CODE, 'key': '-----BEGIN RSA ' + 'PRIVATE KEY-----',
-                 'path ': '\\\\server\\share\\comics', 'path  ': '%USERPROFILE%\\Pictures', 'path   ': 'C:\\Users\\<you>\\OneDrive - Contoso Ltd\\Jane Doe Private',
+                 'path ': '\\\\server\\share\\comics', 'path  ': '%USERPROFILE%\\Pictures', 'path   ': 'C:' + r'\Users\<you>\OneDrive - Contoso Ltd\Jane Doe Private',
                  'path    ': 'C:/Users/<you>/../Jane Q Creator/Desktop'}
         names = [self.c['name'], re.sub(r'(?i)^the\s+', '', self.c['name']), self.c['id'], self.comic.name, self.cast[0]['name'], self.cast[0]['id'], self.pages[0],
                  first, first + "'s balloon", self.cast[0]['name'].split()[-1], story_cast['id'], self.m['draft_id'], self.m['project_title'], self.m['scenes'][0]['title'],
