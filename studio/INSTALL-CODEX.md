@@ -5,6 +5,9 @@ version were tested only automatically on Windows 11 x64, with simulated people 
 Codex. Commands run in PowerShell from the program folder (also called the product folder), unless a step says the home
 folder.
 
+For product feedback, follow rule 13 in `AGENTS.md`. The creator's explicit request to submit a specific report authorizes
+that issue only. Use the GitHub connection outside Studio and keep the comic and the program unchanged.
+
 ## Supported versions
 
 | Component | Version | How it is locked |

@@ -52,7 +52,9 @@ projects in the temp folder, and no Codex or paid service.
 
 1. **Triage**: the owner reads each new issue; the forms add `bug` or `enhancement`. Other labels, such as `needs-triage`
    or `pilot`, are used only after a separate decision creates them.
-   Can it be reproduced? A person submits issues in the browser; an agent that helps a creator never creates one.
+   Can it be reproduced? When a creator authorizes a specific public issue, Layer 2 checks for duplicates, cleans
+   the report and submits it using authorized GitHub CLI or API access. Follow [Codex feedback](docs/feedback/CODEX-FEEDBACK.md)
+   for the issue fields and labels. The browser forms remain available for people who submit their own feedback.
 2. **Branch**: `fix/<issue number>-<short-name>` or `feat/<issue number>-<short-name>`, from `main`.
 3. **Test first**: a regression test that fails before the change.
 4. **Pull request** with `Refs #<issue number>` (not *Fixes*, so the issue is not closed by the merge alone), and the checks

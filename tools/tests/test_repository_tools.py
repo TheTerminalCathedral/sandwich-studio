@@ -318,15 +318,22 @@ class Tools(unittest.TestCase):
         for f, boxes in (('bug_report.yml', 2), ('feature_request.yml', 1)):
             with self.subTest(f):
                 form = t('.github/ISSUE_TEMPLATE/' + f)
-                self.assertIn('type: checkboxes', form); self.assertIn('they do not check the content' if boxes == 2 else 'it does not check the content', form)
+                self.assertIn('type: checkboxes', form); self.assertIn('they do not check the content' if boxes == 2 else 'it does not check the content', ' '.join(form.split()))
                 box = form[form.index('type: checkboxes'):]
                 self.assertEqual(box.count('required: true'), boxes)
                 self.assertNotRegex(form, r'(?im)^\s*-\s*(yes|no|true|false|on|off)\s*$')  # YAML would read these as true or false
         self.assertIn('version --install', t('.github/ISSUE_TEMPLATE/bug_report.yml'))
 
-    def test_c3_the_guides_keep_codex_from_publishing_and_from_widening_its_sandbox(self):
+    def test_c3_the_guides_limit_submission_to_authorized_public_feedback(self):
         codex = (self.repo / 'docs/feedback/CODEX-FEEDBACK.md').read_text(encoding='utf-8')
-        for must in ('Never create the issue yourself, never sign in to GitHub, never send anything anywhere.',
+        for must in ('An explicit request to submit that specific report is sufficient.',
+                     'Creating a duplicate or commenting on another issue is outside this workflow.',
+                     'Check open and closed issues in `TheTerminalCathedral/sandwich-studio`.',
+                     'Return the issue number and URL.',
+                     'gh issue create --repo TheTerminalCathedral/sandwich-studio',
+                     'Never request, print or transmit tokens, passwords or connection codes in chat.',
+                     'to push source, merge, publish a release or change a project.',
+                     'does not authorize submission.',
                      'do not change your sandbox', 'Never switch the sandbox off or widen it just to write feedback.',
                      'Otherwise show it to me in the chat.', 'also the doctor output, the error lines and any log lines',
                      'no connection code, token, key or password', 'They do not check the'):
@@ -335,7 +342,14 @@ class Tools(unittest.TestCase):
         pilot = (self.repo / 'docs/feedback/PILOT-FEEDBACK.md').read_text(encoding='utf-8')
         self.assertIn('They never go into the repository.', pilot); self.assertIn('Codex keeps its usual sandbox.', pilot)
         flow = (self.repo / 'CONTRIBUTING.md').read_text(encoding='utf-8')
-        self.assertIn('merged with a merge commit', flow); self.assertIn('an agent that helps a creator never creates one', flow)
+        self.assertIn('merged with a merge commit', flow)
+        self.assertIn('When a creator authorizes a specific public issue', flow)
+        guidance = (self.repo / 'studio/AGENTS.md').read_text(encoding='utf-8')
+        self.assertIn('If the HUMAN explicitly asks you to submit a specific bug or feature', guidance)
+        self.assertIn('A diagnosed problem alone never authorizes submission.', guidance)
+        self.assertIn('Never** appoint a story source', guidance)
+        self.assertIn('approve SELECTED, appoint', guidance)
+        self.assertIn('no publishing comic material', guidance)
         self.assertIn('Push-Location -LiteralPath', codex); self.assertNotIn('in the program folder:', codex)  # Codex starts in the comic's folder, wherever it is
         for c in ('-B -m sandwich_studio version --install .', '-B -m sandwich_studio doctor --project $comic', "write each ' in it as ''"):
             self.assertIn(c, codex)
@@ -345,14 +359,16 @@ class Tools(unittest.TestCase):
         for f, want in (('bug_report.yml', ['bug']), ('feature_request.yml', ['enhancement'])):  # labels that exist; a missing one is not added
             with self.subTest(f):
                 labels = re.findall(r'(?m)^labels: \[(.*)\]$', t(f)); self.assertEqual([x.strip() for x in labels[0].split(',')], want)
-                self.assertIn('GitHub enforces fields marked as required only in public repositories', t(f))
+                self.assertIn('This repository is public', t(f))
         self.assertNotIn('needs-triage', t('bug_report.yml') + t('feature_request.yml'))
         self.assertNotIn('SECURITY.md', t('config.yml')); self.assertNotRegex(t('config.yml'), r'(?i)security')
-        self.assertIn('A private way to report them is not set up yet', t('bug_report.yml'))
-        self.assertIn('Not set up yet: a private way to report security problems.', (self.repo / 'docs/MAINTENANCE.md').read_text(encoding='utf-8'))
+        self.assertIn('submit a specific sanitized report', t('config.yml'))
+        self.assertIn('Security vulnerabilities: do not describe them in a public issue.', t('bug_report.yml'))
+        self.assertIn("private vulnerability reporting on the repository's **Security** tab if enabled",
+                      (self.repo / 'docs/MAINTENANCE.md').read_text(encoding='utf-8'))
         install = (self.repo / 'docs/INSTALL-FROM-RELEASE.md').read_text(encoding='utf-8')
-        for must in ('Expand-Archive -LiteralPath .\\sandwich-studio-<version>.zip -DestinationPath .', 'It does **not**\n   prove who made it', 'cd .\\sandwich-studio-<version>',
-                     'but it does not stop either'):  # Expand-Archive fills in an existing folder instead of stopping
+        for must in ('Expand-Archive -LiteralPath', 'independent proof of publisher identity',
+                     'Never extract over an existing program folder', 'Set-Location -LiteralPath'):
             self.assertIn(must, install)
 
     @unittest.skipUnless(importlib.util.find_spec('yaml'), 'PyYAML is not installed')

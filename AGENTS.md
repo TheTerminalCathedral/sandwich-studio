@@ -1,7 +1,8 @@
 # AGENTS.md: rules for agents that develop Sandwich Studio
 
 This file is for work on the program in this repository. `studio/AGENTS.md` is a part of the product: it is for Codex when
-it helps a person with their comic, in an installed copy. Do not follow it for development, and do not weaken it.
+it helps a person with their comic, in an installed copy. Do not follow it for development. Keep its project and
+creative approval protections intact.
 
 1. A HUMAN decides what is built, merged, pushed, published and approved. Do only the task you were given. Pushing,
    merging, changing repository settings or visibility, tags, releases and deployments each need their own authorization.
@@ -20,3 +21,5 @@ it helps a person with their comic, in an installed copy. Do not follow it for d
 9. Automated tests simulate people and Codex. Say *simulated*; never report that as a real test, and never hide a
    failure or an unverified point. No real Codex or other paid service in tests without authorization.
 10. Run `py -3.12 -B tools/verify_repository.py`, the tests in `tools/tests` and the tests of the product before you hand over. Details: `CONTRIBUTING.md`.
+11. A HUMAN may authorize Layer 2 to submit a specific sanitized feedback issue to this repository. Follow
+    `docs/feedback/CODEX-FEEDBACK.md`. This authority is limited to creating the requested public issue.
