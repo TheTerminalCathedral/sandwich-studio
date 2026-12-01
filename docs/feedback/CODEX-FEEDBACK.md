@@ -21,14 +21,16 @@ Releases downloaded earlier keep the guidance they shipped with.
   artwork, characters, names, paths or files; if a report would need one of them, I ask you first. You can say stop at
   any time." Your answer is kept in `Sandwich feedback\FEEDBACK-PERMISSION.txt`: its first line is exactly
   `Sandwich Studio feedback permission: ON` after a yes, or `Sandwich Studio feedback permission: OFF` after a no, then the
-  date and your words. If Codex may not write there with its usual settings, it shows you the text and you save the file
-  yourself. Until that file says `ON`, nothing is submitted. When it says `OFF`, Codex does not ask again.
+  date and your words. If Codex may not write there with its usual settings, it asks to write that one file with its own
+  approval prompt; if that is refused, it shows you the text to save. Until that file says `ON`, nothing is submitted.
+  When it says `OFF`, Codex does not ask again. A new conversation goes by the file: if your "no" or "stop" was never
+  saved, a new conversation asks again (no file) or keeps submitting (`ON`).
 - **Then without asking again.** Codex submits ordinary bug reports and feature requests, and short follow-ups with new,
   checked facts on its own issues, and tells you the number and link of each. The first time in a conversation it says
   that the permission is ON, its date, and which GitHub account it submits as. When it has more than three new issues in
   one conversation, it asks first.
-- **Stop at any time.** Say so, or change `ON` to `OFF` in that file. You may still ask for a specific report, or turn
-  one down: Codex then closes the issue it submitted, when you ask.
+- **Stop at any time.** Say so, or change `ON` to `OFF` in that file. To have one report submitted while it is `OFF`,
+  turn it `ON` again. You can turn any report down: Codex then closes the issue it submitted, when you ask.
 - **What it covers:** creating bug reports and feature requests in `TheTerminalCathedral/sandwich-studio`, and
   follow-ups on those issues, and closing one when you ask. **Never:** comic material, project files, backups, handoff packages, screenshots or logs;
   comments on other people's issues, labels other than the form's, pushes, branches, pull requests, merges or releases;
@@ -101,7 +103,7 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    link and create nothing. If you have a new, checked fact and it is one of your own issues, add one short comment.
    One issue per finding; never several that overlap.
 3. **Write and clean.** Use the form's title prefix, its headings and its label. Write the body in English to a file
-   outside the comic and outside any repository, for example in `Sandwich feedback`. Do not attest that the creator
+   outside the comic and outside any repository: in `Sandwich feedback` or the system temporary folder. Do not attest that the creator
    personally reviewed the text unless they did. The form's checkboxes are for people who use the browser forms.
 4. **Check.** From the program folder:
 
@@ -109,12 +111,14 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    .venv\Scripts\python -B -m sandwich_studio feedback check --draft "<draft file>" --title "Bug: <clean title>" --project "<comic folder>"
    ```
 
-   For a follow-up comment, give `--comment` instead of `--title`. Submit exactly that title and that file, and only when
-   it says `"ready": true`: the permission is `ON` and nothing private was recognized in the title or the draft. It checks
-   the names of every comic in the home folder, also first names of characters and names split over two lines. A problem
-   is given by line and column (line 0 is the title); rewrite it and check again. A draft inside a comic is refused. When
-   names cannot be read (a damaged comic), it is not ready: show the creator that one report and wait for their yes. Then
-   read every line yourself: the check cannot recognize story text, dialogue or descriptions of artwork.
+   For a follow-up comment, give `--comment` instead of `--title`. Read every line yourself: the check cannot recognize
+   story text, dialogue or descriptions of artwork. Then submit exactly that title and that file, only when it says
+   `"ready": true`: the permission beside the comic is `ON` and nothing private was recognized in the title or the draft.
+   It checks the names of every comic in the home folder, also first names of characters and names written with spaces,
+   line breaks, `-`, `_` or without accents. A problem is given by line and column (line 0 is the title); rewrite it and
+   check again. A draft inside a comic is refused. When it says `"human_may_allow": true`, only names are left (an
+   ordinary word that is also a name, or names that could not be read, for example of a damaged comic): show the creator
+   that one report; with their yes for it, Codex may submit it.
 5. **Access.** GitHub access is the creator's own: an existing GitHub CLI sign-in (`gh auth status`), or
    `gh auth login --hostname github.com --web`, done by them in the browser. Never request, print or transmit tokens,
    passwords or connection codes in chat, and never put one in the Studio, a project or a draft. Keep the normal sandbox:
@@ -129,5 +133,7 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
 
 7. **Report back** the issue number and link. If the network, the sandbox, a missing sign-in or a missing permission
    blocks it, say exactly what blocked it and the one step that would fix it (for example: "GitHub CLI is not signed in;
-   run `gh auth login --hostname github.com --web` yourself"). Keep the cleaned draft until it can be submitted. Without a
-   GitHub account, the creator can paste the draft into the browser form instead; that is a fallback, not the normal way.
+   run `gh auth login --hostname github.com --web` yourself"). Keep the cleaned draft until it can be submitted. The
+   creator's own steps, when missing: a GitHub account; GitHub CLI (`gh`), which they install themselves; then the sign-in
+   above. With an account but without `gh`, they can paste the checked draft into the browser form; that is a fallback,
+   not the normal way.

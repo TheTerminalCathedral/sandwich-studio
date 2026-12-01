@@ -51,7 +51,7 @@ class Feedback(unittest.TestCase):
 
     def test_nothing_may_be_submitted_before_the_one_time_permission_is_on(self):
         out = self.ready(CLEAN); self.assertEqual((out['permission'], out['ready'], out['problems']), ('missing', False, [])); self.assertIn('Do not submit', out['note'])
-        for first in (feedback.OFF, 'permission: ON', '', 'Sandwich Studio feedback permission: on please'):
+        for first in (feedback.OFF, 'permission: ON', '', 'Sandwich Studio feedback permission: on please', feedback.ON + 'LY WHEN ASKED', ' ' + feedback.ON + ' x'):
             with self.subTest(first=first):
                 self.allow(first); out = self.ready(CLEAN); self.assertEqual((out['permission'], out['ready']), ('off', False))
 
@@ -101,7 +101,16 @@ class Feedback(unittest.TestCase):
                 for args in (('--project', bad), ('--home', other)):
                     rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, *args); self.assertEqual(rc, 0, out)
                     self.assertFalse(out['ready'], out); self.assertIn('names could not be checked', json.dumps(out['problems'])); self.assertIn('show the HUMAN this one report', out['note'])
+                    self.assertTrue(out['human_may_allow'], out)
+                    rc, out = run('--draft', self.draft(CLEAN + f"Seen in {self.c['id']}.\n"), '--title', TITLE, *args)
+                    self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']], 'the names a damaged comic still shows are checked')
                 self.assertEqual(tree(bad), before)
+
+    def test_the_user_folder_name_of_the_comic_path_counts(self):
+        self.allow(); who = feedback.user_name(self.comic.resolve())
+        self.assertTrue(who, 'the temporary folder is under a user folder')
+        self.assertIn(' '.join(who.split()), feedback.terms(self.comic)[0])
+        out = self.ready(CLEAN + f'Seen on the computer of {who}.\n'); self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']], out)
 
     def test_a_draft_inside_the_comic_is_refused(self):
         self.allow(); d = self.draft(CLEAN, 'inside.md', where=self.comic)
@@ -138,12 +147,63 @@ class Feedback(unittest.TestCase):
                   'A security problem never goes into a public issue or comment', '`UNVERIFIED`', 'duplicate', '--comment',
                   'feedback check --draft <file> --title "<title>" --project <comic>', 'submit exactly that title and that file',
                   'nothing else: no other comments, labels, pushes, branches, pull requests, merges, releases or other repositories, and no change to a comic or an approval.',
-                  'Reporting a problem never authorizes fixing it.', 'no image generation, no credentials.', 'Never** appoint a story source', 'no publishing comic material'):
+                  'Reporting a problem never authorizes fixing it.', 'no image generation, no credentials.', 'Never** appoint a story source', 'no publishing comic material',
+                  'They are public and appear under your GitHub account.', 'keep drafts, and only the HUMAN reopens the question.', '"human_may_allow": true',
+                  'The first time in a conversation, say that the permission is ON, its date, and the GitHub account you submit as.',
+                  'use your own approval prompt to write exactly that one file', 'A first line that is neither ON nor OFF counts as OFF.'):
             self.assertIn(' '.join(s.split()), flat, s)
         self.assertIn('feedback check --draft F (--title T', ops); self.assertIn('feedback check', install); self.assertIn(feedback.PERMISSION, human)
         for s in ('A public issue tracker is not set up yet', 'explicitly asks you to submit a specific', 'A diagnosed problem alone never authorizes submission', 'in chat or project files'):
             self.assertNotIn(s, rules + install + human, s)
 
+
+    def test_the_permission_beside_the_comic_counts_and_a_home_without_comics_is_not_checked(self):
+        empty = self.tmp / 'empty home'; shutil.rmtree(empty, ignore_errors=True); (empty / feedback.FOLDER).mkdir(parents=True)
+        (empty / feedback.FOLDER / feedback.PERMISSION).write_text(feedback.ON + '\n', encoding='utf-8')
+        rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--home', empty); self.assertFalse(out['ready']); self.assertIn('no comic was checked', json.dumps(out['problems']))
+        self.allow(feedback.OFF)  # a recorded stop beside the comic is not bypassed with another --home
+        rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--project', self.comic, '--home', empty); self.assertEqual(out['permission'], 'off'); self.assertFalse(out['ready'])
+        self.allow()
+        rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--project', self.comic, '--home', empty); self.assertEqual((out['permission'], out['ready']), ('on', True), out)
+        odd = empty / 'Looks Like A Comic'; (odd / 'pages').mkdir(parents=True)
+        rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--project', self.comic, '--home', empty); self.assertFalse(out['ready']); self.assertIn('Looks Like A Comic', json.dumps(out['problems']))
+
+    def test_names_of_a_waiting_story_proposal_and_the_story_title_count(self):
+        self.allow(); other = self.tmp / 'proposal home'; shutil.rmtree(other, ignore_errors=True); c = other / 'With Proposal'; shutil.copytree(self.comic, c)
+        pid = 'P' + '0' * 22 + 'F'; d = c / 'sources' / 'story' / 'proposals' / pid; d.mkdir(parents=True)
+        m = dict(self.m, project_title='Quiet Harbour Secrets', draft_id='HARBOUR-DRAFT-Z', characters=[{'id': 'MAREN', 'name': 'Maren Holt', 'role': 'x'}], scenes=[{'id': 'SC09', 'title': 'Salt on the window'}])
+        (d / 'story-handoff.json').write_text(json.dumps(m), encoding='utf-8'); (d / 'PROPOSAL.json').write_text(json.dumps({'proposal_id': pid}), encoding='utf-8')
+        cfg = json.loads((c / 'sandwich-project.json').read_text(encoding='utf-8')); cfg.setdefault('studio', {}).setdefault('story', {})['title'] = 'Lantern Keepers Saga'
+        (c / 'sandwich-project.json').write_text(json.dumps(cfg), encoding='utf-8')
+        for n in ('Quiet Harbour Secrets', 'HARBOUR-DRAFT-Z', 'Maren', 'Holt', 'Salt on the window', 'Lantern Keepers Saga'):
+            with self.subTest(name=n):
+                rc, out = run('--draft', self.draft(CLEAN + f'It happened with {n}.\n'), '--title', TITLE, '--project', c, '--home', self.home)
+                self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']], out)
+
+
+class Rules(unittest.TestCase):
+    """The text rules of the check, without a comic."""
+    def kinds(self, text, names=()): return [p['kind'] for p in feedback.problems(text, list(names))]
+
+    def test_names_in_other_spellings_and_placeholders(self):
+        for s in ('Night-Harbor', 'Night%20Harbor', 'NightHarbor', 'night_harbor', 'NIGHT.HARBOR', 'Night\nHarbor', 'Nïght Härbor'):
+            self.assertEqual(self.kinds(s + ' broke.', ['Night Harbor']), ['name of a comic or the person'], s)
+        self.assertEqual(self.kinds('Paste it into <my comic>.', ['my comic']), []); self.assertTrue(self.kinds('Paste it into my comic.', ['my comic']))
+        self.assertEqual(self.kinds('Doctor output\nBug: x\nSandwich Studio and Codex', ['Doctor', 'Bug', 'Sandwich Studio', 'Codex']), [], 'the forms and the product never block')
+        self.assertTrue(self.kinds('The Doctor arrived.', ['Doctor']))
+
+    def test_paths(self):
+        for s in (r'~\Desktop\Tax Return\x.txt', r'$env:USERPROFILE\Documents', '$HOME/Documents/Private', r'..\..\Jane Personal\notes.txt',
+                  'C:' + r'\Users\<you> Jane Doe\Desktop', 'C:' + r'\Users\<you>\OneDrive - Contoso\Jane', 'C:/Users/<you>/../Jane Q/Desktop'):
+            self.assertIn('path', self.kinds(s), s)
+        for s in ('C:' + r'\Users\<you>\...', 'C:' + r'\Users\<you>\Sandwich Studio.', r'..\<my comic>', r'C:\Program Files\nodejs\node.exe', 'press Home/End', 'users/groups'):
+            self.assertEqual(self.kinds(s), [], s)
+
+    def test_the_user_name_comes_only_from_the_root_users_folder(self):
+        from pathlib import PureWindowsPath as W
+        self.assertEqual(feedback.user_name(W('C:' + r'\Users\Jane\Documents\Home\Sandwich Studio\X')), 'Jane')
+        self.assertEqual(feedback.user_name(W('c:' + r'\users\Jane\x')), 'Jane')
+        self.assertIsNone(feedback.user_name(W(r'D:\Comics\Home\Sandwich Studio\X')))
 
 if __name__ == '__main__':
     unittest.main()

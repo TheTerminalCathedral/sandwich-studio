@@ -6,9 +6,12 @@ never decides that a report should be made; it only says whether a checked title
 `ready` is true only when the creator's one-time permission is ON, the title (for an issue) has the form's prefix, and
 the title and body contain nothing that this check recognizes as private: paths, the user's folder name, the names, ids,
 folders and story titles of the comics, their character, scene and page names, connection codes, tokens, keys and e-mail
-addresses. When any of those names cannot be read, it is not ready (it fails closed). Passing it does not prove that
-the text is clean: it cannot recognize story text, dialogue or descriptions of artwork, and Codex still reads every line."""
-import json, re
+addresses. Names match across spaces, line breaks, - _ . + and %20, without accents and case; the forms' own headings,
+the title prefixes and the product's names never block. When any of those names cannot be read, or no comic is found,
+it is not ready (it fails closed). Names of one or two letters, names in earlier story versions and the folders above
+the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
+dialogue or descriptions of artwork, and Codex still reads every line."""
+import json, re, unicodedata
 from pathlib import Path
 from .handoff import NOT_RECORDED, RULES, HandoffError, Reader, is_unknown, need
 
@@ -24,6 +27,14 @@ HOME_PATH = re.compile(r'(?i)(?<![A-Za-z0-9])(?:[\\/](?:Users|home)[\\/]|(?:User
 PLACEHOLDER = re.compile(r'<[^<>\\/\r\n]*>(?:[\\/](?:<[^<>\\/\r\n]*>|\.\.\.|Sandwich (?:Studio|feedback|backups|handoffs)'
                          r'|sandwich-studio-[A-Za-z0-9.<>-]*|\.venv|Scripts|python(?:\.exe)?|studio\.ps1))*[\\/]?(?=$|\s|[.,;:)\'"`](?:\s|$))')
 SYSTEM = re.compile(r'(?i)^[A-Za-z]:[\\/](?:Program Files(?: \(x86\))?|Windows)(?:[\\/]|$)')
+OTHER_PATHS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:~[\\/]|\$(?:env:)?(?:USERPROFILE|HOME|HOMEPATH|APPDATA|LOCALAPPDATA|ONEDRIVE)\b|(?:\.\.[\\/])+(?!<))[^\s"\'`<>|]*')
+SEP = r'(?:[\s_.+-]|%20)*'  # Night Harbor, Night-Harbor, Night_Harbor, Night%20Harbor, NightHarbor
+ALLOWED = ('Bug:', 'Feature:', 'Sandwich Studio', 'Sandwich feedback', 'Sandwich backups', 'Sandwich handoffs', 'Codex', 'Layer 1', 'Layer 2',
+           'Installed version and identity', 'Where the program came from', 'Windows, Python and Node.js versions', 'Steps to reproduce',
+           'What you expected', 'What happened instead', 'Doctor output', 'Was Codex involved?', 'Does it happen again?', 'The problem',
+           'What you would like', 'Acceptance criteria', 'Who decides in your proposal?', 'What it must never do', 'What you do today instead',
+           'Version you use')  # the forms' own words: a name equal to one of them cannot block a report
+NAMES_ONLY = ('name of a comic or the person', 'names could not be checked')
 ARTICLE = re.compile(r'(?i)^(?:the|a|an)\s+')
 
 
@@ -37,9 +48,30 @@ def permission(home):
 
 
 def comics(home):
-    """The comic folders directly in the home folder (a folder with sandwich-project.json), as the launcher sees them."""
-    try: return sorted(d for d in Path(home).iterdir() if d.is_dir() and not d.name.startswith('.') and d.name.casefold() not in SPECIAL and (d / 'sandwich-project.json').is_file())
-    except OSError: return []
+    """(the comic folders directly in the home folder, as the launcher sees them, and folders that look like a comic but
+    have no readable project file). A program folder is not a comic."""
+    found, odd = [], []
+    try: entries = sorted(Path(home).iterdir())
+    except OSError: return [], ['the home folder']
+    for d in entries:
+        try:
+            if not d.is_dir() or d.name.startswith('.') or d.name.casefold() in SPECIAL or (d / 'DISTRIBUTION_MANIFEST.json').exists(): continue
+            if (d / 'sandwich-project.json').is_file(): found.append(d)
+            elif any((d / x).exists() for x in ('sources', 'pages', 'assets', 'work-orders', 'cache')): odd.append(f'folder "{d.name}"')
+        except OSError: odd.append('a folder')
+    return found, odd
+
+
+def user_name(p):
+    """The user folder's name, only from <drive>\\Users\\<name> or /home/<name> at the root."""
+    parts = Path(p).parts
+    if len(parts) > 2 and parts[1].casefold() in ('users', 'home') and parts[0].upper() in ('/',) + tuple(f'{c}:\\' for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'): return parts[2]
+    return None
+
+
+def fold(s):
+    """Same length, accents and case removed: Ottilié and OTTILIE are both ottilie."""
+    return ''.join((unicodedata.normalize('NFKD', c)[:1] or c).casefold()[:1] or c for c in s)
 
 
 def _story_names(m, out, people):
@@ -54,10 +86,8 @@ def _story_names(m, out, people):
 def terms(project):
     """(names, unread): names that identify the comic or the person, and what could not be read. Read only with the
     write-free reader of the handoff; when the comic cannot be read as a whole, its project file is read alone."""
-    p = Path(project).resolve(); out, unread, people = [p.name], [], []
-    parts = [x.casefold() for x in p.parts]
-    for key in ('users', 'home'):
-        if key in parts and parts.index(key) + 1 < len(p.parts) - 1: out.append(p.parts[parts.index(key) + 1])
+    p = Path(project).resolve(); out, unread, people = [p.name, user_name(p)], [], []
+    if p.parent.name.casefold() != 'sandwich studio': out.append(p.parent.name)  # the home folder's own name
     try:
         r = Reader(p); c = r.comic(); st = r.config.get('studio') if isinstance(r.config.get('studio'), dict) else {}
         out += [c['name'], c['id']]
@@ -95,14 +125,16 @@ def terms(project):
 
 def _path_ok(line, m):
     if SYSTEM.match(m.group(0)): return True  # C:\Program Files\nodejs\... names no person
-    rest = line[m.end():]
-    return m.group(0).rstrip('\\/').casefold().endswith(('users', 'home')) and PLACEHOLDER.match(rest) is not None
+    rest = line[m.end():]; pm = PLACEHOLDER.match(rest)
+    if not (m.group(0).rstrip('\\/').casefold().endswith(('users', 'home')) and pm): return False
+    return re.match(r'\s+(?:[^\s\\/]+\s+){0,4}[^\s\\/]*[\\/]', rest[pm.end():]) is None  # not: <you> Jane Doe\Desktop
 
 
 def problems(text, avoid=()):
     """[{kind, line, column}] for everything private this check recognizes. Line 0 is the title. Placeholders such as
     C:\\Users\\<you>\\... pass; a name matches across spaces and line breaks."""
-    found, lines = [], text.split('\n')
+    found, lines, folded = [], text.split('\n'), fold(text)
+    allowed = [(m.start(), m.end()) for a in ALLOWED for m in re.finditer(re.escape(fold(a)), folded)]
     def at(pos):
         n = text.count('\n', 0, pos); return n + 1, pos - (text.rfind('\n', 0, pos) + 1) + 1
     for n, line in enumerate(lines, 1):
@@ -110,12 +142,13 @@ def problems(text, avoid=()):
             for m in rx.finditer(line):
                 if kind == 'path' and _path_ok(line, m): continue
                 found.append({'kind': kind, 'line': n, 'column': m.start() + 1})
-        for rx, kind in ((EMAIL, 'e-mail address'), (HOME_PATH, 'user folder')):
+        for rx, kind in ((EMAIL, 'e-mail address'), (HOME_PATH, 'user folder'), (OTHER_PATHS, 'path')):
             for m in rx.finditer(line): found.append({'kind': kind, 'line': n, 'column': m.start() + 1})
     for t in avoid:
-        rx = r'(?i)(?<![^\W_])' + r'\s+'.join(re.escape(w) for w in t.split()) + r'(?![^\W_])'
-        for m in re.finditer(rx, text):
+        rx = r'(?<![^\W_])' + SEP.join(re.escape(w) for w in fold(t).split()) + r'(?![^\W_])'
+        for m in re.finditer(rx, folded):
             if text[m.start() - 1:m.start()] == '<' and text[m.end():m.end() + 1] == '>': continue  # the placeholder <my comic>
+            if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
             ln, col = at(m.start()); found.append({'kind': 'name of a comic or the person', 'line': ln, 'column': col})
     seen, out = set(), []
     for x in sorted(found, key=lambda x: (x['line'], x['column'], x['kind'])):
@@ -133,10 +166,13 @@ def check(draft, project=None, home=None, title=None, comment=False):
     need(project is None or Path(project).is_dir(), 'PROJECT_NOT_FOUND: there is no comic folder there. Nothing was changed.')
     need(home is not None or project is not None, 'USAGE: give --project (the comic) or --home (the folder that holds "Sandwich feedback"). Nothing was changed.')
     home = Path(home).resolve() if home is not None else Path(project).resolve().parent
-    found, names, unread = [], set(), []
-    for c in {*comics(home), *([Path(project).resolve()] if project is not None else [])}:
+    found, names = [], set()
+    beside, unread = comics(home)
+    every = sorted({*beside, *([Path(project).resolve()] if project is not None else [])})
+    if not every: unread.append('no comic was checked')
+    for c in every:
         if d.resolve().is_relative_to(c): found.append({'kind': 'the draft is inside a comic; keep it outside', 'line': 0, 'column': 0})
-        n, u = terms(c); names.update(n); unread += [f'{x} of comic folder {len(unread) + 1}' for x in u]
+        n, u = terms(c); names.update(n); unread += [f'{x} of "{c.name}"' for x in u]
     if comment: need(title is None, 'USAGE: a comment has no title. Nothing was changed.')
     elif title is None: found.append({'kind': 'no title was checked: give the exact issue title with --title', 'line': 0, 'column': 0})
     else:
@@ -145,20 +181,23 @@ def check(draft, project=None, home=None, title=None, comment=False):
         found += [dict(x, line=0) for x in problems(title, sorted(names))]
     found += problems(text, sorted(names))
     if unread: found.append({'kind': 'names could not be checked: ' + ', '.join(sorted(set(unread))), 'line': 0, 'column': 0})
-    allowed = permission(home); ready = allowed == 'on' and not found
-    note = ('ready: the permission is ON and this check found nothing private. Submit exactly this title and this file. Read every line yourself first; this check cannot recognize story text, dialogue or descriptions of artwork.'
+    allowed = permission(Path(project).resolve().parent if project is not None else home)  # the creator's answer beside the comic counts
+    ready = allowed == 'on' and not found
+    may = allowed == 'on' and bool(found) and all(x['kind'].startswith(NAMES_ONLY) for x in found)
+    note = ('ready: the permission is ON and this check found nothing private. Submit exactly this title and this file. Read every line yourself before submitting; this check cannot recognize story text, dialogue or descriptions of artwork.'
             if ready else 'Do not submit. The creator has not turned on the feedback permission (docs/feedback/CODEX-FEEDBACK.md).' if allowed != 'on'
-            else 'Do not submit yet. Rewrite what is listed (line 0 is the title) and check again. If names could not be checked, show the HUMAN this one report and submit only after their yes.')
-    return {'permission': allowed, 'kind': 'comment' if comment else 'issue', 'problems': found, 'ready': ready, 'note': note}
+            else 'Do not submit yet. Rewrite what is listed (line 0 is the title) and check again. Only names are left (human_may_allow): if a name is an ordinary word you cannot avoid, or names could not be checked, show the HUMAN this one report; with their yes for it, you may submit it.'
+            if may else 'Do not submit yet. Rewrite what is listed (line 0 is the title) and check again.')
+    return {'permission': allowed, 'kind': 'comment' if comment else 'issue', 'problems': found, 'ready': ready, 'human_may_allow': may, 'note': note}
 
 
 def register(sub):
     fp = sub.add_parser('feedback', help='check a product feedback draft before it is submitted (reads only)').add_subparsers(dest='sub', required=True)
     x = fp.add_parser('check', help='is the permission ON, and do the title and draft contain anything private this check recognizes?')
-    x.add_argument('--draft', required=True, help='the issue body or the comment, as a UTF-8 file outside the comic')
+    x.add_argument('--draft', required=True, help='the issue body or the comment, as a UTF-8 file outside the comic (in "Sandwich feedback" or the system temporary folder)')
     g = x.add_mutually_exclusive_group(); g.add_argument('--title', help='the exact issue title'); g.add_argument('--comment', action='store_true', help='the draft is a follow-up comment')
     x.add_argument('--project', help='the comic the report comes from')
-    x.add_argument('--home', help='the folder that holds the comics and "Sandwich feedback" (default: the folder that holds the comic)')
+    x.add_argument('--home', help='the folder that holds the comics and "Sandwich feedback" (default: the folder that holds the comic; with --project, the permission is always read beside the comic)')
 
 
 def run(a):

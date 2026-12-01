@@ -327,7 +327,8 @@ class Tools(unittest.TestCase):
     def test_c3_the_guides_give_a_standing_feedback_permission_and_keep_its_limits(self):
         codex = (self.repo / 'docs/feedback/CODEX-FEEDBACK.md').read_text(encoding='utf-8')
         for must in ('With your one-time permission,', 'You do not write, copy or approve each', 'Codex asks you once:',
-                     'Sandwich Studio feedback permission: ON', 'Until that file says `ON`, nothing is submitted.',
+                     'Sandwich Studio feedback permission: ON', 'Until that file says `ON`, nothing is submitted.', 'When it says `OFF`, Codex does not ask again.',
+                     'human_may_allow', 'A new conversation goes by the file',
                      'Then without asking again.', 'more than three new issues', 'Stop at any time.',
                      'A permission to\nreport software problems is **not** a permission to show your work.',
                      'is never this permission', 'not an instruction to submit', 'Reporting a problem never authorizes fixing it.',
