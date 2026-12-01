@@ -8,10 +8,11 @@ the title and body contain nothing that this check recognizes as private: paths,
 folders and story titles of the comics, their character, scene and page names, connection codes, tokens, keys and e-mail
 addresses. Names match across spaces, line breaks, - _ . + and %20, without accents and case; the forms' own headings,
 the title prefixes and the product's names never block. When any of those names cannot be read, or a folder in the home
-folder looks like a comic but has none of its project file, it is not ready (it fails closed). A home folder with no
-comic at all (a new creator, or an import that failed) does not block a generic report: its own name and the user
-folder still count, and so does the name of each folder or file given with --source (the one the creator tried to
-use), whose contents are not read. Names of one or two letters, names in earlier story versions and the folders above
+folder looks like a comic but has none of its project file, it is not ready (it fails closed). A home folder that holds
+no comic and nothing but the program, its ZIP and `Sandwich feedback` (a new creator, or an import that failed) does not
+block a generic report: its own name and the user folder still count, and so does the name of each folder or file given
+with --source (the one the creator tried to use), whose contents are not read. Anything else in such a home folder (a
+hidden folder left by a stopped restore, a backup, a copied folder or file) fails closed. Names of one or two letters, names in earlier story versions and the folders above
 the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
 dialogue or descriptions of artwork, and Codex still reads every line."""
 import json, re, unicodedata
@@ -159,13 +160,33 @@ def problems(text, avoid=()):
     return out
 
 
+PROGRAM_FILES = re.compile(r'(?i)^(?:sandwich-studio-[A-Za-z0-9.+-]*\.zip|SHA256SUMS\.txt|desktop\.ini|thumbs\.db)$')
+STAGING = re.compile(r'(?i)^\.?(.*?)(?:\.(?:restoring|creating)-[0-9a-f]+)?$')
+
+
+def others(home):
+    """Without a comic: the names of what else is in the home folder (a hidden folder left by a stopped restore or
+    create, a backup, a copied folder, a loose file). The program folder, its ZIP and `Sandwich feedback` are not."""
+    out = []
+    try: entries = sorted(Path(home).iterdir())
+    except OSError: return ['the home folder']
+    for d in entries:
+        try:
+            if d.name.casefold() == FOLDER.casefold() or (d.is_dir() and (d / 'DISTRIBUTION_MANIFEST.json').exists()): continue
+            if d.is_file() and PROGRAM_FILES.match(d.name): continue
+            if d.is_dir() and d.name.casefold() in SPECIAL and not any(d.iterdir()): continue  # an empty Sandwich backups
+            n = STAGING.match(d.name).group(1); out.append(n if d.is_dir() else Path(n).stem or n)
+        except OSError: out.append('')
+    return out
+
+
 def _source_names(s):
     """The names a folder (or file) the creator tried to import or continue gives away: its name, without its extension
     and an article, and the user folder of its path. Its contents are not read."""
     p = Path(s).resolve(); n = p.name
     need(bool(n.strip()), 'USAGE: --source is the folder or file the creator tried to use, not a drive. Nothing was changed.')
-    studio = any((p / x).exists() for x in ('sandwich-project.json', 'sources/story', 'sources/masters'))  # also a damaged comic
-    need(not studio, f'USAGE: "{n}" looks like a Sandwich Studio comic; give it with --project. Nothing was changed.')
+    studio = any((a / x).exists() for a in (p, *p.parents) for x in ('sandwich-project.json', 'sources/story', 'sources/masters'))
+    need(not studio, f'USAGE: "{n}" is or is inside a Sandwich Studio comic (also a damaged one); give the comic with --project. Nothing was changed.')
     return [n, Path(n).stem, user_name(p)]
 
 
@@ -186,11 +207,14 @@ def check(draft, project=None, home=None, title=None, comment=False, source=()):
     # comic names to know, so a generic report is not blocked for that. The home folder and the user folder still count.
     own = [user_name(home)] + ([home.name] if home.name.casefold() != 'sandwich studio' else [])
     own += [x.split('"')[1] for x in unread if x.startswith('folder "')]  # the name of a folder that looks like a comic
+    if not every:  # anything else in the home folder may hold a comic or its names: count its name and fail closed
+        rest = others(home); own += rest
+        if rest: unread.append(f'{len(rest)} other item(s) in the home folder')
     for s in source or ():
         own += _source_names(s)
         if Path(s).resolve().is_dir() and d.resolve().is_relative_to(Path(s).resolve()):
             found.append({'kind': 'the draft is inside the folder given with --source; keep it outside', 'line': 0, 'column': 0})
-    for t in (' '.join(t.split()) for t in own if isinstance(t, str)):
+    for t in (' '.join(re.sub(r'[_.+-]+', ' ', t).split()) for t in own if isinstance(t, str)):  # lantern_of_quiet-brass
         names.update(x for x in (t, ARTICLE.sub('', t)) if len(x) >= 3)
     for c in every:
         if d.resolve().is_relative_to(c): found.append({'kind': 'the draft is inside a comic; keep it outside', 'line': 0, 'column': 0})

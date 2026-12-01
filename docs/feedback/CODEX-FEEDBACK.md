@@ -114,7 +114,7 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
 
    For a follow-up comment, give `--comment` instead of `--title`. Read every line yourself: the check cannot recognize
    story text, dialogue or descriptions of artwork. Then submit exactly that title and that file, only when it says
-   `"ready": true`: the permission beside the comic is `ON` and nothing private was recognized in the title or the draft.
+   `"ready": true`: the permission beside the comic (or in `--home`) is `ON` and nothing private was recognized in the title or the draft.
    It checks the names of every comic in the home folder, also first names of characters and names written with spaces,
    line breaks, `-`, `_` or without accents. A problem is given by line and column (line 0 is the title); rewrite it and
    check again. A draft inside a comic is refused. When it says `"human_may_allow": true`, only names are left (an
@@ -122,10 +122,12 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    that one report; with their yes for it, Codex may submit it.
 
    **No comic yet** (a new creator, or an import that failed): give `--home "<home folder>"` instead of `--project`, and
-   `--source "<folder>"` for each folder or file the creator tried to import or continue. A home folder without any
-   comic does not block a generic report; the home folder's name, the user folder and the name of each `--source` still
-   count, and the contents of a `--source` are not read, so copy nothing from it into the report. A folder in the home
-   folder that looks like a comic but has no project file still fails closed (`"human_may_allow"`).
+   `--source "<folder>"` for each folder or file the creator tried to import or continue. A home folder that holds no
+   comic and nothing but the program, its ZIP and `Sandwich feedback` does not block a generic report; the home folder's
+   name, the user folder and the name of each `--source` still count, and the contents of a `--source` are not read, so
+   copy nothing from it into the report. Anything else in such a home folder (a hidden folder left by a stopped restore,
+   a backup, a copied folder or file) still fails closed (`"human_may_allow"`), and so does a folder that looks like a
+   comic without its project file. With `--home`, the permission is read in that home folder.
 5. **Access.** GitHub access is the creator's own: an existing GitHub CLI sign-in (`gh auth status`), or
    `gh auth login --hostname github.com --web`, done by them in the browser. Never request, print or transmit tokens,
    passwords or connection codes in chat, and never put one in the Studio, a project or a draft. Keep the normal sandbox:

@@ -199,9 +199,41 @@ class Feedback(unittest.TestCase):
                 out = go(text=body + 'Copied old comic\n'); self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']]); shutil.rmtree(o)
         damaged = self.tmp / 'new creator' / 'Broken Studio Comic'; shutil.copytree(self.comic, damaged); (damaged / 'sandwich-project.json').unlink()
         for src in (damaged, self.comic):
-            rc, err = run('--draft', d, '--title', t, '--home', new, '--source', src); self.assertEqual(rc, 2); self.assertIn('give it with --project', err)
+            rc, err = run('--draft', d, '--title', t, '--home', new, '--source', src); self.assertEqual(rc, 2); self.assertIn('give the comic with --project', err)
         rc, out = run('--draft', d, '--title', t, '--project', damaged); self.assertFalse(out['ready'], 'a damaged comic named as the project stays closed')
         self.assertEqual(go()['ready'], True, 'and the home folder is still fine afterwards')
+        for inside in (damaged / 'pages', damaged / 'sandwich-studio.css'):
+            rc, err = run('--draft', d, '--title', t, '--home', new, '--source', inside); self.assertEqual(rc, 2, 'not inside a comic either')
+        (damaged / 'sandwich-project.json').write_text('{}', encoding='utf-8')
+        rc, err = run('--draft', d, '--title', t, '--home', new, '--source', damaged / 'pages'); self.assertEqual(rc, 2); self.assertIn('give the comic with --project', err)
+
+    def test_a_home_without_a_comic_is_clean_only_when_it_holds_nothing_but_the_program(self):
+        t, body = 'Bug: The import stops for a folder from another program', 'The import of a folder from another program stops without an explanation.\n'
+        new = self.tmp / 'Quiet Harbor Home'; shutil.rmtree(new, ignore_errors=True); box = new / feedback.FOLDER; box.mkdir(parents=True)
+        (box / feedback.PERMISSION).write_text(feedback.ON + '\n', encoding='utf-8'); d = box / 'draft.md'
+        (new / 'sandwich-studio-0.5.0-beta.2').mkdir(); (new / 'sandwich-studio-0.5.0-beta.2' / 'DISTRIBUTION_MANIFEST.json').write_text('{}', encoding='utf-8')
+        (new / 'sandwich-studio-0.5.0-beta.2.zip').write_bytes(b'zip'); (new / 'Sandwich backups').mkdir()
+        def go(text=body, *more):
+            d.write_text(text, encoding='utf-8'); rc, out = run('--draft', d, '--title', t, '--home', new, *more); self.assertEqual(rc, 0, out); return out
+        self.assertTrue(go()['ready'], 'the program, its ZIP and an empty backups folder are not creator items')
+        who = feedback.user_name(new.resolve()); self.assertTrue(who)
+        for text, more in ((body + 'Seen in quiet harbor home.\n', ()), (body + f'Seen by {who}.\n', ()),
+                           (body + 'From quillon vex.\n', ('--source', '/home/Quillon Vex/Old Work')),
+                           (body + 'It was Night Harbor.\n', ('--source', self.tmp / 'Night_Harbor.cbz')),
+                           (body + 'It was Brass Kettle.\n', ('--source', self.tmp / 'The Brass Kettle'))):
+            with self.subTest(text=text[-25:]): out = go(text, *more); self.assertFalse(out['ready'], out); self.assertIn('name of a comic or the person', json.dumps(out['problems']))
+        for name, make in (('.Ottilie Saga.restoring-abcd1234', lambda p: (p / 'sources/story').mkdir(parents=True)),
+                           ('.Ottilie Saga.creating-1234abcd', lambda p: p.mkdir()),
+                           ('Sandwich backups/Ottilie Saga 2026-11-30.zip', lambda p: p.write_bytes(b'zip')),
+                           ('Ottilie Saga', lambda p: (p / 'chapters').mkdir(parents=True)),
+                           ('Ottilie Saga.cbz', lambda p: p.write_bytes(b'x'))):
+            with self.subTest(name=name):
+                p = new / name; make(p)
+                out = go(); self.assertEqual((out['ready'], out['human_may_allow']), (False, True), out)
+                if not name.startswith('Sandwich backups'):
+                    out = go(body + 'Ottilie Saga\n'); self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']])
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+        self.assertTrue(go()['ready'])
 
     def test_names_of_a_waiting_story_proposal_and_the_story_title_count(self):
         self.allow(); other = self.tmp / 'proposal home'; shutil.rmtree(other, ignore_errors=True); c = other / 'With Proposal'; shutil.copytree(self.comic, c)
