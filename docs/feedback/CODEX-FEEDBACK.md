@@ -122,11 +122,13 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    that one report; with their yes for it, Codex may submit it.
 
    **No comic yet** (a new creator, or an import that failed): give `--home "<home folder>"` instead of `--project`, and
-   `--source "<folder>"` for each folder or file the creator tried to import or continue. A home folder that holds no
-   comic and nothing but the program, its ZIP and `Sandwich feedback` does not block a generic report; the home folder's
+   `--source "<folder>"` for each folder or file the creator tried to import or continue. When the creator has a
+   Sandwich Studio comic anywhere, always use `--project` with it instead. A home folder that holds no comic and nothing
+   but the program (a program folder that verifies against its own manifest, with nothing added), its release ZIP and
+   `Sandwich feedback` does not block a generic report; the home folder's
    name, the user folder and the name of each `--source` still count, and the contents of a `--source` are not read, so
    copy nothing from it into the report. Anything else in such a home folder (a hidden folder left by a stopped restore,
-   a backup, a copied folder or file) still fails closed (`"human_may_allow"`), and so does a folder that looks like a
+   a backup, a copied folder or file, a link) still fails closed (`"human_may_allow"`), and so does a folder that looks like a
    comic without its project file. With `--home`, the permission is read in that home folder.
 5. **Access.** GitHub access is the creator's own: an existing GitHub CLI sign-in (`gh auth status`), or
    `gh auth login --hostname github.com --web`, done by them in the browser. Never request, print or transmit tokens,

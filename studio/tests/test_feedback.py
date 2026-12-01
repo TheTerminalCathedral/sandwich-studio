@@ -23,6 +23,19 @@ def run(*args):
     return r.returncode, (json.loads(r.stdout) if r.returncode == 0 else r.stderr)
 
 
+def program(folder):
+    """A tiny synthetic release folder that verifies against its own manifest (version.identity)."""
+    import hashlib
+    files = {'package.json': b'{"version": "0.5.0-beta.2"}', 'README.md': b'synthetic program'}
+    folder.mkdir(parents=True); lines, listed = [], []
+    for rel, b in files.items():
+        (folder / rel).write_bytes(b); h = hashlib.sha256(b).hexdigest(); lines.append(f'{rel}\t{len(b)}\t{h}\n'); listed.append({'path': rel, 'sha256': h, 'bytes': len(b)})
+    m = {'files': listed, 'candidate_identity': {'value': hashlib.sha256(''.join(sorted(lines)).encode()).hexdigest()}}
+    (folder / 'DISTRIBUTION_MANIFEST.json').write_text(json.dumps(m), encoding='utf-8')
+    (folder / '.venv').mkdir(); (folder / '.venv' / 'pyvenv.cfg').write_text('x', encoding='utf-8')
+    return folder
+
+
 class Feedback(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -167,13 +180,15 @@ class Feedback(unittest.TestCase):
         rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--project', self.comic, '--home', empty); self.assertEqual((out['permission'], out['ready']), ('on', True), out)
         odd = empty / 'Looks Like A Comic'; (odd / 'pages').mkdir(parents=True)
         rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--project', self.comic, '--home', empty); self.assertFalse(out['ready']); self.assertIn('Looks Like A Comic', json.dumps(out['problems']))
+        rc, out = run('--draft', self.draft(CLEAN + 'Seen in looks like a comic.\n'), '--title', TITLE, '--project', self.comic, '--home', empty)
+        self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']], 'the name of a folder that looks like a comic counts')
 
     def test_a_creator_without_a_comic_can_report_a_generic_problem_and_nothing_unknown_goes(self):
         """The onboarding case: no Studio comic yet, a legacy comic elsewhere that could not be imported."""
         t, body = 'Feature: Support importing legacy comic projects', ('A new creator attempted to import a comic created outside Sandwich Studio. The current version '
                                                                        'does not support this source format. Please provide a supported migration workflow.\n')
         new = self.tmp / 'new creator' / 'Sandwich Studio'; shutil.rmtree(new.parent, ignore_errors=True); box = new / feedback.FOLDER; box.mkdir(parents=True)
-        (new / 'sandwich-studio-0.5.0-beta.2' / 'pages').mkdir(parents=True); (new / 'sandwich-studio-0.5.0-beta.2' / 'DISTRIBUTION_MANIFEST.json').write_text('{}', encoding='utf-8')
+        program(new / 'sandwich-studio-0.5.0-beta.2')
         legacy = self.tmp / 'new creator' / 'Lantern Of Quiet Brass'; (legacy / 'chapters').mkdir(parents=True); (legacy / 'chapters' / 'one.txt').write_text('synthetic', encoding='utf-8')
         d = box / 'draft.md'; d.write_text(body, encoding='utf-8')
         def go(*more, text=body, title=t):
@@ -211,7 +226,7 @@ class Feedback(unittest.TestCase):
         t, body = 'Bug: The import stops for a folder from another program', 'The import of a folder from another program stops without an explanation.\n'
         new = self.tmp / 'Quiet Harbor Home'; shutil.rmtree(new, ignore_errors=True); box = new / feedback.FOLDER; box.mkdir(parents=True)
         (box / feedback.PERMISSION).write_text(feedback.ON + '\n', encoding='utf-8'); d = box / 'draft.md'
-        (new / 'sandwich-studio-0.5.0-beta.2').mkdir(); (new / 'sandwich-studio-0.5.0-beta.2' / 'DISTRIBUTION_MANIFEST.json').write_text('{}', encoding='utf-8')
+        prog = program(new / 'sandwich-studio-0.5.0-beta.2')
         (new / 'sandwich-studio-0.5.0-beta.2.zip').write_bytes(b'zip'); (new / 'Sandwich backups').mkdir()
         def go(text=body, *more):
             d.write_text(text, encoding='utf-8'); rc, out = run('--draft', d, '--title', t, '--home', new, *more); self.assertEqual(rc, 0, out); return out
@@ -220,6 +235,7 @@ class Feedback(unittest.TestCase):
         for text, more in ((body + 'Seen in quiet harbor home.\n', ()), (body + f'Seen by {who}.\n', ()),
                            (body + 'From quillon vex.\n', ('--source', '/home/Quillon Vex/Old Work')),
                            (body + 'It was Night Harbor.\n', ('--source', self.tmp / 'Night_Harbor.cbz')),
+                           (body + 'It was Night Harbor.\n', ('--source', self.tmp / 'NightHarbor')),
                            (body + 'It was Brass Kettle.\n', ('--source', self.tmp / 'The Brass Kettle'))):
             with self.subTest(text=text[-25:]): out = go(text, *more); self.assertFalse(out['ready'], out); self.assertIn('name of a comic or the person', json.dumps(out['problems']))
         for name, make in (('.Ottilie Saga.restoring-abcd1234', lambda p: (p / 'sources/story').mkdir(parents=True)),
@@ -233,6 +249,27 @@ class Feedback(unittest.TestCase):
                 if not name.startswith('Sandwich backups'):
                     out = go(body + 'Ottilie Saga\n'); self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']])
                 shutil.rmtree(p) if p.is_dir() else p.unlink()
+        self.assertTrue(go()['ready'])
+        # the program folder and its ZIP count only as released: a verified copy, a release name
+        for name, make in (('sandwich-studio-Ottilie-Saga.zip', lambda p: p.write_bytes(b'zip')),
+                           ('Ottilie Saga', lambda p: (p.mkdir(), (p / 'DISTRIBUTION_MANIFEST.json').write_text('{}', encoding='utf-8'))),
+                           ('sandwich-studio-0.4.0-beta.1', lambda p: (program(p), (p / 'Ottilie Saga').mkdir(), (p / 'Ottilie Saga' / 'sandwich-project.json').write_text('{}', encoding='utf-8')))):
+            with self.subTest(name=name):
+                p = new / name; make(p); out = go(); self.assertEqual((out['ready'], out['human_may_allow']), (False, True), out)
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+        (prog / 'README.md').write_bytes(b'changed'); out = go(); self.assertFalse(out['ready'], 'a changed program folder is not the program')
+        (prog / 'README.md').write_bytes(b'synthetic program')
+        moved = prog.rename(new / 'Ottilie Saga Studio'); self.assertTrue(go()['ready'], 'a verified program folder holds no creator data')
+        out = go(body + 'Seen in Ottilie Saga Studio.\n'); self.assertFalse(out['ready'], 'but a name it was given counts'); moved.rename(prog)
+        j = new / 'Ottilie Saga'  # a junction to the verified program folder is not the program
+        if subprocess.run(['cmd', '/c', 'mklink', '/J', str(j), str(prog)], capture_output=True).returncode == 0:
+            try: out = go(); self.assertEqual((out['ready'], out['human_may_allow']), (False, True), out)
+            finally: j.rmdir()
+        e = self.tmp / 'empty target'; e.mkdir(exist_ok=True); j = new / 'Sandwich backups'; j.rmdir()  # a link where an empty backups folder belongs
+        if subprocess.run(['cmd', '/c', 'mklink', '/J', str(j), str(e)], capture_output=True).returncode == 0:
+            try: out = go(); self.assertEqual((out['ready'], out['human_may_allow']), (False, True), out)
+            finally: j.rmdir()
+        j.mkdir(); self.assertTrue(go()['ready'])
         self.assertTrue(go()['ready'])
 
     def test_names_of_a_waiting_story_proposal_and_the_story_title_count(self):

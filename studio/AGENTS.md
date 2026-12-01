@@ -77,9 +77,9 @@ creative decisions. Details: `HUMAN-SANDWICH.md` (roles), `AGENT-ACTIONS.md` (wh
       nothing); use the form's title prefix (`Bug: ` or `Feature: `), its headings and its label (`bug` or `enhancement`);
       write the body in English to a file in `Sandwich feedback` or the system temporary folder; run
       `feedback check --draft <file> --title "<title>" --project <comic>` (for a follow-up: `--comment` instead of
-      `--title`; `OPERATIONS.md`; with no comic yet, for example after a failed import: `--home "<home folder>"`, and
-      `--source "<folder>"` for each folder or file the creator tried to use, and copy nothing from it into the
-      report); read every line yourself; then submit exactly that title and that file, only when it says
+      `--title`; `OPERATIONS.md`; only when the creator has no Sandwich Studio comic anywhere yet, for example after a
+      failed import: `--home "<home folder>"`, and `--source "<folder>"` for each folder or file the creator tried to
+      use, and copy nothing from it into the report); read every line yourself; then submit exactly that title and that file, only when it says
       `"ready": true`. When it says `"human_may_allow": true` (only names are left: an ordinary word you cannot avoid,
       or names that could not be read), show the HUMAN that one report; with their yes for it, you may submit it. Story
       text, dialogue, artwork, character lore, private records, names, paths, logs, project files, backups, handoff
