@@ -7,7 +7,7 @@ folder.
 
 For product feedback, follow rule 13 in `AGENTS.md`: ask the creator once whether you may report problems and missing
 features as public GitHub issues; after their yes, the permission is kept in `Sandwich feedback\FEEDBACK-PERMISSION.txt`
-and you report without asking again, after `feedback check`. This guide gives you no network access and no GitHub sign-in:
+and you report without asking again, after `feedback check`; a recorded `OFF` means: do not ask again. This guide gives you no network access and no GitHub sign-in:
 the creator's own `gh` sign-in does, outside the Studio. The comic and the program stay unchanged.
 
 ## Supported versions

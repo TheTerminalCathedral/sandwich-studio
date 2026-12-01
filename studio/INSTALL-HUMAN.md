@@ -147,9 +147,9 @@ internet only to install, and for whatever Codex or your Layer 1 assistant need.
   missing features of Sandwich Studio as public issues on GitHub (`TheTerminalCathedral/sandwich-studio`). If you say
   yes, it keeps your answer in `Sandwich feedback\FEEDBACK-PERMISSION.txt` beside your comic and, from then on, checks,
   cleans and submits ordinary reports without asking again; it tells you the number and link of each. Issues are public
-  and appear under your own GitHub account; Codex needs your GitHub sign-in (`gh auth login --web`, done by you) and never
+  and appear under your own GitHub account; Codex needs your GitHub sign-in (`gh auth login --hostname github.com --web`, done by you) and never
   asks for a password or token. Your story, artwork, characters, names, paths and files never go into a report; if one
-  would need something of yours, Codex asks you first. To stop it, say so, or change `ON` to `OFF` in that file. Without
+  would need something of yours, Codex asks you first. If you say no, or later say stop, it records `OFF` and does not ask again; change it back to `ON` yourself, or ask Codex, when you want it again. Without
   a GitHub account, Codex keeps the cleaned draft in `Sandwich feedback`, or shows it to you in the chat. You can also use
   the forms on GitHub yourself. Security problems never go into a public issue (`SECURITY.md`).
 

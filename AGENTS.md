@@ -1,8 +1,8 @@
 # AGENTS.md: rules for agents that develop Sandwich Studio
 
 This file is for work on the program in this repository. `studio/AGENTS.md` is a part of the product: it is for Codex when
-it helps a person with their comic, in an installed copy. Do not follow it for development. Keep its project and
-creative approval protections intact.
+it helps a person with their comic, in an installed copy. Do not follow it for development, and do not weaken it: keep
+its project, creative approval, privacy and feedback protections intact.
 
 1. A HUMAN decides what is built, merged, pushed, published and approved. Do only the task you were given. Pushing,
    merging, changing repository settings or visibility, tags, releases and deployments each need their own authorization.

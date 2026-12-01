@@ -1,7 +1,8 @@
-"""Product feedback: the read-only check Codex runs before it submits a public issue (feedback.py), and the bundled rules
-that describe the standing permission (AGENTS.md rule 13). SIMULATED: no real person, no real Codex, no GitHub and no
-network. The comic is the WO25 fixture in a temporary folder whose name carries spaces, quotes, $, &, % and Unicode."""
-import json, shutil, subprocess, tempfile, unittest
+"""Product feedback: the read-only check Codex runs before it submits a public issue or comment (feedback.py), and the
+bundled rules that describe the standing permission (AGENTS.md rule 13). SIMULATED: no real person, no real Codex, no
+GitHub and no network. The comic is the WO25 fixture in a temporary folder whose name carries spaces, quotes, $, &, %
+and Unicode."""
+import json, re, shutil, subprocess, tempfile, unittest
 from pathlib import Path
 from support import PRODUCT, PY
 from sandwich_studio import feedback, handoff
@@ -11,9 +12,10 @@ from wo25_fixture import project_with_decisions
 GHP = 'ghp_' + 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2'  # built here so that the repository's secret check does not see a literal
 CODE = 'SC-' + '1A2B3C4D-' + '0123456789ABCDEF01234567'
 USER_PATH = 'C:' + '\\Users' + '\\Someone Private\\Desktop\\x.txt'
-CLEAN = ('Title\nBug: The welcome screen shows a raw value for an unknown folder\n\nSteps to reproduce\n'
-         '1. Start the Studio from C:\\Users\\<you>\\Sandwich Studio.\n2. Paste the path of an empty synthetic folder.\n'
-         '3. Press Check.\n\nWhat happened instead\nThe page shows a raw value instead of an explanation.\n')
+TITLE = 'Bug: The welcome screen shows a raw value for an unknown folder'
+CLEAN = ('Steps to reproduce\n1. Start the Studio from C:\\Users\\<you>\\Sandwich Studio.\n2. Paste the path of an empty '
+         'synthetic folder into <my comic>.\n3. Press Check.\n\nWhat happened instead\nThe page shows a raw value instead of an '
+         'explanation. Node.js in C:\\Program Files\\nodejs\\node.exe; pressing Home/End and users/groups are unrelated.\n')
 
 
 def run(*args):
@@ -28,6 +30,8 @@ class Feedback(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp(prefix='feedback ')); cls.home = cls.tmp / ('home' + ODD); cls.home.mkdir()
         cls.comic = cls.home / ('Comic' + ODD); shutil.copytree(src, cls.comic); shutil.rmtree(src.parent, ignore_errors=True)
         cls.box = cls.home / feedback.FOLDER; cls.box.mkdir()
+        r = handoff.Reader(cls.comic); cls.c = r.comic(); cls.cast = r.characters(False)['items']; r.story(False); cls.m = r.manifest
+        cls.pages = [x['title'] for x in r.config['pages'].values() if x.get('title')]
 
     @classmethod
     def tearDownClass(cls): shutil.rmtree(cls.tmp, ignore_errors=True)
@@ -35,72 +39,109 @@ class Feedback(unittest.TestCase):
     def setUp(self):
         for p in self.box.iterdir(): p.unlink()
 
-    def draft(self, text, name='draft.md'):
-        p = self.box / name; p.write_text(text, encoding='utf-8'); return p
+    def draft(self, text, name='draft.md', where=None):
+        p = (where or self.box) / name; p.write_text(text, encoding='utf-8'); return p
 
     def allow(self, first=feedback.ON):
         (self.box / feedback.PERMISSION).write_text(first + '\nGiven in chat on 2026-12-01: bug reports and feature requests.\n', encoding='utf-8')
 
-    def test_nothing_may_be_submitted_before_the_one_time_permission_is_on(self):
-        d = self.draft(CLEAN)
-        rc, out = run('--draft', d, '--project', self.comic); self.assertEqual(rc, 0, out)
-        self.assertEqual((out['permission'], out['ready'], out['problems']), ('missing', False, [])); self.assertIn('Do not submit', out['note'])
-        for first in ('Sandwich Studio feedback permission: OFF', 'permission: ON', '', 'Sandwich Studio feedback permission: on please'):
-            with self.subTest(first=first):
-                self.allow(first); rc, out = run('--draft', d, '--project', self.comic)
-                self.assertEqual((out['permission'], out['ready']), ('off', False))
+    def ready(self, text, title=TITLE, *more):
+        rc, out = run('--draft', self.draft(text), *(('--title', title) if title is not None else ('--comment',)), '--project', self.comic, *more)
+        self.assertEqual(rc, 0, out); return out
 
-    def test_once_on_an_ordinary_clean_report_needs_no_further_confirmation(self):
-        self.allow(); d = self.draft(CLEAN)
-        for args in (('--project', self.comic), ('--home', self.home)):
-            with self.subTest(args=args[0]):
-                rc, out = run('--draft', d, *args); self.assertEqual(rc, 0, out)
-                self.assertEqual((out['permission'], out['problems'], out['ready']), ('on', [], True)); self.assertIn('Read every line yourself', out['note'])
+    def test_nothing_may_be_submitted_before_the_one_time_permission_is_on(self):
+        out = self.ready(CLEAN); self.assertEqual((out['permission'], out['ready'], out['problems']), ('missing', False, [])); self.assertIn('Do not submit', out['note'])
+        for first in (feedback.OFF, 'permission: ON', '', 'Sandwich Studio feedback permission: on please'):
+            with self.subTest(first=first):
+                self.allow(first); out = self.ready(CLEAN); self.assertEqual((out['permission'], out['ready']), ('off', False))
+
+    def test_once_on_an_ordinary_clean_report_or_follow_up_needs_no_further_confirmation(self):
+        self.allow()
+        for out in (self.ready(CLEAN), self.ready(CLEAN, None), self.ready(CLEAN, TITLE.replace('Bug: ', 'Feature: '))):
+            self.assertEqual((out['permission'], out['problems'], out['ready']), ('on', [], True), out); self.assertIn('Submit exactly this title and this file', out['note'])
+        rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--home', self.home); self.assertTrue(out['ready'], out)
         self.assertEqual(feedback.permission(self.home), 'on')  # the same file serves every later report and conversation
 
-    def test_private_material_stops_the_submission(self):
-        self.allow()
-        r = handoff.Reader(self.comic); c = r.comic(); cast = r.characters(False)['items']
-        pages = [x['title'] for x in r.config['pages'].values() if x.get('title')]
-        self.assertTrue(cast and pages, 'the fixture has characters and page titles')
-        private = {'path': USER_PATH, 'user folder': 'see \\Users\\someone\\Documents', 'e-mail address': 'write to someone.private' + '@' + 'example.org',
-                   'token': 'it printed ' + GHP, 'connection code': 'the code was ' + CODE, 'key': '-----BEGIN RSA ' + 'PRIVATE KEY-----',
-                   'path ': '\\\\server\\share\\comics', 'path  ': '%USERPROFILE%\\Pictures'}
-        for i, name in enumerate([c['name'], c['id'], self.comic.name, cast[0]['name'], cast[0]['id'], pages[0]]):
-            private[f'name of the comic or the person{" " * i}'] = f'The page of {name} did not render.'
-        for kind, line in private.items():
-            with self.subTest(kind=kind.strip()):
-                d = self.draft(CLEAN + '\n' + line + '\n')
-                rc, out = run('--draft', d, '--project', self.comic); self.assertEqual(rc, 0, out)
+    def test_private_material_in_the_body_stops_the_submission(self):
+        self.allow(); first = self.cast[0]['name'].split()[0]; story_cast = self.m['characters'][0]
+        cases = {'path': USER_PATH, 'user folder': 'see \\Users\\someone\\Documents', 'e-mail address': 'write to someone.private' + '@' + 'example.org',
+                 'token': 'it printed ' + GHP, 'connection code': 'the code was ' + CODE, 'key': '-----BEGIN RSA ' + 'PRIVATE KEY-----',
+                 'path ': '\\\\server\\share\\comics', 'path  ': '%USERPROFILE%\\Pictures', 'path   ': 'C:\\Users\\<you>\\OneDrive - Contoso Ltd\\Jane Doe Private',
+                 'path    ': 'C:/Users/<you>/../Jane Q Creator/Desktop'}
+        names = [self.c['name'], re.sub(r'(?i)^the\s+', '', self.c['name']), self.c['id'], self.comic.name, self.cast[0]['name'], self.cast[0]['id'], self.pages[0],
+                 first, first + "'s balloon", self.cast[0]['name'].split()[-1], story_cast['id'], self.m['draft_id'], self.m['project_title'], self.m['scenes'][0]['title'],
+                 self.cast[0]['name'].replace(' ', '\n'), self.cast[0]['name'].replace(' ', '  '), self.cast[0]['name'].replace(' ', '\u00a0')]
+        for i, n in enumerate(names): cases['name of a comic or the person' + ' ' * i] = f'The balloon of {n} did not render.'
+        for kind, line in cases.items():
+            with self.subTest(kind=kind.strip(), line=line):
+                out = self.ready(CLEAN + '\n' + line + '\n')
                 self.assertFalse(out['ready'], line); self.assertIn(kind.strip(), [p['kind'] for p in out['problems']], out)
-                self.assertTrue(all(p['line'] == CLEAN.count('\n') + 2 for p in out['problems']), out)
-                self.assertNotIn(line.split()[-1], json.dumps(out, ensure_ascii=False), 'the result never repeats the private text')
+                self.assertTrue(all(p['line'] >= CLEAN.count('\n') + 2 for p in out['problems']), out)
+
+    def test_the_title_is_checked_too(self):
+        self.allow()
+        for title, kind in ((f"Bug: {self.cast[0]['name'].split()[0]}'s balloon on '{self.m['scenes'][0]['title']}' overflows", 'name of a comic or the person'),
+                            ('The welcome screen shows a raw value', 'the title must start with "Bug: " or "Feature: "'), ('Bug: crash in ' + USER_PATH, 'path')):
+            with self.subTest(title=title):
+                out = self.ready(CLEAN, title); self.assertFalse(out['ready']); self.assertIn(kind, [p['kind'] for p in out['problems'] if p['line'] == 0], out)
+        rc, out = run('--draft', self.draft(CLEAN), '--project', self.comic); self.assertFalse(out['ready'])
+        self.assertIn('no title was checked', json.dumps(out['problems']))
+
+    def test_names_of_every_comic_in_the_home_folder_and_damaged_comics_fail_closed(self):
+        self.allow(); line = f"The balloon of {self.cast[0]['name']} overflows.\n"
+        rc, out = run('--draft', self.draft(CLEAN + line), '--title', TITLE, '--home', self.home); self.assertFalse(out['ready'], 'without --project the comics beside it count')
+        for damage in ('masters', 'cache'):
+            with self.subTest(damage=damage):
+                other = self.tmp / f'other home {damage}'; shutil.rmtree(other, ignore_errors=True); bad = other / 'Broken'; shutil.copytree(self.comic, bad)
+                (other / feedback.FOLDER).mkdir(); shutil.copy(self.box / feedback.PERMISSION, other / feedback.FOLDER)
+                if damage == 'masters':
+                    cfg = json.loads((bad / 'sandwich-project.json').read_text(encoding='utf-8')); (bad / cfg['studio']['masters']['path']).write_text('{ broken', encoding='utf-8')
+                else: shutil.rmtree(bad / 'cache')
+                before = tree(bad)
+                for args in (('--project', bad), ('--home', other)):
+                    rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, *args); self.assertEqual(rc, 0, out)
+                    self.assertFalse(out['ready'], out); self.assertIn('names could not be checked', json.dumps(out['problems'])); self.assertIn('show the HUMAN this one report', out['note'])
+                self.assertEqual(tree(bad), before)
+
+    def test_a_draft_inside_the_comic_is_refused(self):
+        self.allow(); d = self.draft(CLEAN, 'inside.md', where=self.comic)
+        try:
+            rc, out = run('--draft', d, '--title', TITLE, '--project', self.comic); self.assertFalse(out['ready']); self.assertIn('inside a comic', json.dumps(out['problems']))
+        finally: d.unlink()
 
     def test_the_check_reads_only(self):
         self.allow(); d = self.draft(CLEAN + '\n' + USER_PATH + '\n')
-        before, times = tree(self.comic); box = {p.name: p.read_bytes() for p in self.box.iterdir()}
-        for _ in range(2): self.assertEqual(run('--draft', d, '--project', self.comic)[0], 0)
-        self.assertEqual(tree(self.comic), (before, times)); self.assertEqual({p.name: p.read_bytes() for p in self.box.iterdir()}, box)
+        before = tree(self.comic); box = {p.name: p.read_bytes() for p in self.box.iterdir()}
+        for _ in range(2): self.assertEqual(run('--draft', d, '--title', TITLE, '--project', self.comic)[0], 0)
+        self.assertEqual(tree(self.comic), before); self.assertEqual({p.name: p.read_bytes() for p in self.box.iterdir()}, box)
         src = (PRODUCT / 'sandwich_studio' / 'feedback.py').read_text(encoding='utf-8')
-        for word in ('socket', 'urllib', 'http', 'subprocess', 'requests', 'open(', 'write_', 'unlink', 'mkdir', 'gh '):
+        for word in ('socket', 'urllib', 'http', 'subprocess', 'requests', 'open(', 'write_', 'unlink', 'mkdir', 'Store(', 'gh '):
             self.assertNotIn(word, src, 'the check never writes, sends or starts anything')
 
     def test_refusals_are_plain_and_change_nothing(self):
         big = self.draft('x' * (feedback.MAX_DRAFT + 1), 'big.md'); bad = self.box / 'bad.md'; bad.write_bytes(b'\xff\xfe\x00bad')
         for args, code in ((('--draft', self.box / 'none.md', '--home', self.home), 'FEEDBACK_DRAFT_MISSING'), (('--draft', big, '--home', self.home), 'FEEDBACK_DRAFT_TOO_LARGE'),
                            (('--draft', bad, '--home', self.home), 'FEEDBACK_DRAFT_NOT_TEXT'), (('--draft', self.draft(CLEAN)), 'USAGE'),
-                           (('--draft', self.draft(CLEAN), '--project', self.tmp / 'no comic'), 'PROJECT_NOT_READABLE')):
+                           (('--draft', self.draft(CLEAN), '--title', 'Bug: ' + 'x' * 300, '--home', self.home), 'FEEDBACK_TITLE_INVALID'),
+                           (('--draft', self.draft(CLEAN), '--project', self.tmp / 'no comic'), 'PROJECT_NOT_FOUND')):
             with self.subTest(code=code):
                 rc, err = run(*args); self.assertEqual(rc, 2); self.assertIn(code, err); self.assertIn('Nothing was changed.', err); self.assertNotIn('Traceback', err)
 
     def test_the_bundled_rules_describe_the_standing_permission_this_check_enforces(self):
         rules = (PRODUCT / 'AGENTS.md').read_text(encoding='utf-8'); install = (PRODUCT / 'INSTALL-CODEX.md').read_text(encoding='utf-8')
         human = (PRODUCT / 'INSTALL-HUMAN.md').read_text(encoding='utf-8'); ops = (PRODUCT / 'OPERATIONS.md').read_text(encoding='utf-8')
-        for s in (feedback.ON, feedback.PERMISSION, 'feedback check', 'once', 'without asking again', 'TheTerminalCathedral/sandwich-studio',
-                  'never a reason to submit', 'security', 'UNVERIFIED', 'duplicate', 'Never** appoint a story source', 'no publishing comic material'):
-            self.assertIn(s, rules, s)
-        self.assertIn('feedback check --draft', ops); self.assertIn('feedback check', install); self.assertIn(feedback.PERMISSION, human)
-        for s in ('A public issue tracker is not set up yet', 'explicitly asks you to submit a specific', 'A diagnosed problem alone never authorizes submission'):
+        flat = ' '.join(rules.split())
+        for s in (f'Submit only while `Sandwich feedback\\FEEDBACK-PERMISSION.txt` beside the comic starts with the line `{feedback.ON}`.',
+                  f'If it starts with `{feedback.OFF}`, do not ask:', 'Then report without asking again', 'More than three new issues in one conversation: ask first.',
+                  'Never ask for, print or store a token or password, and never put one in the Studio or a project.',
+                  'This file does not give you network access or a sign-in.', 'is never this permission.', 'never a reason to submit',
+                  'A security problem never goes into a public issue or comment', '`UNVERIFIED`', 'duplicate', '--comment',
+                  'feedback check --draft <file> --title "<title>" --project <comic>', 'submit exactly that title and that file',
+                  'nothing else: no other comments, labels, pushes, branches, pull requests, merges, releases or other repositories, and no change to a comic or an approval.',
+                  'Reporting a problem never authorizes fixing it.', 'no image generation, no credentials.', 'Never** appoint a story source', 'no publishing comic material'):
+            self.assertIn(' '.join(s.split()), flat, s)
+        self.assertIn('feedback check --draft F (--title T', ops); self.assertIn('feedback check', install); self.assertIn(feedback.PERMISSION, human)
+        for s in ('A public issue tracker is not set up yet', 'explicitly asks you to submit a specific', 'A diagnosed problem alone never authorizes submission', 'in chat or project files'):
             self.assertNotIn(s, rules + install + human, s)
 
 

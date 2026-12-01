@@ -348,13 +348,19 @@ class Tools(unittest.TestCase):
         flow = (self.repo / 'CONTRIBUTING.md').read_text(encoding='utf-8')
         self.assertIn('merged with a merge commit', flow); self.assertIn("under a creator's one-time feedback permission", flow)
         dev = (self.repo / 'AGENTS.md').read_text(encoding='utf-8')
-        self.assertIn('reporting a problem never authorizes fixing it', dev); self.assertIn('A HUMAN decides what is built, merged, pushed, published and approved.', dev)
-        guidance = (self.repo / 'studio/AGENTS.md').read_text(encoding='utf-8')
-        for must in ('Product feedback (standing permission).', 'Sandwich Studio feedback permission: ON', 'Then report without asking again',
-                     'is never this permission', 'feedback check --draft <file> --project <comic>', 'A security problem never goes into a public issue.',
-                     'This file does not give you network access or a sign-in.', 'Reporting a problem never authorizes fixing it.',
+        self.assertIn('reporting a problem never authorizes fixing it', dev); self.assertIn('privacy and feedback protections intact', ' '.join(dev.split())); self.assertIn('A HUMAN decides what is built, merged, pushed, published and approved.', dev)
+        guidance = (self.repo / 'studio/AGENTS.md').read_text(encoding='utf-8'); flat = ' '.join(guidance.split())
+        for must in ('Product feedback (standing permission).',
+                     'Submit only while `Sandwich feedback\\FEEDBACK-PERMISSION.txt` beside the comic starts with the line `Sandwich Studio feedback permission: ON`.',
+                     'If it starts with `Sandwich Studio feedback permission: OFF`, do not ask:', 'or the OFF line after a no',
+                     'Then report without asking again', 'More than three new issues in one conversation: ask first.', 'is never this permission',
+                     'feedback check --draft <file> --title "<title>" --project <comic>', 'submit exactly that title and that file, and only when it says `"ready": true`',
+                     'A security problem never goes into a public issue or comment', 'Never ask for, print or store a token or password, and never put one in the Studio or a project.',
+                     'switching to full access or a wider sandbox is not.', 'This file does not give you network access or a sign-in.',
+                     'nothing else: no other comments, labels, pushes, branches, pull requests, merges, releases or other repositories, and no change to a comic or an approval.',
+                     'Reporting a problem never authorizes fixing it.', 'no image generation, no credentials.',
                      'Never** appoint a story source', 'approve SELECTED, appoint', 'no publishing comic material'):
-            self.assertIn(must, guidance, must)
+            self.assertIn(' '.join(must.split()), flat, must)
         for old in ('If the HUMAN explicitly asks you to submit a specific bug or feature', 'A diagnosed problem alone never authorizes submission.'):
             self.assertNotIn(old, guidance, old)
         human = (self.repo / 'studio/INSTALL-HUMAN.md').read_text(encoding='utf-8')
