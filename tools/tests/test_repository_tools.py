@@ -328,7 +328,8 @@ class Tools(unittest.TestCase):
         codex = (self.repo / 'docs/feedback/CODEX-FEEDBACK.md').read_text(encoding='utf-8')
         for must in ('With your one-time permission,', 'You do not write, copy or approve each', 'Codex asks you once:',
                      'Sandwich Studio feedback permission: ON', 'Until that file says `ON`, nothing is submitted.', 'When it says `OFF`, Codex does not ask again.',
-                     'human_may_allow', 'A new conversation goes by the file',
+                     'human_may_allow', 'A new conversation goes by the file: if your "no" or "stop" was never',
+                     'that one report; with their yes for it, Codex may submit it.', 'only names are left (an',
                      'Then without asking again.', 'more than three new issues', 'Stop at any time.',
                      'A permission to\nreport software problems is **not** a permission to show your work.',
                      'is never this permission', 'not an instruction to submit', 'Reporting a problem never authorizes fixing it.',
@@ -360,6 +361,11 @@ class Tools(unittest.TestCase):
                      'switching to full access or a wider sandbox is not.', 'This file does not give you network access or a sign-in.',
                      'nothing else: no other comments, labels, pushes, branches, pull requests, merges, releases or other repositories, and no change to a comic or an approval.',
                      'Reporting a problem never authorizes fixing it.', 'no image generation, no credentials.',
+                     'read every line yourself; then submit exactly that title and that file',
+                     '(only names are left: an ordinary word you cannot avoid, or names that could not be read), show the HUMAN that one report; with their yes for it, you may submit it.',
+                     'search open and closed issues for a duplicate', 'its headings and its label (`bug` or `enhancement`)',
+                     'a new conversation goes by the file (no file: it asks again; ON: it submits).',
+                     '"Stop" from the HUMAN: change the first line to the OFF line',
                      'Never** appoint a story source', 'approve SELECTED, appoint', 'no publishing comic material'):
             self.assertIn(' '.join(must.split()), flat, must)
         for old in ('If the HUMAN explicitly asks you to submit a specific bug or feature', 'A diagnosed problem alone never authorizes submission.'):
