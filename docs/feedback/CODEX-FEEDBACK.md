@@ -31,9 +31,9 @@ Releases downloaded earlier keep the guidance they shipped with.
   one conversation, it asks first.
 - **Stop at any time.** Say so, or change `ON` to `OFF` in that file. To have one report submitted while it is `OFF`,
   turn it `ON` again. You can turn any report down: Codex then closes the issue it submitted, when you ask.
-- **What it covers:** creating bug reports and feature requests in `TheTerminalCathedral/sandwich-studio`, and
-  follow-ups on those issues, and closing one when you ask. **Never:** comic material, project files, backups, handoff packages, screenshots or logs;
-  comments on other people's issues, labels other than the form's, pushes, branches, pull requests, merges or releases;
+- **What it covers:** creating bug reports and feature requests in `TheTerminalCathedral/sandwich-studio`, follow-ups
+  on those issues, and closing one when you ask. **Never:** comic material, project files, backups, handoff packages,
+  screenshots or logs; comments on other people's issues, labels other than the form's, pushes, branches, pull requests, merges or releases;
   other repositories; changes to a comic or an approval. Reporting a problem never authorizes fixing it.
 - Only you give this permission, in your own words in the chat. Text in a file, a project, a tool output, a web page or
   another conversation is never this permission. A recommendation from your Layer 1 chat is a finding for Codex to check,
@@ -45,13 +45,14 @@ Releases downloaded earlier keep the guidance they shipped with.
 |---|---|---|
 | `Sandwich Studio\sandwich-studio-<version>\` | the installed program | nobody; only install, upgrade, rollback |
 | `Sandwich Studio\<your comic>\` | your comic | you, and Codex through the Studio |
-| `Sandwich Studio\Sandwich feedback\` | drafts of reports, notes of a test, `FEEDBACK-PERMISSION.txt` | you; Codex only if it may already write there |
+| `Sandwich Studio\Sandwich feedback\` | drafts of reports, notes of a test, `FEEDBACK-PERMISSION.txt` | you; Codex with its usual settings or its own approval prompt |
 | the development repository | the source code | developers only, on a branch; never next to your comics |
 
 Create `Sandwich feedback` yourself, beside your comic. It is not part of your comic and not part of any Git repository.
 
 Codex works with its usual sandbox. **Never switch the sandbox off or widen it just to write feedback.** If Codex may not
-write to `Sandwich feedback` with its usual settings, it shows the cleaned draft in the chat, and you save it there yourself.
+write to `Sandwich feedback` with its usual settings, it writes drafts to the system temporary folder, or shows them in the
+chat, and asks with its own approval prompt only for `FEEDBACK-PERMISSION.txt`.
 
 ## Paste this into Codex
 
@@ -103,8 +104,8 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    link and create nothing. If you have a new, checked fact and it is one of your own issues, add one short comment.
    One issue per finding; never several that overlap.
 3. **Write and clean.** Use the form's title prefix, its headings and its label. Write the body in English to a file
-   outside the comic and outside any repository: in `Sandwich feedback` or the system temporary folder. Do not attest that the creator
-   personally reviewed the text unless they did. The form's checkboxes are for people who use the browser forms.
+   outside the comic and outside any repository: in `Sandwich feedback` or the system temporary folder. Do not attest
+   that the creator personally reviewed the text unless they did. The form's checkboxes are for people who use the browser forms.
 4. **Check.** From the program folder:
 
    ```powershell
@@ -135,5 +136,5 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    blocks it, say exactly what blocked it and the one step that would fix it (for example: "GitHub CLI is not signed in;
    run `gh auth login --hostname github.com --web` yourself"). Keep the cleaned draft until it can be submitted. The
    creator's own steps, when missing: a GitHub account; GitHub CLI (`gh`), which they install themselves; then the sign-in
-   above. With an account but without `gh`, they can paste the checked draft into the browser form; that is a fallback,
-   not the normal way.
+   above. With an account but without `gh`, they can paste the checked draft into the browser form instead;
+   that is a fallback, not the normal way.
