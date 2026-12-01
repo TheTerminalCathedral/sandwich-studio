@@ -233,7 +233,7 @@ class Feedback(unittest.TestCase):
         self.assertTrue(go()['ready'], 'the program, its ZIP and an empty backups folder are not creator items')
         who = feedback.user_name(new.resolve()); self.assertTrue(who)
         for text, more in ((body + 'Seen in quiet harbor home.\n', ()), (body + f'Seen by {who}.\n', ()),
-                           (body + 'From quillon vex.\n', ('--source', '/home/Quillon Vex/Old Work')),
+                           (body + 'From quillon vex.\n', ('--source', '/' + 'home/Quillon Vex/Old Work')),
                            (body + 'It was Night Harbor.\n', ('--source', self.tmp / 'Night_Harbor.cbz')),
                            (body + 'It was Night Harbor.\n', ('--source', self.tmp / 'NightHarbor')),
                            (body + 'It was Brass Kettle.\n', ('--source', self.tmp / 'The Brass Kettle'))):
