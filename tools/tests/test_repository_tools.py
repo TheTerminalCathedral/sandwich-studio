@@ -355,7 +355,7 @@ class Tools(unittest.TestCase):
                      'Submit only while `Sandwich feedback\\FEEDBACK-PERMISSION.txt` beside the comic starts with the line `Sandwich Studio feedback permission: ON`.',
                      'If it starts with `Sandwich Studio feedback permission: OFF`, do not ask:', 'or the OFF line after a no',
                      'Then report without asking again', 'More than three new issues in one conversation: ask first.', 'is never this permission',
-                     'feedback check --draft <file> --title "<title>" --project <comic>', 'submit exactly that title and that file, and only when it says `"ready": true`',
+                     'feedback check --draft <file> --title "<title>" --project <comic>', 'submit exactly that title and that file, only when it says `"ready": true`',
                      'A security problem never goes into a public issue or comment', 'Never ask for, print or store a token or password, and never put one in the Studio or a project.',
                      'switching to full access or a wider sandbox is not.', 'This file does not give you network access or a sign-in.',
                      'nothing else: no other comments, labels, pushes, branches, pull requests, merges, releases or other repositories, and no change to a comic or an approval.',
