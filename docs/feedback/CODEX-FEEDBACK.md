@@ -120,6 +120,12 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    check again. A draft inside a comic is refused. When it says `"human_may_allow": true`, only names are left (an
    ordinary word that is also a name, or names that could not be read, for example of a damaged comic): show the creator
    that one report; with their yes for it, Codex may submit it.
+
+   **No comic yet** (a new creator, or an import that failed): give `--home "<home folder>"` instead of `--project`, and
+   `--source "<folder>"` for each folder or file the creator tried to import or continue. A home folder without any
+   comic does not block a generic report; the home folder's name, the user folder and the name of each `--source` still
+   count, and the contents of a `--source` are not read, so copy nothing from it into the report. A folder in the home
+   folder that looks like a comic but has no project file still fails closed (`"human_may_allow"`).
 5. **Access.** GitHub access is the creator's own: an existing GitHub CLI sign-in (`gh auth status`), or
    `gh auth login --hostname github.com --web`, done by them in the browser. Never request, print or transmit tokens,
    passwords or connection codes in chat, and never put one in the Studio, a project or a draft. Keep the normal sandbox:

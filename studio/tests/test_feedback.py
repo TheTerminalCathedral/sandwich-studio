@@ -160,13 +160,48 @@ class Feedback(unittest.TestCase):
     def test_the_permission_beside_the_comic_counts_and_a_home_without_comics_is_not_checked(self):
         empty = self.tmp / 'empty home'; shutil.rmtree(empty, ignore_errors=True); (empty / feedback.FOLDER).mkdir(parents=True)
         (empty / feedback.FOLDER / feedback.PERMISSION).write_text(feedback.ON + '\n', encoding='utf-8')
-        rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--home', empty); self.assertFalse(out['ready']); self.assertIn('no comic was checked', json.dumps(out['problems']))
+        rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--home', empty); self.assertEqual((out['ready'], out['problems']), (True, []), 'no comic: nothing to know')
         self.allow(feedback.OFF)  # a recorded stop beside the comic is not bypassed with another --home
         rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--project', self.comic, '--home', empty); self.assertEqual(out['permission'], 'off'); self.assertFalse(out['ready'])
         self.allow()
         rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--project', self.comic, '--home', empty); self.assertEqual((out['permission'], out['ready']), ('on', True), out)
         odd = empty / 'Looks Like A Comic'; (odd / 'pages').mkdir(parents=True)
         rc, out = run('--draft', self.draft(CLEAN), '--title', TITLE, '--project', self.comic, '--home', empty); self.assertFalse(out['ready']); self.assertIn('Looks Like A Comic', json.dumps(out['problems']))
+
+    def test_a_creator_without_a_comic_can_report_a_generic_problem_and_nothing_unknown_goes(self):
+        """The onboarding case: no Studio comic yet, a legacy comic elsewhere that could not be imported."""
+        t, body = 'Feature: Support importing legacy comic projects', ('A new creator attempted to import a comic created outside Sandwich Studio. The current version '
+                                                                       'does not support this source format. Please provide a supported migration workflow.\n')
+        new = self.tmp / 'new creator' / 'Sandwich Studio'; shutil.rmtree(new.parent, ignore_errors=True); box = new / feedback.FOLDER; box.mkdir(parents=True)
+        (new / 'sandwich-studio-0.5.0-beta.2' / 'pages').mkdir(parents=True); (new / 'sandwich-studio-0.5.0-beta.2' / 'DISTRIBUTION_MANIFEST.json').write_text('{}', encoding='utf-8')
+        legacy = self.tmp / 'new creator' / 'Lantern Of Quiet Brass'; (legacy / 'chapters').mkdir(parents=True); (legacy / 'chapters' / 'one.txt').write_text('synthetic', encoding='utf-8')
+        d = box / 'draft.md'; d.write_text(body, encoding='utf-8')
+        def go(*more, text=body, title=t):
+            d.write_text(text, encoding='utf-8'); rc, out = run('--draft', d, '--title', title, '--home', new, *more); self.assertEqual(rc, 0, out); return out
+        def say(first): (box / feedback.PERMISSION).write_text(first + '\nsynthetic\n', encoding='utf-8')
+        out = go(); self.assertEqual((out['permission'], out['ready'], out['human_may_allow']), ('missing', False, False), 'no consent: never')
+        for first in (feedback.OFF, 'permission ON'):
+            say(first); out = go(); self.assertEqual((out['permission'], out['ready'], out['human_may_allow']), ('off', False, False))
+        say(feedback.ON); before = tree(legacy)
+        for more in ((), ('--source', legacy), ('--source', legacy.parent / 'Gone Legacy Folder')):
+            with self.subTest(more=more): out = go(*more); self.assertEqual((out['ready'], out['problems']), (True, []), out)
+        for text in (body + 'The folder was called Lantern of quiet-brass.\n', body + 'It lived in ' + str(legacy) + '\n', body + f'Write to me at x{chr(64)}example.org\n'):
+            with self.subTest(text=text[-40:]): out = go('--source', legacy, text=text); self.assertFalse(out['ready'], out)
+        out = go('--source', legacy, title='Feature: Import Lantern Of Quiet Brass'); self.assertFalse(out['ready'], 'the title too')
+        out = go('--source', legacy.parent / 'Gone Legacy Folder', text=body + 'Gone Legacy Folder\n'); self.assertFalse(out['ready'], 'a folder that is not there is still a name')
+        d2 = legacy / 'draft.md'; d2.write_text(body, encoding='utf-8')
+        rc, out = run('--draft', d2, '--title', t, '--home', new, '--source', legacy); self.assertFalse(out['ready']); self.assertIn('--source', json.dumps(out['problems'])); d2.unlink()
+        self.assertEqual(tree(legacy), before, 'the source is not changed')
+        for odd in ('pages', 'sources'):  # a folder in the home folder that looks like a comic stays unknown: closed
+            with self.subTest(odd=odd):
+                o = new / 'Copied Old Comic'; shutil.rmtree(o, ignore_errors=True); (o / odd).mkdir(parents=True)
+                out = go(); self.assertEqual((out['ready'], out['human_may_allow']), (False, True), out)
+                out = go(text=body + 'Copied old comic\n'); self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']]); shutil.rmtree(o)
+        damaged = self.tmp / 'new creator' / 'Broken Studio Comic'; shutil.copytree(self.comic, damaged); (damaged / 'sandwich-project.json').unlink()
+        for src in (damaged, self.comic):
+            rc, err = run('--draft', d, '--title', t, '--home', new, '--source', src); self.assertEqual(rc, 2); self.assertIn('give it with --project', err)
+        rc, out = run('--draft', d, '--title', t, '--project', damaged); self.assertFalse(out['ready'], 'a damaged comic named as the project stays closed')
+        self.assertEqual(go()['ready'], True, 'and the home folder is still fine afterwards')
 
     def test_names_of_a_waiting_story_proposal_and_the_story_title_count(self):
         self.allow(); other = self.tmp / 'proposal home'; shutil.rmtree(other, ignore_errors=True); c = other / 'With Proposal'; shutil.copytree(self.comic, c)

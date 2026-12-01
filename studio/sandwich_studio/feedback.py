@@ -7,8 +7,11 @@ never decides that a report should be made; it only says whether a checked title
 the title and body contain nothing that this check recognizes as private: paths, the user's folder name, the names, ids,
 folders and story titles of the comics, their character, scene and page names, connection codes, tokens, keys and e-mail
 addresses. Names match across spaces, line breaks, - _ . + and %20, without accents and case; the forms' own headings,
-the title prefixes and the product's names never block. When any of those names cannot be read, or no comic is found,
-it is not ready (it fails closed). Names of one or two letters, names in earlier story versions and the folders above
+the title prefixes and the product's names never block. When any of those names cannot be read, or a folder in the home
+folder looks like a comic but has none of its project file, it is not ready (it fails closed). A home folder with no
+comic at all (a new creator, or an import that failed) does not block a generic report: its own name and the user
+folder still count, and so does the name of each folder or file given with --source (the one the creator tried to
+use), whose contents are not read. Names of one or two letters, names in earlier story versions and the folders above
 the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
 dialogue or descriptions of artwork, and Codex still reads every line."""
 import json, re, unicodedata
@@ -156,7 +159,17 @@ def problems(text, avoid=()):
     return out
 
 
-def check(draft, project=None, home=None, title=None, comment=False):
+def _source_names(s):
+    """The names a folder (or file) the creator tried to import or continue gives away: its name, without its extension
+    and an article, and the user folder of its path. Its contents are not read."""
+    p = Path(s).resolve(); n = p.name
+    need(bool(n.strip()), 'USAGE: --source is the folder or file the creator tried to use, not a drive. Nothing was changed.')
+    studio = any((p / x).exists() for x in ('sandwich-project.json', 'sources/story', 'sources/masters'))  # also a damaged comic
+    need(not studio, f'USAGE: "{n}" looks like a Sandwich Studio comic; give it with --project. Nothing was changed.')
+    return [n, Path(n).stem, user_name(p)]
+
+
+def check(draft, project=None, home=None, title=None, comment=False, source=()):
     d = Path(draft)
     need(d.is_file(), 'FEEDBACK_DRAFT_MISSING: there is no draft file there. Nothing was changed.')
     raw = d.read_bytes()
@@ -169,7 +182,16 @@ def check(draft, project=None, home=None, title=None, comment=False):
     found, names = [], set()
     beside, unread = comics(home)
     every = sorted({*beside, *([Path(project).resolve()] if project is not None else [])})
-    if not every: unread.append('no comic was checked')
+    # No comic and nothing that looks like one in the home folder (a new creator, or an import that failed): there are no
+    # comic names to know, so a generic report is not blocked for that. The home folder and the user folder still count.
+    own = [user_name(home)] + ([home.name] if home.name.casefold() != 'sandwich studio' else [])
+    own += [x.split('"')[1] for x in unread if x.startswith('folder "')]  # the name of a folder that looks like a comic
+    for s in source or ():
+        own += _source_names(s)
+        if Path(s).resolve().is_dir() and d.resolve().is_relative_to(Path(s).resolve()):
+            found.append({'kind': 'the draft is inside the folder given with --source; keep it outside', 'line': 0, 'column': 0})
+    for t in (' '.join(t.split()) for t in own if isinstance(t, str)):
+        names.update(x for x in (t, ARTICLE.sub('', t)) if len(x) >= 3)
     for c in every:
         if d.resolve().is_relative_to(c): found.append({'kind': 'the draft is inside a comic; keep it outside', 'line': 0, 'column': 0})
         n, u = terms(c); names.update(n); unread += [f'{x} of "{c.name}"' for x in u]
@@ -197,13 +219,14 @@ def register(sub):
     x.add_argument('--draft', required=True, help='the issue body or the comment, as a UTF-8 file outside the comic (in "Sandwich feedback" or the system temporary folder)')
     g = x.add_mutually_exclusive_group(); g.add_argument('--title', help='the exact issue title'); g.add_argument('--comment', action='store_true', help='the draft is a follow-up comment')
     x.add_argument('--project', help='the comic the report comes from')
+    x.add_argument('--source', action='append', default=[], help='a folder or file the creator tried to import or continue that is not a Sandwich Studio comic: its name counts as private; its contents are not read (may be given more than once)')
     x.add_argument('--home', help='the folder that holds the comics and "Sandwich feedback" (default: the folder that holds the comic; with --project, the permission is always read beside the comic)')
 
 
 def run(a):
     import sys
     from . import problems as _problems
-    try: out = check(a.draft, a.project, a.home, a.title, a.comment)
+    try: out = check(a.draft, a.project, a.home, a.title, a.comment, a.source)
     except Exception as ex:
         print(f'sandwich-studio {a.cmd}: {_problems.explain(ex)}', file=sys.stderr); return 2
     print(json.dumps(out, indent=1, ensure_ascii=False))
