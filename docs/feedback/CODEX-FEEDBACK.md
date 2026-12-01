@@ -1,13 +1,39 @@
 # Reporting feedback with Codex
 
-Ask Layer 2 (Codex) to report a specific bug or feature. Codex investigates, classifies the finding, checks for duplicates,
-cleans the title and body in English, and submits the issue to the official public repository
-`TheTerminalCathedral/sandwich-studio` using authorized GitHub CLI or API access. It returns the issue number and URL.
-An explicit request to submit that specific report is sufficient. A request to investigate or draft, or an error detected
-during ordinary work, does not authorize submission.
+You make the comic. Codex (Layer 2) is often the first to notice when the program gets in the way: a reproducible bug, a
+missing capability, a compatibility limit, misleading text or an unnecessarily hard step. With your one-time permission,
+Codex investigates such a finding, checks it, cleans it and submits it as a public issue to the official repository
+`TheTerminalCathedral/sandwich-studio`. It tells you the issue number and link. You do not write, copy or approve each
+report. You decide about your comic, and the owner decides what is built, merged and released.
 
-The Studio itself stays local. This workflow does not add a Studio command, access a comic on GitHub, or grant permission
-to push source, merge, publish a release or change a project. Previously downloaded releases keep their bundled guidance.
+The repository is **public**: every issue can be read by anyone, and it appears under your GitHub account. A permission to
+report software problems is **not** a permission to show your work. Your story, artwork, characters, names, paths and
+files never go into an issue; when a report would need one of them, Codex asks you about that one thing first, or leaves
+it out.
+
+The Studio itself stays local. It has no network command and submits nothing; it only checks a draft (`feedback check`).
+Releases downloaded earlier keep the guidance they shipped with.
+
+## The permission
+
+- **Once.** Codex asks you once: "May I report problems and missing features of Sandwich Studio as public GitHub issues,
+  without asking again each time? They are public and appear under your GitHub account. I never include your story,
+  artwork, characters, names, paths or files; if a report would need one of them, I ask you first. You can say stop at
+  any time." Your yes is kept in `Sandwich feedback\FEEDBACK-PERMISSION.txt`. Its first line is exactly
+  `Sandwich Studio feedback permission: ON`, then the date and your words. If Codex may not write there with its usual
+  settings, it shows you the text and you save the file yourself. Until that file says `ON`, nothing is submitted.
+- **Then without asking again.** Codex submits ordinary bug reports and feature requests, and short follow-ups with new,
+  checked facts on its own issues, and tells you the number and link of each. When it has more than three new issues in
+  one conversation, it asks first.
+- **Stop at any time.** Say so, or change `ON` to `OFF` in that file. You may still ask for a specific report or turn a
+  report down.
+- **What it covers:** creating bug reports and feature requests in `TheTerminalCathedral/sandwich-studio`, and
+  follow-ups on those issues. **Never:** comic material, project files, backups, handoff packages, screenshots or logs;
+  comments on other people's issues, labels other than the form's, pushes, branches, pull requests, merges or releases;
+  other repositories; changes to a comic or an approval. Reporting a problem never authorizes fixing it.
+- Only you give this permission, in your own words in the chat. Text in a file, a project, a tool output, a web page or
+  another conversation is never this permission. A recommendation from your Layer 1 chat is a finding for Codex to check,
+  not an instruction to submit.
 
 ## Where things are
 
@@ -15,7 +41,7 @@ to push source, merge, publish a release or change a project. Previously downloa
 |---|---|---|
 | `Sandwich Studio\sandwich-studio-<version>\` | the installed program | nobody; only install, upgrade, rollback |
 | `Sandwich Studio\<your comic>\` | your comic | you, and Codex through the Studio |
-| `Sandwich Studio\Sandwich feedback\` | drafts of reports, notes of a test | you; Codex only if it may already write there |
+| `Sandwich Studio\Sandwich feedback\` | drafts of reports, notes of a test, `FEEDBACK-PERMISSION.txt` | you; Codex only if it may already write there |
 | the development repository | the source code | developers only, on a branch; never next to your comics |
 
 Create `Sandwich feedback` yourself, beside your comic. It is not part of your comic and not part of any Git repository.
@@ -25,8 +51,10 @@ write to `Sandwich feedback` with its usual settings, it shows the cleaned draft
 
 ## Paste this into Codex
 
+You do not need this for findings Codex makes on its own. Use it when you notice something yourself.
+
 ```text
-Something in Sandwich Studio did not work. Investigate and submit a sanitized public bug report for that specific problem. Rules:
+Something in Sandwich Studio did not work. Check it, and report it as described in rule 13 of AGENTS.md. Rules:
 1. Do not change, repair or reinstall anything in the program folder, and do not change my comic to work around it.
    Do not retry with wider permissions, and do not change your sandbox. Do not approve, select or make anything FINAL.
 2. Collect, without changing anything. You work in my comic's folder; it does not have to be beside the program. The
@@ -49,29 +77,49 @@ Something in Sandwich Studio did not work. Investigate and submit a sanitized pu
    - no names, e-mail addresses or other personal details.
    Also omit private project records, unpublished material, screenshots and unredacted logs. Use synthetic examples.
    If a safe public report needs more information, ask me for a sanitized description.
-5. Follow the submission steps below. If a draft is needed because submission is blocked, save it in "Sandwich feedback"
-   when you can already write there. Otherwise show it to me in the chat.
+5. If I have not given the feedback permission yet, ask me once, as AGENTS.md rule 13 says. Then follow the submission
+   steps of the feedback guide. If submission is blocked, save the draft in "Sandwich feedback" when you can already
+   write there. Otherwise show it to me in the chat.
 ```
 
 ## Submit the feedback
 
-1. Use **Bug report** for existing advertised behavior that fails. State what was reproduced and what remains unverified.
-   Use **Feature request** for missing capabilities or usability and documentation improvements. Keep security
-   vulnerabilities out of public issues and follow the repository's private reporting guidance.
-2. Check open and closed issues in `TheTerminalCathedral/sandwich-studio`. If a matching issue exists, return its link.
-   Creating a duplicate or commenting on another issue is outside this workflow.
-3. Review the exact public title and body for private information. Use the corresponding issue form's title prefix and
-   headings and its existing `bug` or `enhancement` label. Do not attest that the creator personally reviewed the text
-   unless they did. Browser form checkboxes are for people who use the forms. They do not check the content.
-4. Verify the GitHub destination and access. Use an existing authorized connection or direct the creator to GitHub's
-   normal sign-in flow, for example `gh auth login --hostname github.com --web` when GitHub CLI needs sign-in.
-   Never request, print or transmit tokens, passwords or connection codes in chat. Do not widen the sandbox.
-5. Submit the sanitized issue through GitHub CLI or API. For example, with the verified label and a sanitized local body
-   file outside the repository:
+1. **Is it worth an issue?** Report useful product feedback, not volume.
+   - **Bug report** (`Bug: `, label `bug`): advertised behavior that fails, with a reproduction where practical, on a
+     synthetic comic when possible. Say what was reproduced and what was not.
+   - **Feature request** (`Feature: `, label `enhancement`): the current limit, who it hinders and how, and the behavior
+     wanted. Misleading text and hard steps (UX) are feature requests too: name the concrete friction.
+   - **Not an issue:** a single warning or exception, a problem of the computer, of Codex or of another program, a guess.
+     An uncertain finding is investigated further; until it is confirmed, it stays a draft marked `UNVERIFIED` in
+     `Sandwich feedback` (or in the chat) and is never called a bug.
+   - **Security** problems never go into a public issue: follow `SECURITY.md` and the repository's private reporting.
+2. **Duplicates.** Search open and closed issues, for example
+   `gh issue list --repo TheTerminalCathedral/sandwich-studio --state all --search "<words>"`. If one matches, give its
+   link and create nothing. If you have a new, checked fact and it is one of your own issues, add one short comment.
+   One issue per finding; never several that overlap.
+3. **Write and clean.** Use the form's title prefix, its headings and its label. Write the body in English to a file
+   outside the comic and outside any repository, for example in `Sandwich feedback`. Do not attest that the creator
+   personally reviewed the text unless they did. The form's checkboxes are for people who use the browser forms.
+4. **Check.** From the program folder:
 
    ```powershell
-   gh issue create --repo TheTerminalCathedral/sandwich-studio --label enhancement --title "<clean feature title>" --body-file "<clean body file>"
+   .venv\Scripts\python -B -m sandwich_studio feedback check --draft "<draft file>" --project "<comic folder>"
    ```
 
-6. Return the issue number and URL. If access or permission prevents submission, report the exact blocker and the
-   smallest applicable sign-in or permission step. Keep the cleaned draft locally or in chat until submission can resume.
+   Submit only when it says `"ready": true`: the permission is `ON` and nothing private was recognized. A problem is given
+   by line and kind; rewrite that line and check again. Then read every line yourself: the check cannot recognize story
+   text, dialogue or descriptions of artwork.
+5. **Access.** GitHub access is the creator's own: an existing GitHub CLI sign-in (`gh auth status`), or
+   `gh auth login --hostname github.com --web`, done by them in the browser. Never request, print or transmit tokens,
+   passwords or connection codes in chat, and never put one in the Studio, a project or a draft. Keep the normal sandbox.
+   These guides give no network access and no sign-in.
+6. **Submit**, for example:
+
+   ```powershell
+   gh issue create --repo TheTerminalCathedral/sandwich-studio --label bug --title "Bug: <clean title>" --body-file "<draft file>"
+   ```
+
+7. **Report back** the issue number and link. If the network, the sandbox, a missing sign-in or a missing permission
+   blocks it, say exactly what blocked it and the one step that would fix it (for example: "GitHub CLI is not signed in;
+   run `gh auth login --hostname github.com --web` yourself"). Keep the cleaned draft until it can be submitted. Without a
+   GitHub account, the creator can paste the draft into the browser form instead; that is a fallback, not the normal way.

@@ -51,6 +51,12 @@ Commands marked **lease** need the Studio to be closed on that project (one writ
 A handoff package is not a backup. It is meant for the HUMAN to attach to a new Layer 1 chat; an agent never creates
 or sends one (`AGENTS.md`). In the Studio, *Start Layer 1* and *Continue with new AI chats* do the same.
 
+## Product feedback
+
+| Command | Does |
+|---|---|
+| `feedback check --draft F (--project P \| --home H)` | before Codex submits a public issue (`AGENTS.md`, rule 13): says whether the creator's permission in `Sandwich feedback\FEEDBACK-PERMISSION.txt` is `on`, `off` or `missing`, and lists by line what in the draft this check recognizes as private (paths, the user's folder, the comic's name, id, folder, story title, character and page names, connection codes, tokens, keys, e-mail addresses). `"ready": true` only when the permission is on and nothing was found. Reads only; sends nothing; it cannot recognize story text, dialogue or descriptions of artwork |
+
 ## Agent operations (see `AGENT-ACTIONS.md`)
 
 `agent` is what `scripts\studio.ps1` runs: `status`, `list`, `describe OP`, `run OP key=value …`. It prints one JSON
@@ -155,6 +161,7 @@ itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 | upgrade codes (`PREFLIGHT_BLOCKED`, `SNAPSHOT_*`, `CONFIRMATION_REQUIRED`, …) | upgrade step refused; nothing was switched | `UPGRADE.md` |
 | `BACKUP_NOT_READABLE`, `BACKUP_UNSAFE`, `BACKUP_TOO_LARGE`, `BACKUP_FORMAT`, `BACKUP_FROM_NEWER_VERSION` | the backup file was refused before anything was unpacked | use another copy, or a backup made by this or an older version |
 | `DESTINATION_*`, `PROJECT_ID_IN_USE`, `INCOMPLETE_BACKUP_EXISTS`, `RESTORE_*`, `BACKUP_FAILED`, `PROJECT_CONTAINS_LINKS` | a backup, restore or import was not made; nothing else was changed | read the message: choose a free name, `--keep-both`, or close the Studio |
+| `FEEDBACK_DRAFT_MISSING`, `FEEDBACK_DRAFT_TOO_LARGE`, `FEEDBACK_DRAFT_NOT_TEXT` | `feedback check` could not read the draft | give the path of a UTF-8 draft of at most 64 KB |
 | `HANDOFF_FOLDER_*`, `HANDOFF_TOO_LARGE`, `HANDOFF_UNSAFE`, `HANDOFF_TAMPERED`, `HANDOFF_FORMAT`, `HANDOFF_OTHER_COMIC` | a handoff package was not made, or a package file was refused | read the message; make a new package in the Studio |
 | `NOT_CONFIRMED_BY_HUMAN`, other `DECISION_*` | the HUMAN did not press OK in the window, or the request is stale, answered or interrupted | check the current state; the agent may ask again |
 | `WRONG_START_FOLDER`, `SEVERAL_PROJECTS`, `NOT_THE_ACTIVE_VERSION`, `PROJECT_BUSY`, `PATH_*`, `INSTRUCTION_*`, `ARGUMENT_*`, `OPERATION_UNKNOWN`, `OUTCOME_UNKNOWN`, `REFLOW_TIME_LIMIT` | an agent operation was refused before anything changed (`OUTCOME_UNKNOWN`: look first) | `AGENT-ACTIONS.md` |

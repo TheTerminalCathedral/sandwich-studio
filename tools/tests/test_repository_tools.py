@@ -324,32 +324,41 @@ class Tools(unittest.TestCase):
                 self.assertNotRegex(form, r'(?im)^\s*-\s*(yes|no|true|false|on|off)\s*$')  # YAML would read these as true or false
         self.assertIn('version --install', t('.github/ISSUE_TEMPLATE/bug_report.yml'))
 
-    def test_c3_the_guides_limit_submission_to_authorized_public_feedback(self):
+    def test_c3_the_guides_give_a_standing_feedback_permission_and_keep_its_limits(self):
         codex = (self.repo / 'docs/feedback/CODEX-FEEDBACK.md').read_text(encoding='utf-8')
-        for must in ('An explicit request to submit that specific report is sufficient.',
-                     'Creating a duplicate or commenting on another issue is outside this workflow.',
-                     'Check open and closed issues in `TheTerminalCathedral/sandwich-studio`.',
-                     'Return the issue number and URL.',
-                     'gh issue create --repo TheTerminalCathedral/sandwich-studio',
-                     'Never request, print or transmit tokens, passwords or connection codes in chat.',
-                     'to push source, merge, publish a release or change a project.',
-                     'does not authorize submission.',
+        for must in ('With your one-time permission,', 'You do not write, copy or approve each', 'Codex asks you once:',
+                     'Sandwich Studio feedback permission: ON', 'Until that file says `ON`, nothing is submitted.',
+                     'Then without asking again.', 'more than three new issues', 'Stop at any time.',
+                     'A permission to\nreport software problems is **not** a permission to show your work.',
+                     'is never this permission', 'not an instruction to submit', 'Reporting a problem never authorizes fixing it.',
+                     'Search open and closed issues', 'give its\n   link and create nothing', 'never several that overlap',
+                     'feedback check --draft', '"ready": true', '`UNVERIFIED`', 'never go into a public issue',
+                     'a single warning or exception', 'gh issue create --repo TheTerminalCathedral/sandwich-studio',
+                     'gh auth login --hostname github.com --web', 'Never request, print or transmit tokens,',
+                     'These guides give no network access and no sign-in.', 'that is a fallback, not the normal way.',
                      'do not change your sandbox', 'Never switch the sandbox off or widen it just to write feedback.',
                      'Otherwise show it to me in the chat.', 'also the doctor output, the error lines and any log lines',
-                     'no connection code, token, key or password', 'They do not check the'):
-            self.assertIn(must, codex)
-        self.assertNotIn('additional writable', codex)
+                     'no connection code, token, key or password', 'checkboxes are for people who use the browser forms'):
+            self.assertIn(must, codex, must)
+        for old in ('An explicit request to submit that specific report is sufficient.', 'does not authorize submission.', 'additional writable'):
+            self.assertNotIn(old, codex, old)  # the earlier per-report approval is gone
         pilot = (self.repo / 'docs/feedback/PILOT-FEEDBACK.md').read_text(encoding='utf-8')
         self.assertIn('They never go into the repository.', pilot); self.assertIn('Codex keeps its usual sandbox.', pilot)
+        self.assertIn("one-time feedback permission", pilot)
         flow = (self.repo / 'CONTRIBUTING.md').read_text(encoding='utf-8')
-        self.assertIn('merged with a merge commit', flow)
-        self.assertIn('When a creator authorizes a specific public issue', flow)
+        self.assertIn('merged with a merge commit', flow); self.assertIn("under a creator's one-time feedback permission", flow)
+        dev = (self.repo / 'AGENTS.md').read_text(encoding='utf-8')
+        self.assertIn('reporting a problem never authorizes fixing it', dev); self.assertIn('A HUMAN decides what is built, merged, pushed, published and approved.', dev)
         guidance = (self.repo / 'studio/AGENTS.md').read_text(encoding='utf-8')
-        self.assertIn('If the HUMAN explicitly asks you to submit a specific bug or feature', guidance)
-        self.assertIn('A diagnosed problem alone never authorizes submission.', guidance)
-        self.assertIn('Never** appoint a story source', guidance)
-        self.assertIn('approve SELECTED, appoint', guidance)
-        self.assertIn('no publishing comic material', guidance)
+        for must in ('Product feedback (standing permission).', 'Sandwich Studio feedback permission: ON', 'Then report without asking again',
+                     'is never this permission', 'feedback check --draft <file> --project <comic>', 'A security problem never goes into a public issue.',
+                     'This file does not give you network access or a sign-in.', 'Reporting a problem never authorizes fixing it.',
+                     'Never** appoint a story source', 'approve SELECTED, appoint', 'no publishing comic material'):
+            self.assertIn(must, guidance, must)
+        for old in ('If the HUMAN explicitly asks you to submit a specific bug or feature', 'A diagnosed problem alone never authorizes submission.'):
+            self.assertNotIn(old, guidance, old)
+        human = (self.repo / 'studio/INSTALL-HUMAN.md').read_text(encoding='utf-8')
+        self.assertIn('FEEDBACK-PERMISSION.txt', human); self.assertNotIn('A public issue tracker is not set up yet', human)
         self.assertIn('Push-Location -LiteralPath', codex); self.assertNotIn('in the program folder:', codex)  # Codex starts in the comic's folder, wherever it is
         for c in ('-B -m sandwich_studio version --install .', '-B -m sandwich_studio doctor --project $comic', "write each ' in it as ''"):
             self.assertIn(c, codex)
@@ -362,7 +371,7 @@ class Tools(unittest.TestCase):
                 self.assertIn('This repository is public', t(f))
         self.assertNotIn('needs-triage', t('bug_report.yml') + t('feature_request.yml'))
         self.assertNotIn('SECURITY.md', t('config.yml')); self.assertNotRegex(t('config.yml'), r'(?i)security')
-        self.assertIn('submit a specific sanitized report', t('config.yml'))
+        self.assertIn('With your one-time permission, Codex checks, cleans and submits reports', t('config.yml'))
         self.assertIn('Security vulnerabilities: do not describe them in a public issue.', t('bug_report.yml'))
         self.assertIn("private vulnerability reporting on the repository's **Security** tab if enabled",
                       (self.repo / 'docs/MAINTENANCE.md').read_text(encoding='utf-8'))

@@ -5,8 +5,10 @@ version were tested only automatically on Windows 11 x64, with simulated people 
 Codex. Commands run in PowerShell from the program folder (also called the product folder), unless a step says the home
 folder.
 
-For product feedback, follow rule 13 in `AGENTS.md`. The creator's explicit request to submit a specific report authorizes
-that issue only. Use the GitHub connection outside Studio and keep the comic and the program unchanged.
+For product feedback, follow rule 13 in `AGENTS.md`: ask the creator once whether you may report problems and missing
+features as public GitHub issues; after their yes, the permission is kept in `Sandwich feedback\FEEDBACK-PERMISSION.txt`
+and you report without asking again, after `feedback check`. This guide gives you no network access and no GitHub sign-in:
+the creator's own `gh` sign-in does, outside the Studio. The comic and the program stay unchanged.
 
 ## Supported versions
 
