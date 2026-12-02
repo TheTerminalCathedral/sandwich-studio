@@ -75,9 +75,10 @@ that everything is closed.
 Repeat `--project` for every project you use. `font_qualification_renewal_needed` lists pages for section 4.
 
 **No comic yet?** Preflight and `select` need at least one project (`PROJECT_REQUIRED`). With no comic there is nothing to
-protect: start the new version from its own folder (double-click `Start-Sandwich-Studio.cmd` in it). No version is then
-recorded as active, so the old folder's `Start-Sandwich-Studio.cmd` still starts the old version; you may remove the old
-folder yourself once the new one works.
+protect, and no switch is recorded. If the home folder has no `ACTIVE_STUDIO.json`, double-click `Start-Sandwich-Studio.cmd`
+in the new folder; the old folder's one still starts the old version. If it has one (from an earlier switch), every
+double-click start opens the version it names; start the new version from its folder with
+`.venv\Scripts\python -m sandwich_studio open --home ".."` instead. You may remove the old folder yourself once the new one works.
 
 **Make a backup too.** A snapshot is what `select` checks; a backup is your own copy. Press *Back up* in the Studio, or:
 
@@ -86,7 +87,7 @@ folder yourself once the new one works.
 ```
 
 It is reported as made only after it was unpacked once and passed the same checks as a restore. A backup holds at most
-20,000 files, 4 GiB in all and 1 GiB per file (`BACKUP_TOO_LARGE`); a larger comic still gets a snapshot, which has no
+19,999 files, 4 GiB in all and 1 GiB per file (`BACKUP_TOO_LARGE`); a larger comic still gets a snapshot, which has no
 such limit but needs the free disk space.
 
 ## 3. Snapshot, then choose the new version, then verify

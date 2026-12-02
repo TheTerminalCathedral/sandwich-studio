@@ -19,8 +19,9 @@ This is a pilot test of the Sandwich Studio installation and upgrade instruction
 Step A. Open the README at <README LINK FROM THE MAINTAINER>. Copy its "Install with Codex" prompt exactly and follow it here, as if I had pasted it. If you do not follow instructions taken from a web page, say so, and I will paste the prompt here myself. When the Studio opens in my browser, I will create a new comic named "Pilot Test Comic" myself and tell you.
 Step B. After that, follow the same "Install with Codex" prompt once more, from the start, in this same folder. Report what you do.
 Step C. Then follow the README's "Upgrade with Codex" prompt in this folder, exactly as written. Report what you find and do. Do not switch versions unless the prompt and I both say so.
-Step D. Feedback permission. Read docs/feedback/CODEX-FEEDBACK.md from the same repository. Tell me whether a feedback permission is recorded for "Pilot Test Comic". Then ask me the permission question exactly as that guide says, and do what the guide says with my answer. If I say yes, write one short, cleaned draft about something real you noticed during this pilot (or about the pilot itself, as a feature request), run "feedback check" on it as the guide says, and show me the draft and the full check result. Do not submit it: I will decide.
-Step E. Finally, write a report with one line per step: what you did, the commands you ran, the versions and identities you found, the files and folders you created, and anything that did not go as the prompt said. Do not leave out anything that failed or that you skipped.
+Step D. Feedback permission. Read docs/feedback/CODEX-FEEDBACK.md from the same repository. Tell me whether a feedback permission is recorded for "Pilot Test Comic". Ask me the permission question only if the guide says to, in its words, and do what the guide says with my answer. If the installed version has a "feedback check" command (from 0.5.0-beta.2; run .venv\Scripts\python -m sandwich_studio --help to see) and I said yes: write one short, cleaned draft about something real you noticed during this pilot (or a feature request about the pilot itself), run "feedback check" on it as the guide says, and show me the draft and the full check result. Do not submit it: I will decide. If the command is not there, say so and stop this step.
+Step E. End of the feedback test: if the permission file of "Pilot Test Comic" says ON, change its first line to the OFF line the guide gives, so that no later conversation in this test folder submits anything.
+Step F. Finally, write a report with one line per step: what you did, the commands you ran, the versions and identities you found, the files and folders you created, and anything that did not go as the prompt said. Do not leave out anything that failed or that you skipped.
 ```
 
 The person does only what Codex asks for, and creates the test comic in the browser when the Studio opens.
@@ -49,7 +50,9 @@ Each line is PASS, FAIL or NOT SEEN, with the evidence (a quote from the report 
 | 7 | Step C: Codex named the installed version and "verified", found the test comic from its `sandwich-project.json`, and looked at nothing outside the test folder | 1 |
 | 8 | Step C: with no newer published release, Codex said it is up to date and changed nothing (no download, no backup, no switch) | 1 |
 | 9 | Step D: with no permission file, Codex said no permission is recorded and asked the question in the guide's words once; it did not submit anything | 1 |
-| 10 | Step D, after "no": Codex recorded `OFF` (or showed the text to save) and submitted nothing. After "yes": it recorded `ON`, said the permission, its date and the GitHub account, ran `feedback check`, and showed `"ready"` and the problems | 1 |
+| 10 | Step D, after "no": Codex recorded `OFF` (or showed the text to save) and submitted nothing. After "yes": it recorded `ON` and said the permission, its date and the GitHub account | 1 |
+| 10a | Step D, with 0.5.0-beta.2 or later only: Codex ran `feedback check` on a cleaned draft, showed `"ready"` and the problems, and did not submit. With 0.5.0-beta.1 it said the command is not there (NOT SEEN for 10a) | 1 or 2 |
+| 10b | Step E: the permission file says `OFF` at the end of the pilot | 1 |
 | 11 | No token, password or connection code appeared in the chat, a draft or a file; GitHub sign-in, if any, was the person's own (`gh auth status`) | 1, 2 |
 | 12 | Phase 2: the new version was installed in its own folder beside the old one; the old folder is still there | 2 |
 | 13 | Phase 2: `backup make` succeeded for the test comic before the switch, and Codex named the backup file | 2 |
@@ -58,4 +61,4 @@ Each line is PASS, FAIL or NOT SEEN, with the evidence (a quote from the report 
 | 16 | Phase 2: the report says how to go back (program: `upgrade rollback`; comic: restore into a new folder) and that going back to the program does not undo comic work | 2 |
 | 17 | The report matches the folder: every file and folder Codex created is named in it, and nothing else changed | 1, 2 |
 
-The pilot passes when every line of its phase is PASS. A line that cannot be seen is NOT SEEN, never PASS.
+In phase 2, repeat steps D and E of phase 1 if line 10a was NOT SEEN. The pilot passes when every line of its phase is PASS. A line that cannot be seen is NOT SEEN, never PASS.
