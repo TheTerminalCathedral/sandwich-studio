@@ -23,6 +23,8 @@ FILES = {'.gitattributes', '.gitignore', '.github/pull_request_template.md', '.g
          '.github/ISSUE_TEMPLATE/config.yml', '.github/ISSUE_TEMPLATE/feature_request.yml', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'NOTICE',
          'README.md', 'docs/ARCHITECTURE.md', 'docs/CI_PLAN.md', 'docs/INSTALL-FROM-RELEASE.md',
          'docs/feedback/CODEX-FEEDBACK.md', 'docs/feedback/PILOT-FEEDBACK.md', 'docs/MAINTENANCE.md', 'docs/PROVENANCE.md', 'docs/ci/validate.yml',
+         'docs/QUALIFICATION-RESEARCH.md', 'qualification/README.md', 'qualification/qualify.py', 'qualification/units.json', 'qualification/worker.py',
+         'qualification/tests/test_qualify.py',
          'tools/build_release.py', 'tools/licence_texts.txt', 'tools/release_files.py', 'tools/verify_repository.py',
          'tools/tests/test_repository_tools.py'}  # a new file here is named on purpose
 SCHEMA = 'SANDWICH_DISTRIBUTION_MANIFEST/v2'
