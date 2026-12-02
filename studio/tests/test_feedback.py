@@ -295,7 +295,7 @@ class Feedback(unittest.TestCase):
         (d / 'story-handoff.json').write_text(json.dumps(m), encoding='utf-8'); (d / 'PROPOSAL.json').write_text(json.dumps({'proposal_id': pid}), encoding='utf-8')
         cfg = json.loads((c / 'sandwich-project.json').read_text(encoding='utf-8')); cfg.setdefault('studio', {}).setdefault('story', {})['title'] = 'Lantern Keepers Saga'
         (c / 'sandwich-project.json').write_text(json.dumps(cfg), encoding='utf-8')
-        for n in ('Quiet Harbour Secrets', 'HARBOUR-DRAFT-Z', 'Maren', 'Holt', 'Salt on the window', 'Lantern Keepers Saga'):
+        for n in ('Quiet Harbour Secrets', 'HARBOUR-DRAFT-Z', 'Maren', 'Holt', 'Salt on the window', 'Lantern Keepers Saga', 'Keepers', 'Harbour Secrets', 'Proposal'):
             with self.subTest(name=n):
                 rc, out = run('--draft', self.draft(CLEAN + f'It happened with {n}.\n'), '--title', TITLE, '--project', c, '--home', self.home)
                 self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']], out)
@@ -546,11 +546,23 @@ class Rules(unittest.TestCase):
         self.assertEqual(P('notes for Quillon Vex and Harbor'), ['Harbor', 'Quillon', 'Quillon Vex', 'Vex'], 'a generic word separates two names')
         self.assertEqual(P('Ottilié%20Brask'), ['Brask', 'Ottilié', 'Ottilié Brask'])
         self.assertEqual(P('Город notes'), ['Город'], 'letters of any script')
-        self.assertEqual(P('HTMLExport'), ['HTML'])
-        self.assertEqual(P('starlitsaga'), ['starlitsaga'], 'one lowercase word cannot be split: only all of it counts')
+        self.assertEqual(P('QXVExport'), ['QXV']); self.assertEqual(P('HTMLExport'), [], 'html and export are generic')
+        self.assertEqual(P('starlitsaga'), ['starlitsaga'], 'one word in a single case cannot be split: only all of it counts')
+        self.assertEqual(P('STARLITSAGA'), ['STARLITSAGA'])
         for generic in ('Migration evidence 2026-11-30', 'Old backup notes v3', 'legacy comic export', 'Sandwich Studio', 'my notes', 'Xy 12 ab'):
             self.assertEqual(P(generic), [], generic)
         self.assertTrue(self.kinds('A report about Starlit.', P('StarlitSaga migration evidence')))
+        import unicodedata
+        for folder, line in (('Zone42 notes', 'It concerns Zone42.'), ('Mars2049 backup', 'Seen in mars2049.'), ('Starlit2 Saga', 'The Starlit2 pages.'),
+                             ('R2D2 notes', 'R2D2 broke.'), ('x StarlitSaga2 notes', 'StarlitSaga2 and Saga2.'), ('April notes', 'Ask April.'),
+                             ('星海 notes', 'The 星海 page.'), ('STARLIT notes', 'starlit'),
+                             (unicodedata.normalize('NFD', 'Renée notes'), 'It was Renée.'), ('Renée notes', unicodedata.normalize('NFD', 'It was Renée.')),
+                             (unicodedata.normalize('NFD', 'Éowyn'), 'Éowyn wrote.')):
+            with self.subTest(folder=ascii(folder)):  # digits glued to a name, a decomposed name from a Mac, two Chinese characters
+                self.assertTrue(self.kinds(line, [folder] + P(folder)), (folder, P(folder)))
+        for generic in ('beta2 notes', 'v2 x64 build', 'StarlitSaga.docx'):
+            self.assertNotIn('docx', P(generic)); self.assertFalse([x for x in P(generic) if x.casefold().startswith(('beta', 'v2', 'x64'))], generic)
+        self.assertEqual(self.kinds('A bug in Windows 11: the update shows an error.', P('Sandwich Studio Windows') + P('Bug notes')), [], 'ordinary report words')
         self.assertEqual(self.kinds('The migration evidence and the backup notes are kept; real users see it.', P('StarlitSaga migration evidence') + P('Sandwich Studio ThE REAL')), [])
 
     def test_the_user_name_comes_only_from_the_root_users_folder(self):

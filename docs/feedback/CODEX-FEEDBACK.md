@@ -141,13 +141,16 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    What this does not prove: the check reads names, not the contents of a `--source`, so a name that appears only
    inside it (a character of a comic made with another program, say) is unknown to it.
 
-   How the name of a `--source` (and of the home folder, the user folder and any other item in the home folder)
-   counts:
+   How the name of a `--source` (and of the home folder, the user folder, any other item in the home folder, and a
+   comic's folder, name and titles) counts:
    - **The whole name**, with or without its extensions.
    - **Every other word on its own**, and each run of neighbouring such words as one name, so "StarlitSaga migration
      evidence" also blocks `Starlit Saga`, `StarlitSaga`, `Starlit` and `Saga`. A word is split at anything that is not
-     a letter or a digit, between a lower and an upper case letter, and between letters and digits. Case and accents
-     do not matter, in any script.
+     a letter or a digit, between a lower and an upper case letter, and between letters and digits.
+   - **A word with digits as written**, when its letters are not generic: `Zone42`, `R2D2`, `Saga2`.
+   - **Names are compared in Unicode NFC form**, so a decomposed name (often from a Mac) and the composed one are the
+     same. Case and accents do not matter, in any script. Two letters of a script without case (two Chinese
+     characters) are enough for a name.
    - **Not on their own:** numbers (versions, dates, times), words of one or two letters, and a fixed list of generic
      folder and product words (for example migration, evidence, notes, backup, legacy, old, copy, comic, page,
      version, Sandwich, Studio).
@@ -156,7 +159,8 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    makes the check say `"human_may_allow"`, never `"ready"`.
 
    What the check cannot see:
-   - a name written as one lowercase word (`starlitsaga`) cannot be split, so only all of it counts;
+   - a name written as one word in a single case (`starlitsaga`, `STARLITSAGA`) cannot be split, so only all of it
+     counts;
    - a name that is on the generic list;
    - any name that is not in a name the check is given.
 

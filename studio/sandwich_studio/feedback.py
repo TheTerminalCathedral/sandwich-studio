@@ -56,7 +56,7 @@ ARTICLE = re.compile(r'(?i)^(?:the|a|an)\s+')
 GENERIC = frozenset('''
 the and for with from about into onto our your his her their its not all any some this that these those per via
 notes note evidence migration migrated migrate legacy old new older newer copy copies backup backups archive archived
-archives export exported exports import imported imports data file files folder folders document documents docs doc
+archives export exported exports import imported imports data file files folder folders document documents docs
 report reports log logs misc temp tmp test tests testing sample samples example examples synthetic draft drafts final
 work working wip project projects comic comics book books page pages panel panels art artwork artworks image images
 picture pictures photo photos scan scans sketch sketches asset assets source sources original originals version versions
@@ -64,36 +64,54 @@ release releases beta alpha edition part parts chapter chapters volume issue iss
 restore restored snapshot snapshots handoff handoffs feedback sandwich studio codex layer character characters story
 stories script scripts lettering balloon balloons cover covers review reviews attempt attempts check checks checksum
 checksums program zip pdf png jpg jpeg txt cbz cbr psd kra clip json date day week month year today yesterday january
-february march april june july august september october november december monday tuesday wednesday thursday friday
+february march july september october november december monday tuesday wednesday thursday friday
 saturday sunday private personal mine own stuff things inbox downloads download desktop unpacked extracted unzipped
 incomplete broken damaged fixed done todo keep kept trash deleted english real true main first second last latest
-current other more extra home empty user users shared public
+current other more extra home empty user users shared public bug bugs feature features windows update updates error
+errors python node nodejs github crash crashes docx xlsx xls pptx html htm epub odt rtf csv xml yaml yml ini bak lnk gif tif
+tiff webp svg mp4 mov tar rar bz2 rc
 '''.split())
 
 
 def _camel(w):
-    """NightHarbor -> Night, Harbor; HTMLNotes -> HTML, Notes. Letters of any cased script."""
+    """NightHarbor -> Night, Harbor; HTMLNotes -> HTML, Notes; StarlitSaga2 -> Starlit, Saga2. Letters of any cased script."""
     out, cur = [], ''
     for i, c in enumerate(w):
-        if cur and c.isupper() and (cur[-1].islower() or (i + 1 < len(w) and w[i + 1].islower() and cur[-1].isupper())):
+        if cur and c.isupper() and (cur[-1].islower() or cur[-1].isdigit() or (i + 1 < len(w) and w[i + 1].islower() and cur[-1].isupper())):
             out.append(cur); cur = ''
         cur += c
     return out + ([cur] if cur else [])
 
 
+def long_enough(w):
+    """A name has three characters or more, or two letters of a script without case (two Chinese characters are a name)."""
+    return len(w) >= 3 or (len(w) == 2 and all(c.isalpha() and c.lower() == c.upper() for c in w))
+
+
+def _private(w):
+    """A word that may be a name: long enough, not only digits, and its letters not a GENERIC word."""
+    letters = ''.join(c for c in w if not c.isdigit())
+    return long_enough(w) and len(letters) >= (1 if len(letters) and letters.lower() == letters.upper() else 2) and fold(letters) not in GENERIC
+
+
 def name_parts(name):
-    """The parts of a folder or file name that may name a creator's comic, person or place, besides the whole name:
-    every word that is not a number (a version, a date, a time), not shorter than three letters and not GENERIC, on its
-    own, and each run of such neighbouring words as one name. Words are split at anything that is not a letter or a
-    digit (also %20), between a lower and an upper case letter, and between letters and digits; case and accents do not
-    matter when names are matched. A name written as one lowercase word (starlitsaga) cannot be split: only all of it
-    counts. "StarlitSaga migration evidence 2026-11-30" gives Starlit Saga, Starlit and Saga."""
-    words = []
-    for w in re.findall(r'[^\W_]+', name.replace('%20', ' ')):
-        for piece in re.findall(r'\d+|[^\W\d_]+', w): words += _camel(piece)
-    out, run = set(), []
+    """The parts of a folder or file name that may name a creator's comic, person or place, besides the whole name.
+    The name is first put in Unicode NFC form (a name copied from a Mac is often decomposed). Words are split at anything
+    that is not a letter or a digit (also %20), and between a lower and an upper case letter. Then:
+    - a word that holds digits counts as written when its letters are not GENERIC (Zone42, R2D2, Saga2 of StarlitSaga2);
+    - split at the digits too, every piece that is not a number (a version, a date, a time), is long enough
+      (long_enough) and is not GENERIC counts on its own, and each run of such neighbouring pieces counts as one name.
+    Case and accents do not matter when names are matched. A name written as one word in a single case (starlitsaga,
+    STARLITSAGA) cannot be split: only all of it counts. "StarlitSaga migration evidence 2026-11-30" gives Starlit Saga,
+    Starlit and Saga."""
+    out, run, words = set(), [], []
+    for w in re.findall(r'[^\W_]+', unicodedata.normalize('NFC', name.replace('%20', ' '))):
+        for piece in _camel(w):
+            if any(c.isdigit() for c in piece) and not piece.isdigit() and _private(piece): out.add(piece)
+            words += re.findall(r'\d+|[^\W\d_]+', piece)
+        if any(c.isdigit() for c in w) and len(_camel(w)) > 1 and _private(w): out.add(w)
     for w in words + ['']:
-        if w and not w.isdigit() and len(w) >= 3 and fold(w) not in GENERIC: run.append(w); continue
+        if w and not w.isdigit() and long_enough(w) and fold(w) not in GENERIC: run.append(w); continue
         if run: out.add(' '.join(run)); out.update(run); run = []
     return sorted(out, key=str.casefold)
 
@@ -135,9 +153,10 @@ def fold(s):
     return ''.join((unicodedata.normalize('NFKD', c)[:1] or c).casefold()[:1] or c for c in s)
 
 
-def _story_names(m, out, people):
+def _story_names(m, out, people, titled=None):
     if not isinstance(m, dict): return
     for k in ('project_title', 'draft_id'): out.append(m.get(k))
+    if titled is not None: titled.append(m.get('project_title'))
     for c in m.get('characters') or []:
         if isinstance(c, dict): out += [c.get('name'), c.get('id')]; people.append(c.get('name'))
     for s in (m.get('scenes') or []) + (m.get('page_plan') or []):
@@ -147,13 +166,13 @@ def _story_names(m, out, people):
 def terms(project):
     """(names, unread): names that identify the comic or the person, and what could not be read. Read only with the
     write-free reader of the handoff; when the comic cannot be read as a whole, its project file is read alone."""
-    p = Path(project).resolve(); out, unread, people = [p.name, user_name(p)], [], []
+    p = Path(project).resolve(); out, unread, people, titled = [p.name, user_name(p)], [], [], [p.name]
     if p.parent.name.casefold() != 'sandwich studio': out.append(p.parent.name)  # the home folder's own name
     try:
         r = Reader(p); c = r.comic(); st = r.config.get('studio') if isinstance(r.config.get('studio'), dict) else {}
         out += [c['name'], c['id']]
         story = st.get('story') if isinstance(st.get('story'), dict) else {}
-        out.append(story.get('title'))
+        out.append(story.get('title')); titled += [c['name'], story.get('title')]
         cast = r.characters(False)
         if is_unknown(cast) and cast.get('reason') != NOT_RECORDED: unread.append('characters')
         for m in cast.get('items', []) if isinstance(cast, dict) else []: out += [m.get('name'), m.get('id')]; people.append(m.get('name'))
@@ -161,27 +180,29 @@ def terms(project):
         out += [x.get('title') for x in pages.values() if isinstance(x, dict)]
         s = r.story(False)
         if is_unknown(s.get('appointed')) and s['appointed'].get('reason') != NOT_RECORDED: unread.append('appointed story')
-        _story_names(getattr(r, 'manifest', None), out, people)
+        _story_names(getattr(r, 'manifest', None), out, people, titled)
         waiting = s.get('proposals_waiting')
         if is_unknown(waiting): unread.append('story proposals')
         for w in waiting if isinstance(waiting, list) else []:
-            try: _story_names(r.json(f"sources/story/proposals/{w['proposal_id']}/story-handoff.json")[0], out, people)
+            try: _story_names(r.json(f"sources/story/proposals/{w['proposal_id']}/story-handoff.json")[0], out, people, titled)
             except (OSError, ValueError, KeyError, TypeError): unread.append('story proposal')
     except (OSError, ValueError, KeyError, TypeError):
         unread.append('the comic')
         try:
             c = json.loads((p / 'sandwich-project.json').read_text(encoding='utf-8'))
             st = c.get('studio') if isinstance(c.get('studio'), dict) else {}
-            out += [c.get('project_id'), c.get('title'), st.get('display_name')]
+            out += [c.get('project_id'), c.get('title'), st.get('display_name')]; titled += [c.get('title'), st.get('display_name')]
         except (OSError, ValueError, AttributeError): pass
     names = set()
     for t in out:
         if not isinstance(t, str) or '[removed ' in t or t == NOT_RECORDED: continue
-        t = ' '.join(t.split())
+        t = ' '.join(unicodedata.normalize('NFC', t).split())
         for x in (t, ARTICLE.sub('', t)): names.add(x)
+    for t in titled:  # the comic's folder, name and titles also count by their private-looking parts
+        if isinstance(t, str) and '[removed ' not in t and t != NOT_RECORDED: names.update(name_parts(t))
     for c in [x for x in people if isinstance(x, str) and '[removed ' not in x and x != NOT_RECORDED]:  # each word of a character's name: "Ottilie" of "Ottilie Brask"
         names.update(w for w in re.findall(r'[^\W\d_]{3,}', c) if w.casefold() not in {'the', 'and'})
-    return sorted((t for t in names if len(t) >= 3), key=str.casefold), sorted(set(unread))
+    return sorted((t for t in names if long_enough(t)), key=str.casefold), sorted(set(unread))
 
 
 def _path_ok(line, m):
@@ -194,6 +215,7 @@ def _path_ok(line, m):
 def problems(text, avoid=()):
     """[{kind, line, column}] for everything private this check recognizes. Line 0 is the title. Placeholders such as
     <drive>:\\Users\\<you>\\... pass; a name matches across spaces and line breaks."""
+    text = unicodedata.normalize('NFC', text)  # a decomposed e + accent (a name from a Mac) and the composed one are one letter
     found, lines, folded = [], text.split('\n'), fold(text)
     allowed = [(m.start(), m.end()) for a in ALLOWED for m in re.finditer(re.escape(fold(a)), folded)]
     def at(pos):
@@ -206,7 +228,7 @@ def problems(text, avoid=()):
         for rx, kind in ((EMAIL, 'e-mail address'), (HOME_PATH, 'user folder'), (OTHER_PATHS, 'path')):
             for m in rx.finditer(line): found.append({'kind': kind, 'line': n, 'column': m.start() + 1})
     for t in avoid:
-        rx = r'(?<![^\W_])' + SEP.join(re.escape(w) for w in fold(t).split()) + r'(?![^\W_])'
+        rx = r'(?<![^\W_])' + SEP.join(re.escape(w) for w in fold(unicodedata.normalize('NFC', t)).split()) + r'(?![^\W_])'
         for m in re.finditer(rx, folded):
             if text[m.start() - 1:m.start()] == '<' and text[m.end():m.end() + 1] == '>': continue  # the placeholder <my comic>
             if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
@@ -383,9 +405,9 @@ def check(draft, project=None, home=None, title=None, comment=False, source=()):
         if why: unread.append(f'--source "{Path(s).name}": {why}')
         if Path(s).resolve().is_dir() and d.resolve().is_relative_to(Path(s).resolve()):
             found.append({'kind': 'the draft is inside the folder given with --source; keep it outside', 'line': 0, 'column': 0})
-    for raw in (t for t in own if isinstance(t, str)):
-        t = ' '.join(re.sub(r'[_.+-]+|(?<=[a-z])(?=[A-Z])', ' ', raw).split())  # lantern_of_quiet-brass, NightHarbor
-        names.update(x for x in (t, ARTICLE.sub('', t), *name_parts(raw)) if len(x) >= 3)  # and its private-looking parts
+    for nm in (unicodedata.normalize('NFC', t) for t in own if isinstance(t, str)):
+        t = ' '.join(re.sub(r'[_.+-]+|(?<=[a-z])(?=[A-Z])', ' ', nm).split())  # lantern_of_quiet-brass, NightHarbor
+        names.update(x for x in (t, ARTICLE.sub('', t), *name_parts(nm)) if long_enough(x))  # and its private-looking parts
     for c in every:
         if d.resolve().is_relative_to(c): found.append({'kind': 'the draft is inside a comic; keep it outside', 'line': 0, 'column': 0})
         n, u = terms(c); names.update(n); unread += [f'{x} of "{c.name}"' for x in u]

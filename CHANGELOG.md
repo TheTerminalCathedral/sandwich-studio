@@ -19,7 +19,9 @@ Identity `bf72ab70c0a91c958bae9203df5805c459c802fe3365445c99db064061e3dbe9` (307
   lists.
 - The name of a `--source`, of the home folder, of the user folder and of another item in the home folder no longer
   counts only as a whole: every word of it that is not a number, not shorter than three letters and not a generic folder
-  or product word counts on its own and with its neighbours ("StarlitSaga migration evidence" also blocks `Starlit`).
+  or product word counts on its own and with its neighbours ("StarlitSaga migration evidence" also blocks `Starlit`),
+  a word with digits counts as written (`Zone42`), and so do the parts of a comic's folder, name and titles. Names are
+  compared in Unicode NFC form, so a decomposed name from a Mac matches.
 - Names also match across soft hyphens and zero-width spaces.
 - The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
 - The comic format is the same as in 0.5.0-beta.2.
