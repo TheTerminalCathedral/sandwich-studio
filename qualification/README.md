@@ -38,6 +38,28 @@ Exit codes and verdicts:
 | 2 | `REFUSED` | The program folder is not the candidate of its manifest (a file missing, changed or added), it is not installed, the state folder is in a wrong place, another run holds the state folder, a test module cannot be loaded, a test file has no tests, or `units.json` names a module or class the suite does not have. Nothing is reported as passed. |
 | 130 | interrupted | Ctrl+C or Ctrl+Break. The runner ends its workers at once; the units that finished are kept, the ones that were running leave no record (an interruption is neither a pass nor a failure). The verdict of an earlier run is removed when a run starts, so it never stands beside an interrupted one. Run again to continue. |
 
+## Release gate
+
+The verdicts mean this for a release:
+
+* `QUALIFIED`: every required check passed with valid evidence.
+* `QUALIFIED AFTER RETRY`: every required check passes now, but an earlier failure is recorded. It is never turned into a plain
+  pass, and a release is never approved on it alone: someone reviews the failure history (the logs under `attempts/`) first.
+* `NOT QUALIFIED`: a required check failed or has no valid result.
+* `REFUSED`: the evidence is invalid or not enough to judge.
+
+An interrupted or incomplete run never gives a qualified result. Two things are kept apart:
+
+* **Resume**: run again after an interruption. Valid finished units are reused and the unfinished ones run. An interruption
+  writes no failure, so a resume after an interruption alone is not a retry and still ends in `QUALIFIED`.
+* **Retry**: a unit that failed runs again. If it passes, the verdict is `QUALIFIED AFTER RETRY`, and the earlier failure stays
+  recorded.
+
+The failure history is kept per state folder. A fresh state folder starts a new qualification run: everything runs again,
+and its `QUALIFIED` means that complete run passed. It does not prove that earlier failures elsewhere never happened. Choosing
+a new state folder is not a way to turn a `QUALIFIED AFTER RETRY` into a release approval: keep the state folder of a failed
+attempt, and consider every relevant earlier failure in the final release review.
+
 ## How it works
 
 1. **The candidate.** Every file of `DISTRIBUTION_MANIFEST.json` is read and checked (bytes and SHA-256), the folder may hold
@@ -105,8 +127,7 @@ is reused (the output says which variables differ). The environment is computed 
 verdict is `NOT QUALIFIED` with the name of what changed. A matching Git commit is not used
 at all: the key is computed from the installed bytes and the environment.
 
-The history of failures is the one of the state folder. A new state folder runs everything again; its `QUALIFIED` then means
-that one complete set of runs, all in that folder, passed. Keep the state folder of a failed attempt when you need to show it.
+The history of failures is the one of the state folder (see "Release gate" for what that means for a release).
 
 ## Findings that shaped it
 
@@ -132,10 +153,10 @@ drills are in the development pull request that added this folder. In short:
 
 * The time a unit takes depends on the machine and on what else runs on it; a unit over its limit (`units.json`, default
   3600 s) fails. Raise the limit for a slow machine; never to hide a hang. Under heavy load from other programs one
-  timing-sensitive test of `test_agent_parity` failed once in the measurements; it is recorded as a failure, never retried
-  into a pass.
-* A test that fails, then passes in a later attempt, makes the verdict `QUALIFIED AFTER RETRY`, never `QUALIFIED`. To get a
-  plain `QUALIFIED`, use a new state folder and run everything again.
+  test of `test_agent_parity` (lettering edit parity) failed in 2 of 7 parallel full runs during development; the cause is
+  not established. It is recorded as a failure, never retried into a pass.
+* A test that fails, then passes in a later attempt, makes the verdict `QUALIFIED AFTER RETRY`, never `QUALIFIED`. A new
+  state folder gives a new run of everything, not a clean history (see "Release gate").
 * The runner checks the program folder before and after, not during, the run. Do not change it while a run is going.
 * Running modules side by side is not the same as the original single process. Each module gets a fresh interpreter (as the
   original command never does), and modules share the machine at the same time. Rules in `units.json` cover the shared state
