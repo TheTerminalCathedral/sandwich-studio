@@ -28,8 +28,9 @@ decision first.
 1. Ten minutes together: read the log, one finding per line.
 2. For each finding that should be fixed, prepare one cleaned draft (bug or feature), as in `CODEX-FEEDBACK.md`; log lines,
    doctor output and paths are cleaned too.
-3. The person or owner reads every draft and submits the ones they choose, by hand, in the browser. The owner adds the
-   `pilot` label once it exists.
+3. With the person's one-time feedback permission (`CODEX-FEEDBACK.md`), Layer 2 checks each finding, looks for
+   duplicates, submits the cleaned reports and returns their issue numbers and links; the person may turn any one down.
+   Without the permission, the drafts stay local. The owner adds the `pilot` label once it exists.
 4. `LOG.md`, `PLAN.md` and the drafts stay on that computer. They never go into the repository.
 
 ## What goes where
@@ -37,5 +38,5 @@ decision first.
 | | Stays local | Goes to GitHub |
 |---|---|---|
 | Log, plan, notes, screenshots | yes | no |
-| Cleaned issue drafts | yes | only what the person submits |
+| Cleaned issue drafts | yes | only checked reports, with the person's feedback permission |
 | The comic, its backups and handoff packages | yes | never |

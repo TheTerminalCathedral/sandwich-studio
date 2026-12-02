@@ -1,8 +1,9 @@
 {
- "version": "0.5.0-beta.1",
+ "version": "0.5.0-beta.2",
  "status": "APACHE_2_0_SOURCE_CANDIDATE_NOT_PUBLISHED",
  "known_limitations": [
   "not published; experimental beta",
+  "Codex submits product feedback with the creator's one-time permission and own GitHub sign-in; the Studio stays local and only checks a draft",
   "Windows x64 is the qualified platform",
   "the first-time setup, backup and restore, Layer 1 prompts and Continue with new AI chats were tested with simulated people and a deterministic stand-in for Codex, not with a real person or real Codex",
   "moving a comic to another PC was tested only between separate folders on one PC",

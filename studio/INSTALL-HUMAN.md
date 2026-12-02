@@ -40,7 +40,7 @@ program folder (`sandwich-studio-<version>`) goes into it, and your comics, back
 the program, never inside it.
 
 **Private beta:** download the release ZIP and `SHA256SUMS.txt` yourself, with your own GitHub access, and put them in the
-home folder. Never give Codex your GitHub login. You also need the identity from the release notes.
+home folder. Never give Codex your GitHub password or a token. You also need the identity from the release notes.
 
 **With Codex (recommended):** start Codex **in the home folder**, with its normal permissions, and paste the prompt from
 *Install with Codex* in the repository README. Codex checks the checksum and the identity, unpacks, verifies and
@@ -143,9 +143,16 @@ internet only to install, and for whatever Codex or your Layer 1 assistant need.
 - If the program folder is damaged, install it again in a new folder; your project is not affected.
 - After installing a newer version, a page may say `STALE_FACE_QUALIFICATION_…`: ask Codex to re-qualify it
   (`INSTALL-CODEX.md`, *Upgrading*). Your lettering and decisions are not changed by this.
-- **Reporting a problem:** note the exact error line (it starts with `sandwich-studio …:`) and the doctor output,
-  and send them to the project maintainer. *A public issue tracker is not set up yet (the product is not released).*
-  Do not include your story or artwork unless you want to share them.
+- **Reporting a problem:** Codex can do this for you. The first time, it asks once whether it may report problems and
+  missing features of Sandwich Studio as public issues on GitHub (`TheTerminalCathedral/sandwich-studio`). If you say
+  yes, it keeps your answer in `Sandwich feedback\FEEDBACK-PERMISSION.txt` beside your comic and, from then on, checks,
+  cleans and submits ordinary reports without asking again; it tells you the number and link of each. Issues are public
+  and appear under your own GitHub account; Codex needs your GitHub sign-in (`gh auth login --hostname github.com --web`, done by you) and never
+  asks for a password or token. Your story, artwork, characters, names, paths and files never go into a report; if one
+  would need something of yours, Codex asks you first. If you say no, or later say stop, it records `OFF` and does not ask again; change it back to `ON` yourself, or ask Codex, when you want it again.
+  Until that file says `OFF`, a new conversation goes by the file, so save it if Codex asks you to. Without a GitHub
+  account or GitHub CLI (`gh`, which you install yourself), Codex keeps the cleaned draft in `Sandwich feedback`, or shows it to you in the chat. You can also use
+  the forms on GitHub yourself. Security problems never go into a public issue (`SECURITY.md`).
 
 ## Your content
 

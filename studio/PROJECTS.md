@@ -12,7 +12,7 @@ Sandwich Studio\                 the home folder
   My Comic\                      a comic (one folder per comic)
   Sandwich backups\              backups made with Back up or backup make
   Sandwich handoffs\             handoff packages for a new Layer 1 chat
-  Sandwich feedback\             your own notes and report drafts (you make this folder)
+  Sandwich feedback\             your notes, report drafts and FEEDBACK-PERMISSION.txt (you make this folder)
 ```
 
 The **home folder** is the folder that holds the program folder. *Create a new comic* and *Continue an existing comic*

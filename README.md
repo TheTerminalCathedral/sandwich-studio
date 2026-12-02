@@ -69,7 +69,11 @@ use; nothing ends automatically, and an older chat keeps working too. To stop ev
 - **[Feature request](https://github.com/TheTerminalCathedral/sandwich-studio/issues/new?template=feature_request.yml)**
 - **[All issue templates](https://github.com/TheTerminalCathedral/sandwich-studio/issues/new/choose)**
 
-Codex can prepare a cleaned draft ([how](docs/feedback/CODEX-FEEDBACK.md)); you read it and submit it yourself.
+You make the comic; Codex can report problems with the program for you. After your one-time permission, it checks each
+finding, looks for duplicates, cleans the public report and submits it with your own GitHub sign-in, without asking
+again each time, and gives you the issue number and link. Your story, artwork and files never go into a report.
+[Codex feedback](docs/feedback/CODEX-FEEDBACK.md) explains the permission and what stays private. Previously downloaded
+releases keep the instructions they shipped with.
 
 **Security:** Do not open a public issue for a security vulnerability. Use GitHub's private vulnerability reporting on the
 repository's **Security** tab if enabled, or contact the repository owner privately through an existing channel.

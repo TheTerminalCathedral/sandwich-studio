@@ -24,6 +24,7 @@ HUMAN ── browser ──► sandwich_studio (127.0.0.1) ──► the comic's
 | `welcome.py`, `web/welcome.html`, `web/welcome.js` | the first page: create a new comic, or continue an existing one (127.0.0.1, same rules as the Studio) |
 | `backup.py` | backup ZIPs of a whole comic, safe inspection, restore into a new folder, import of a folder from elsewhere |
 | `handoff.py` | the handoff package for a new Layer 1 chat: recorded facts with their sources, cleaned of paths and codes; not a backup |
+| `feedback.py` | the read-only check of a product feedback draft before Codex submits it: the creator's one-time permission, and private material it recognizes; no network |
 | `layer1.py` | the fixed first messages for a Layer 1 chat: a new comic, or an existing one with a handoff package |
 | `workspace.py`, `sandwich_lettering/safe_files.py` | reading and writing project files safely |
 | `sandwich_lettering/` | balloons, tails, text fitting, revisions, previews |

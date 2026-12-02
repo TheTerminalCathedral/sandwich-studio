@@ -5,14 +5,14 @@ import argparse, json, os, sys
 from pathlib import Path
 from . import problems
 
-COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'work-order', 'version', 'upgrade', 'project-note', 'agent', 'backup', 'import', 'handoff', 'layer1')
+COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'work-order', 'version', 'upgrade', 'project-note', 'agent', 'backup', 'import', 'handoff', 'layer1', 'feedback')
 
 
 def main(argv):
     ap = argparse.ArgumentParser(prog='python -m sandwich_studio')
     sub = ap.add_subparsers(dest='cmd', required=True)
-    from . import backup as _backup, handoff as _handoff
-    _backup.register(sub); _handoff.register(sub)
+    from . import backup as _backup, handoff as _handoff, feedback as _feedback
+    _backup.register(sub); _handoff.register(sub); _feedback.register(sub)
     d = sub.add_parser('doctor', help='check this installation (and optionally a project); reads only'); d.add_argument('--project'); d.add_argument('--port', type=int, default=47870)
     st = sub.add_parser('story', help='story handoff packages').add_subparsers(dest='sub', required=True)
     x = st.add_parser('validate', help='validate a handoff package folder (no project needed)'); x.add_argument('--package', required=True)
@@ -70,6 +70,7 @@ def main(argv):
     if a.cmd == 'agent': return agent(a)
     if a.cmd in ('backup', 'import'): return _backup.run(a)
     if a.cmd in ('handoff', 'layer1'): return _handoff.run(a)
+    if a.cmd == 'feedback': return _feedback.run(a)
     try: out = run(a)
     except Exception as ex:
         print(f'sandwich-studio {a.cmd}: {problems.explain(ex)}', file=sys.stderr); return 2
