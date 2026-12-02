@@ -151,7 +151,8 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    - **Names are compared in Unicode NFC form**, so a decomposed name (often from a Mac) and the composed one are the
      same. Case and accents do not matter, in any script. Two letters of a script without case (two Chinese
      characters) are enough for a name.
-   - **Not on their own:** numbers (versions, dates, times), words of one or two letters, and a fixed list of generic
+   - **Not on their own:** numbers (versions, dates, times), words of one or two letters (two letters of a script without
+     case do count), and a fixed list of generic
      folder and product words (for example migration, evidence, notes, backup, legacy, old, copy, comic, page,
      version, Sandwich, Studio).
 

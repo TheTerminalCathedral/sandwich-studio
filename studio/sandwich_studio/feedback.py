@@ -21,7 +21,7 @@ or more than can be looked through. Anything else in such a home folder (a hidde
 backup, a copied folder or file not given with --source, a link) fails closed. The name of the home folder, the user
 folder, a --source and another item in the home folder counts as a whole and by its private-looking words
 (name_parts). Names of one or two
-letters, names in earlier story versions and the folders above the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
+letters (two letters of a script without case do count), names in earlier story versions and the folders above the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
 dialogue or descriptions of artwork, and Codex still reads every line."""
 import json, os, re, unicodedata, zipfile
 from pathlib import Path
@@ -213,7 +213,8 @@ def _path_ok(line, m):
 
 
 def problems(text, avoid=()):
-    """[{kind, line, column}] for everything private this check recognizes. Line 0 is the title. Placeholders such as
+    """[{kind, line, column}] for everything private this check recognizes. Line 0 is the title; lines and columns are
+    those of the text in Unicode NFC form (in a decomposed draft a column can be a little earlier). Placeholders such as
     <drive>:\\Users\\<you>\\... pass; a name matches across spaces and line breaks."""
     text = unicodedata.normalize('NFC', text)  # a decomposed e + accent (a name from a Mac) and the composed one are one letter
     found, lines, folded = [], text.split('\n'), fold(text)
