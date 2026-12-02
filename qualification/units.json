@@ -1,0 +1,75 @@
+{
+ "about": "How test modules of studio/tests must be isolated. Every module runs in its own process, in the program folder and with the temporary folder of the original command. An exclusive module runs with nothing else beside it, after the others.",
+ "exclusive": [
+  "test_wo25_backup"
+ ],
+ "reasons": {
+  "test_wo25_backup": "It checks that no restore folder (.backup-check.restoring-*) is left in the whole temporary folder; a backup check of another module running at the same time would make it fail."
+ },
+ "about_split_by_class": "Modules that run as one unit per test class, so the longest unit is shorter. Only for modules without module fixtures and without state shared between classes; the reason says what was checked.",
+ "split_by_class": {
+  "test_agent_parity": "No module fixtures; its one module-level variable is a cache keyed by the folder of each test project, and every test makes its own project.",
+  "test_four_findings": "No module fixtures; module-level names are constants; the class fixture runs once per class as in the whole module.",
+  "test_creator_journey": "No module fixtures; module-level names are constants.",
+  "test_reliability": "No module fixtures; module-level names are constants."
+ },
+ "about_groups": "Units of one group never run at the same time; they may run beside units of no group.",
+ "groups": {
+  "launcher-ports": {
+   "units": [
+    "test_creator_journey.Start",
+    "test_wo25_studio"
+   ],
+   "reason": "These start the product with `sandwich_studio open`, whose launcher picks a free port pair from a fixed range (47870 and up) and binds it later; two launchers at the same time could pick the same pair."
+  }
+ },
+ "default_jobs": 6,
+ "default_timeout_seconds": 3600,
+ "timeout_seconds": {},
+ "about_expected_seconds": "Seconds each module took when the whole suite ran alone in one process (unittest --durations, 2026-12-02). Used only to start the longest modules first when the state folder has no history yet; never to decide what runs.",
+ "expected_seconds": {
+  "test_agent_parity.Boundaries": 454,
+  "test_agent_parity.Decisions": 172,
+  "test_agent_parity.Inventory": 0,
+  "test_agent_parity.OperatingSystemIsolation": 2,
+  "test_agent_parity.SameEdits": 454,
+  "test_agent_parity.StoryAndOrders": 189,
+  "test_approvals": 139,
+  "test_compat_features": 10,
+  "test_connections_faces": 29,
+  "test_creator_journey.Binding": 64,
+  "test_creator_journey.Final": 24,
+  "test_creator_journey.QuietScreen": 4,
+  "test_creator_journey.Review": 741,
+  "test_creator_journey.Start": 130,
+  "test_creator_tools": 273,
+  "test_dialogue_extensions": 13,
+  "test_english_gate": 8,
+  "test_english_only": 15,
+  "test_feedback": 46,
+  "test_four_findings.DecisionTruth": 30,
+  "test_four_findings.FirstEdit": 635,
+  "test_four_findings.LockedWhileAPageIsMade": 43,
+  "test_four_findings.PlantedLinks": 328,
+  "test_http": 5,
+  "test_independence": 8,
+  "test_panel_borders": 15,
+  "test_providers": 1,
+  "test_reliability.Metadata": 436,
+  "test_reliability.Saves": 216,
+  "test_render": 3,
+  "test_review_fixes": 10,
+  "test_stabilization": 503,
+  "test_start_and_docs": 5,
+  "test_story_projects": 23,
+  "test_studio": 31,
+  "test_tail_body_controls": 48,
+  "test_third_party_inventory": 1,
+  "test_unit": 1,
+  "test_upgrade": 96,
+  "test_wo25_backup": 66,
+  "test_wo25_handoff": 17,
+  "test_wo25_studio": 100,
+  "test_work_orders": 18
+ }
+}

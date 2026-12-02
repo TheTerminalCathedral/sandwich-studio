@@ -30,6 +30,8 @@ release, because it has no `DISTRIBUTION_MANIFEST.json`; that is expected.
 | Is `studio/` still the frozen candidate? | add `--frozen 0.4.0-beta.1` (stops being true with the first product change) |
 | Tests of the repository tools (a few minutes; stage your change first) | `py -3.12 -B -m unittest discover -s tools/tests` |
 | Tests (about 90 minutes; in the copy) | `.venv\Scripts\python -B -m unittest discover -s tests` |
+| Full qualification, parallel and resumable (measured about 23 minutes with the default 6 jobs on 8 cores, longer when other programs load the machine; from the repository, state folder outside it) | `py -3.12 -B qualification/qualify.py run --install <copy> --state <folder>`; details: `qualification/README.md` |
+| Tests of the qualification runner (about 2 minutes) | `py -3.12 -B -m unittest discover -s qualification/tests` |
 | Language of the product only | `.venv\Scripts\python -B -m unittest discover -s tests -p "test_english*.py"` |
 | Build (of the commit; commit your change first) | `py -3.12 -B tools/build_release.py ..\build-1` |
 | Verify a build | in the installed build: `.venv\Scripts\python -m sandwich_studio version --install .` |
