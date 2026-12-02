@@ -36,7 +36,7 @@ def program(folder):
     return folder
 
 
-def release_zip(path, extra=(), listed=('README.md',), manifest=True):
+def release_zip(path, extra=(), listed=('README.md', 'examples/synthetic-project/sandwich-project.json'), manifest=True):
     """A tiny synthetic release ZIP: its one top folder holds the manifest and exactly the files the manifest lists.
     `extra` adds entries (full names) that the manifest does not list."""
     import zipfile
@@ -397,7 +397,8 @@ class CreatorHome(unittest.TestCase):
                     import zipfile; z.unlink()
                     with zipfile.ZipFile(z, 'w') as w: w.writestr(f'{top}/DISTRIBUTION_MANIFEST.json', json.dumps({'files': [{'path': 'README.md'}, {'path': 'gone.txt'}]})); w.writestr(f'{top}/README.md', 'x')
                 self.closed(self.go('--source', self.notes))
-        for listed in (('README.md', 'Night Harbor/sandwich-project.json'), ('README.md', '../outside.txt'), ('README.md', './x.txt')):
+        for listed in (('README.md', 'Night Harbor/sandwich-project.json'), ('README.md', '../outside.txt'), ('README.md', './x.txt'),
+                       ('README.md', 'examples/a/Night Harbor/sandwich-project.json'), ('README.md', 'examples/a/PROJECT-STATE.json')):
             with self.subTest(listed=listed):  # what its own manifest lists is not trusted for what it may hold
                 z.unlink(); release_zip(z, listed=listed); self.closed(self.go('--source', self.notes))
         import zipfile
@@ -457,6 +458,18 @@ class CreatorHome(unittest.TestCase):
             finally:
                 if j.exists(): j.rmdir()
         self.assertTrue(self.go('--source', self.notes)['ready'])
+
+    def test_a_zip_of_this_installed_release_counts_as_the_program(self):
+        """The real file list, with its synthetic example comics: zipped from this program's own manifest."""
+        import zipfile
+        m = PRODUCT / 'DISTRIBUTION_MANIFEST.json'
+        if not m.is_file(): self.skipTest('not an installed release (no DISTRIBUTION_MANIFEST.json)')
+        top = 'sandwich-studio-' + json.loads((PRODUCT / 'package.json').read_text(encoding='utf-8'))['version']
+        z = self.home / f'{top}.zip'; z.unlink(missing_ok=True)
+        with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as w:
+            w.write(m, f'{top}/DISTRIBUTION_MANIFEST.json')
+            for x in json.loads(m.read_text(encoding='utf-8'))['files']: w.write(PRODUCT / x['path'], f"{top}/{x['path']}")
+        self.assertTrue(feedback._release_file(z)); self.assertTrue(any(feedback._studio_name(n) for n in zipfile.ZipFile(z).namelist()), 'it holds the examples')
 
     def test_unreadable_and_too_large_sources_fail_closed(self):
         from unittest import mock

@@ -176,6 +176,7 @@ RELEASE_ZIP = re.compile(rf'^({RELEASE})\.zip$')
 STAGING = re.compile(r'(?i)^\.?(.*?)(?:\.(?:restoring|creating)-[0-9a-f]+)?$')
 MAX_SUMS, MAX_ZIP, MAX_SCAN, MAX_LISTED = 4096, 256 * 1024 * 1024, 20000, 8 * 1024 * 1024
 STUDIO_NAMES = frozenset({'sandwich-project.json', 'handoff-manifest.json', 'project-state.json', 'sandwich-backup.json'})  # a comic, a handoff, a backup
+EXAMPLE = re.compile(r'examples/[A-Za-z0-9_.-]+/sandwich-project\.json')  # the synthetic example comics every release holds
 ZIPS = ('.zip', '.cbz', '.zip.incomplete')  # ZIP files whose list of names can be read
 ARCHIVES = ('.7z', '.rar', '.cbr', '.cb7', '.tar', '.tgz', '.gz', '.bz2', '.xz', '.zst')  # archives this check cannot look into
 
@@ -208,7 +209,8 @@ def _release_file(p):
             want = {top + x['path'] for x in listed} | {top + MANIFEST}
     except Exception: return False  # damaged or unexpected (also zlib and lzma errors): not the release ZIP, fail closed
     return (len(files) == len(set(files)) and set(files) == want and all(REL.match(f) for f in files)
-            and not any(x in ('.', '..') for f in files for x in f.split('/')) and not any(_studio_name(f) for f in files))
+            and not any(x in ('.', '..') for f in files for x in f.split('/'))
+            and not any(_studio_name(f) and not EXAMPLE.fullmatch(f[len(top):]) for f in files))  # only the release's own synthetic examples
 
 
 def _zip_inside(p):
