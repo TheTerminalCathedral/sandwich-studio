@@ -75,10 +75,10 @@ that everything is closed.
 Repeat `--project` for every project you use. `font_qualification_renewal_needed` lists pages for section 4.
 
 **No comic yet?** Preflight and `select` need at least one project (`PROJECT_REQUIRED`). With no comic there is nothing to
-protect, and no switch is recorded. If the home folder has no `ACTIVE_STUDIO.json`, double-click `Start-Sandwich-Studio.cmd`
-in the new folder; the old folder's one still starts the old version. If it has one (from an earlier switch), every
-double-click start opens the version it names; start the new version from its folder with
-`.venv\Scripts\python -m sandwich_studio open --home ".."` instead. You may remove the old folder yourself once the new one works.
+protect. If the home folder has no `ACTIVE_STUDIO.json`, no switch is needed: double-click `Start-Sandwich-Studio.cmd` in
+the new folder (the old folder's one still starts the old version), and you may remove the old folder yourself once the new
+one works. If it has one (from an earlier switch), only the version it names can open comics (`NOT_THE_ACTIVE_VERSION`):
+create your first comic with that version, then upgrade as described here, with that comic.
 
 **Make a backup too.** A snapshot is what `select` checks; a backup is your own copy. Press *Back up* in the Studio, or:
 
