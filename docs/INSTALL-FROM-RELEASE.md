@@ -8,6 +8,8 @@ The product guides inside the package are `../studio/INSTALL-HUMAN.md`, `../stud
 `../studio/UPGRADE.md`. This page explains where the public release files come from, how to verify them, and how to install
 or troubleshoot on Windows.
 
+**Already installed?** Use **Upgrade with Codex** in [`../README.md`](../README.md#upgrade-with-codex) instead.
+
 **With OpenAI Codex:** create an empty home folder (for example `Documents\Sandwich Studio`), start Codex in that folder
 with its normal approval permissions, and paste the **Install with Codex** prompt from [`../README.md`](../README.md).
 Codex downloads the public release assets (or gives you the two URLs if its sandbox blocks network access), checks the
@@ -93,8 +95,9 @@ characters work safely.
 
      Your browser opens with **Create a new comic** and **Continue an existing comic** (`../studio/INSTALL-HUMAN.md`).
      Each comic lives in its own folder beside `sandwich-studio-0.5.0-beta.1\`, never inside the application directory.
-   - **Upgrading from an earlier version:** follow `../studio/UPGRADE.md` in order: preflight, **snapshot before
-     `upgrade select`**, then verify. Going back uses `upgrade rollback`, also in `../studio/UPGRADE.md`.
+   - **Upgrading from an earlier version:** use the **Upgrade with Codex** prompt in [`../README.md`](../README.md#upgrade-with-codex),
+     or follow `../studio/UPGRADE.md` in order yourself: preflight, backup, **snapshot before `upgrade select`**, then
+     verify. Going back uses `upgrade rollback`, also in `../studio/UPGRADE.md`.
 
 ## Troubleshooting
 

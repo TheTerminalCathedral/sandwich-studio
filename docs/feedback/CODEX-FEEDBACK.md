@@ -11,7 +11,7 @@ report software problems is **not** a permission to show your work. Your story, 
 files never go into an issue; when a report would need one of them, Codex asks you about that one thing first, or leaves
 it out.
 
-The Studio itself stays local. It has no network command and submits nothing; it only checks a draft (`feedback check`).
+The Studio itself stays local. It has no network command and submits nothing; it only checks a draft (`feedback check`). `feedback check` exists from 0.5.0-beta.2; an older installed version does not have it.
 Releases downloaded earlier keep the guidance they shipped with.
 
 ## The permission

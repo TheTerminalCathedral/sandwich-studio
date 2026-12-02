@@ -39,8 +39,10 @@ Make an empty folder for Sandwich Studio, for example `Documents\Sandwich Studio
 program folder (`sandwich-studio-<version>`) goes into it, and your comics, backups and handoff packages are kept beside
 the program, never inside it.
 
-**Private beta:** download the release ZIP and `SHA256SUMS.txt` yourself, with your own GitHub access, and put them in the
-home folder. Never give Codex your GitHub password or a token. You also need the identity from the release notes.
+**The release files:** each version is published at <https://github.com/TheTerminalCathedral/sandwich-studio/releases>,
+without a GitHub login: the release ZIP, `SHA256SUMS.txt`, and release notes that give the product identity. Put the ZIP
+and `SHA256SUMS.txt` in the home folder. Never give Codex your GitHub password or a token. If the home folder already holds
+a `sandwich-studio-<version>` folder, you are upgrading: follow `UPGRADE.md` instead.
 
 **With Codex (recommended):** start Codex **in the home folder**, with its normal permissions, and paste the prompt from
 *Install with Codex* in the repository README. Codex checks the checksum and the identity, unpacks, verifies and

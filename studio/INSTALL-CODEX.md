@@ -27,8 +27,13 @@ and their comics. Your normal sandbox covers the home folder, the program and th
 full access or administrator rights. If a step needs a permission you do not have, stop and tell the person the one
 command to run themselves.
 
-**Private beta:** the person downloads the release ZIP and `SHA256SUMS.txt` with their own GitHub access and puts them
-in the home folder. Never ask for their GitHub login or a token. Ask them for the identity from the release notes.
+**The release files** are published at <https://github.com/TheTerminalCathedral/sandwich-studio/releases> and need no
+GitHub login: the release ZIP, `SHA256SUMS.txt`, and release notes with the ZIP's SHA-256 and the product identity. Take
+them only from a published release there, never from a branch or a *Source code* archive. If your sandbox cannot reach
+GitHub, give the person the two file links and wait. Never ask for their GitHub login or a token.
+
+**Already installed?** If the home folder already holds a `sandwich-studio-<version>` folder or `ACTIVE_STUDIO.json`, this
+is an upgrade, not an installation: change nothing, tell the person, and follow `UPGRADE.md`.
 
 **Installing is not authorization.** It gives you no access to any comic and no right to decide anything. Only the
 message from *Connect Codex*, pasted by the person, connects you to one comic.
@@ -121,7 +126,7 @@ the files it names. Check the start before anything else, from the comic's folde
 message:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "..\sandwich-studio-0.5.0-beta.1\scripts\studio.ps1" --connection SC-... status
+powershell -ExecutionPolicy Bypass -File "..\<program folder>\scripts\studio.ps1" --connection SC-... status
 ```
 
 Say which comic it answers (`you_are_in`). If it answers `WRONG_PROJECT`, `CONNECTION_*` or `WRONG_START_FOLDER`, stop:

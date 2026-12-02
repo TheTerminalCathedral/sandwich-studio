@@ -3,6 +3,24 @@
 Sandwich Studio **`0.5.0-beta.1`** is published as a public GitHub pre-release. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
+## 0.5.0-beta.2 (candidate, not published)
+
+Identity and ZIP SHA-256 of the candidate: see the pull request that prepares it; the release notes give the published
+values. Tested automatically with simulated people and a stand-in for Codex; not yet with a real person and real Codex.
+
+- **Product feedback with Codex** (`docs/feedback/CODEX-FEEDBACK.md`): after the creator's one-time permission, Codex checks,
+  cleans and submits bug reports and feature requests with the creator's own GitHub sign-in. `feedback check` (reads only)
+  checks a draft for names, paths and secrets, and for the permission, before anything is submitted. A home folder without a
+  comic can report a generic problem.
+- **Install and upgrade with Codex**: the README has two prompts side by side. Both find the newest published release
+  themselves and check its SHA-256 and product identity; the install prompt stops when Sandwich Studio is already installed.
+  The upgrade prompt installs beside the old version, makes a checked backup and a snapshot of every comic, switches only
+  after the creator's yes, and reports how to go back.
+- **Guides**: `INSTALL-HUMAN.md` and `INSTALL-CODEX.md` point to the published releases and recognise an existing
+  installation; `UPGRADE.md` adds what to do with no comic yet, a backup before the upgrade and its size limits, and the
+  difference between going back to an older program and restoring a comic.
+- The comic format is the same as in 0.5.0-beta.1; nothing inside a comic changes.
+
 ## 0.5.0-beta.1 (public pre-release)
 
 Identity `64e8405f62b5a07a2b03c18d9831ceb3df080ad9f88d513839e5a8b062840f4b` (305 files).

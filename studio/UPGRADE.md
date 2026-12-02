@@ -26,8 +26,9 @@ Comics home\
 
 ## 1. Get the new version and check it before you run it
 
-There is no update server and no automatic download. This beta has not been published, so today a new version can
-only come from someone who gives you the release files: the ZIP, `SHA256SUMS.txt` and the candidate identity. Check
+There is no update server and no automatic download. Each version is published, without a GitHub login, at
+<https://github.com/TheTerminalCathedral/sandwich-studio/releases>: take the ZIP and `SHA256SUMS.txt` of a published
+release there, and its product identity from its release notes (never a branch or a *Source code* archive). Check
 the ZIP **before** unpacking, because a program cannot prove its own origin by being run:
 
 ```powershell
@@ -72,6 +73,22 @@ A 0.1.0 editor that was started by hand on an unusual port can only be found at 
 that everything is closed.
 
 Repeat `--project` for every project you use. `font_qualification_renewal_needed` lists pages for section 4.
+
+**No comic yet?** Preflight and `select` need at least one project (`PROJECT_REQUIRED`). With no comic there is nothing to
+protect. If the home folder has no `ACTIVE_STUDIO.json`, no switch is needed: double-click `Start-Sandwich-Studio.cmd` in
+the new folder (the old folder's one still starts the old version), and you may remove the old folder yourself once the new
+one works. If it has one (from an earlier switch), only the version it names can open comics (`NOT_THE_ACTIVE_VERSION`):
+create your first comic with that version, then upgrade as described here, with that comic.
+
+**Make a backup too.** A snapshot is what `select` checks; a backup is your own copy. Press *Back up* in the Studio, or:
+
+```powershell
+.venv\Scripts\python -m sandwich_studio backup make --project "..\My Comic"
+```
+
+It is reported as made only after it was unpacked once and passed the same checks as a restore. A backup holds at most
+19,999 files, 4 GiB in all and 1 GiB per file (`BACKUP_TOO_LARGE`); a larger comic still gets a snapshot, which has no
+such limit but needs the free disk space.
 
 ## 3. Snapshot, then choose the new version, then verify
 
@@ -130,7 +147,13 @@ After renewing with a new version, the old version asks for its own renewal if y
   goes back; to go forward again, use `select`.
 - **Get the project back exactly as it was**:
   `.venv\Scripts\python -m sandwich_studio upgrade restore --snapshot "..\My Comic snapshot" --to "..\My Comic restored"`.
-  It creates a new folder; your current project is not touched.
+  It creates a new folder; your current project is not touched. A backup restores the same way with `backup restore`.
+- **Going back is two different things.** `rollback` makes the older **program** active again; it does not undo any work
+  in a project. To get a **project** as it was before the upgrade, restore its snapshot or backup into a new folder. Read
+  below what the older version can open before you go back.
+
+**What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
+and changes guides, nothing inside a comic. Going back is a program switch only.
 
 **JPEG artwork.** 0.1.0 and 0.2.0 drew pages with JPEG artwork without the drawing in saved previews, review versions
 and therefore SELECTED and FINAL copies (the editor itself showed it). 0.3.0 draws it. Nothing saved is changed for you:
