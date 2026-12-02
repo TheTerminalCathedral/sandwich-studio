@@ -13,8 +13,10 @@ Identity: IDENTITY_PENDING.
   `SHA256SUMS-<version>.txt` counts as the program beside `SHA256SUMS.txt`; both, and the release ZIP, count only when
   their content has the release form, never by their name alone. An item of the creator's own that Codex gives with
   `--source` is treated like a `--source` anywhere: its name counts as private and its contents are not read. A
-  `--source` whose names show a Sandwich Studio comic (also inside a ZIP), a link, a folder that cannot be read or more
-  than 20000 entries still fails closed, and so does everything not given with `--source`.
+  `--source` whose names show a Sandwich Studio comic, backup or handoff (also inside a ZIP), a link, an archive the
+  check cannot look into, a file or folder that cannot be read or more than 20000 entries still fails closed, and so
+  does everything not given with `--source`. The release ZIP counts only when it holds exactly the files its manifest
+  lists.
 - Names also match across soft hyphens and zero-width spaces.
 - The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
 - The comic format is the same as in 0.5.0-beta.2.

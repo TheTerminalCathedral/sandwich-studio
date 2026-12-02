@@ -131,14 +131,17 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    program) with `--source` too; do not open it to find out. The home folder's name, the user folder and the name of
    each `--source` still count, and the contents of a `--source` are not read, so copy nothing from it into the report.
    A `--source` still fails closed (`"human_may_allow"`) when its names show Sandwich Studio material (a comic's
-   project file, also inside a ZIP, `sources\story`, `sources\masters` or `work-orders`), a link, a folder that cannot
-   be read, or more than 20000 entries. Anything else in such a home folder (a hidden folder left by a stopped restore,
+   project file, a handoff's or a backup's manifest, also inside a ZIP, `sources\story`, `sources\masters` or
+   `work-orders`), a link, an archive the check cannot look into (7z, rar, tar, a ZIP inside a ZIP), a file or folder
+   that cannot be read, or more than 20000 entries. Anything else in such a home folder (a hidden folder left by a stopped restore,
    a backup, a folder or file not given with `--source`, a link) still fails closed, and so does a folder that looks
    like a comic without its project file unless it is given with `--source`. With `--home`, the permission is read in
    that home folder.
 
    What this does not prove: the check reads names, not the contents of a `--source`, so a name that appears only
-   inside it (a character of a comic made with another program, say) is unknown to it. A generic report is not proof
+   inside it (a character of a comic made with another program, say) is unknown to it. The name of a `--source` counts
+   as a whole (with or without its extensions): part of it, such as the comic's name in "<comic> notes", is not
+   checked on its own, so leave such words out yourself. A generic report is not proof
    that no such name is in it; read every line, and write about the product, not about the material.
 5. **Access.** GitHub access is the creator's own: an existing GitHub CLI sign-in (`gh auth status`), or
    `gh auth login --hostname github.com --web`, done by them in the browser. Never request, print or transmit tokens,

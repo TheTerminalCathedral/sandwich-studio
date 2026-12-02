@@ -36,12 +36,15 @@ def program(folder):
     return folder
 
 
-def release_zip(path, names=None):
-    """A tiny synthetic release ZIP: every entry in its one top folder, with that folder's manifest."""
+def release_zip(path, extra=(), listed=('README.md',), manifest=True):
+    """A tiny synthetic release ZIP: its one top folder holds the manifest and exactly the files the manifest lists.
+    `extra` adds entries (full names) that the manifest does not list."""
     import zipfile
     top = path.name[:-len('.zip')]
     with zipfile.ZipFile(path, 'w') as z:
-        for n in names or (f'{top}/DISTRIBUTION_MANIFEST.json', f'{top}/README.md'): z.writestr(n, 'synthetic')
+        if manifest: z.writestr(f'{top}/DISTRIBUTION_MANIFEST.json', json.dumps({'files': [{'path': p} for p in listed]}))
+        for p in listed: z.writestr(f'{top}/{p}', 'synthetic')
+        for n in extra: z.writestr(n, 'synthetic')
     return path
 
 
@@ -327,6 +330,31 @@ class CreatorHome(unittest.TestCase):
     def closed(self, out, may=True):
         self.assertEqual((out['ready'], out['human_may_allow']), (False, may), out)
 
+    @staticmethod
+    def zip(path, *names):
+        import zipfile
+        with zipfile.ZipFile(path, 'w') as z:
+            for n in names: z.writestr(n, 'synthetic')
+        return path
+
+    def test_odd_sources_a_comic_beside_them_and_names_with_extensions(self):
+        for s in (self.home, self.box):  # the home folder or the feedback folder as a source: the draft is in it, closed
+            out = self.go('--source', s); self.closed(out, may=False); self.assertIn('inside the folder given with --source', json.dumps(out['problems']))
+        out = self.go('--source', self.home / 'sandwich-studio-0.5.0-beta.2'); self.closed(out)  # a program folder declares nothing else
+        archive = self.home / 'Quillon Notes.tar.gz'; archive.write_bytes(b'gz')
+        out = self.go('--source', self.notes, '--source', archive); self.closed(out); self.assertIn('cannot look into', json.dumps(out['problems']))
+        archive.unlink(); notes = self.home / 'Quillon Notes.tar.md'; notes.write_text('synthetic', encoding='utf-8')
+        self.assertTrue(self.go('--source', self.notes, '--source', notes)['ready'])
+        self.closed(self.go('--source', self.notes, '--source', notes, text=self.BODY + 'About Quillon Notes.\n'))
+        notes.unlink()
+        src = project_with_decisions(); comic = self.home / 'Synthetic Comic'; shutil.copytree(src, comic); shutil.rmtree(src.parent, ignore_errors=True)
+        rc, out = run('--draft', self.box / 'draft.md', '--title', self.T, '--project', comic, '--source', self.notes); self.assertEqual(rc, 0, out)
+        self.assertTrue(out['ready'], out)  # with a comic, the notes beside it, named, do not look like a damaged comic
+        rc, out = run('--draft', self.box / 'draft.md', '--title', self.T, '--project', comic); self.assertFalse(out['ready'], 'not named: it looks like a comic')
+        from unittest import mock
+        with mock.patch.object(feedback.Path, 'exists', side_effect=PermissionError(13, 'Access is denied')):
+            self.assertEqual(feedback.studio_inside(self.notes), 'it could not be read')
+
     def test_the_reported_situation_is_reproduced_and_is_ready_once_the_notes_are_named(self):
         self.closed(self.go())  # 0.5.0-beta.2 behavior for this home folder: names could not be checked
         out = self.go('--source', self.notes); self.assertEqual((out['permission'], out['problems'], out['ready']), ('on', [], True), out)
@@ -352,11 +380,23 @@ class CreatorHome(unittest.TestCase):
                      'SHA256SUMS-0.5.0-beta.2.md', 'SHA256SUMS-..txt'):
             with self.subTest(name=name):
                 p = self.home / name; s.rename(p); out = self.go('--source', self.notes); self.closed(out); p.rename(s)
-        z = self.home / 'sandwich-studio-0.5.0-beta.2.zip'
-        for names in (None, ['sandwich-studio-0.5.0-beta.2/README.md'], ['sandwich-studio-0.5.0-beta.2/DISTRIBUTION_MANIFEST.json', 'Quillon Vex/x.txt'],
-                      ['sandwich-studio-0.5.0-beta.2/DISTRIBUTION_MANIFEST.json', 'sandwich-studio-0.5.0-beta.2/../Quillon/x']):
-            with self.subTest(names=names):
-                z.unlink(); release_zip(z, names) if names else z.write_bytes(b'not a zip'); self.closed(self.go('--source', self.notes))
+        for content in (sums().replace(b'\n', b'\r\n'), sums() + sums()):
+            with self.subTest(content=content[-8:]): s.write_bytes(content); self.assertTrue(self.go('--source', self.notes)['ready'])
+        for content in (b'\xef\xbb\xbf' + sums(), sums().replace(b'\n', b'\r')):
+            with self.subTest(content=content[:4]): s.write_bytes(content); self.closed(self.go('--source', self.notes))
+        s.write_bytes(sums())
+        z, top = self.home / 'sandwich-studio-0.5.0-beta.2.zip', 'sandwich-studio-0.5.0-beta.2'
+        for label, make in (('not a ZIP', lambda: z.write_bytes(b'not a zip')), ('no manifest', lambda: release_zip(z, manifest=False)),
+                            ('an entry outside the top folder', lambda: release_zip(z, ['Quillon Vex/x.txt'])),
+                            ('a traversal', lambda: release_zip(z, [f'{top}/../Quillon/x'])),
+                            ('a comic copied into the program', lambda: release_zip(z, [f'{top}/Quillon Saga/sandwich-project.json'])),
+                            ('a listed file missing', lambda: release_zip(z, listed=('README.md', 'gone.txt')) and None)):
+            with self.subTest(label=label):
+                z.unlink(); make()
+                if label == 'a listed file missing':  # rewrite: the manifest lists a file the ZIP does not hold
+                    import zipfile; z.unlink()
+                    with zipfile.ZipFile(z, 'w') as w: w.writestr(f'{top}/DISTRIBUTION_MANIFEST.json', json.dumps({'files': [{'path': 'README.md'}, {'path': 'gone.txt'}]})); w.writestr(f'{top}/README.md', 'x')
+                self.closed(self.go('--source', self.notes))
         z.unlink(); release_zip(z); self.assertTrue(self.go('--source', self.notes)['ready'])
 
     def test_what_is_not_named_or_may_be_studio_material_stays_closed(self):
@@ -370,12 +410,25 @@ class CreatorHome(unittest.TestCase):
         for label, make in (('a copied comic', lambda: (self.notes / 'copy' / 'sandwich-project.json').write_text('{}', encoding='utf-8')),
                             ('a snapshot', lambda: (self.notes / 'snap' / 'project' / 'SANDWICH-PROJECT.JSON').write_text('{}', encoding='utf-8')),
                             ('a story source', lambda: (self.notes / 'copy' / 'sources' / 'story').mkdir(parents=True)),
-                            ('a backup ZIP', lambda: zipfile.ZipFile(self.notes / 'old.zip', 'w').writestr('Old Comic/sandwich-project.json', '{}'))):
+                            ('a comic in a ZIP', lambda: self.zip(self.notes / 'old.zip', 'Old Comic/sandwich-project.json')),
+                            ('a backup ZIP', lambda: self.zip(self.notes / 'old.zip', 'SANDWICH-BACKUP.json', 'project/pages/x.json')),
+                            ('a handoff ZIP', lambda: self.zip(self.notes / 'old.zip', 'HANDOFF-MANIFEST.json', 'PROJECT-STATE.json', 'START-HERE.md')),
+                            ('an unpacked handoff', lambda: (self.notes / 'copy' / 'PROJECT-STATE.json').write_text('{}', encoding='utf-8')),
+                            ('an unfinished backup', lambda: self.zip(self.notes / 'old.zip.incomplete', 'SANDWICH-BACKUP.json')),
+                            ('a comic archive with a comic', lambda: self.zip(self.notes / 'old.cbz', 'x/sandwich-project.json')),
+                            ('a ZIP in a ZIP', lambda: self.zip(self.notes / 'old.zip', 'inner.zip')),
+                            ('a ZIP that cannot be read', lambda: (self.notes / 'old.zip').write_bytes(b'PK\x03\x04 truncated')),
+                            ('a 7z archive', lambda: (self.notes / 'old.7z').write_bytes(b'7z')),
+                            ('a tar archive', lambda: (self.notes / 'copy' / 'old.tar.gz').write_bytes(b'gz'))):
             with self.subTest(label=label):
                 (self.notes / 'copy').mkdir(exist_ok=True); (self.notes / 'snap' / 'project').mkdir(parents=True, exist_ok=True); make()
-                out = self.go('--source', self.notes); self.closed(out); self.assertIn('it holds a Sandwich Studio comic', json.dumps(out['problems']))
-                for p in ('copy', 'snap', 'old.zip'):
+                out = self.go('--source', self.notes); self.closed(out)
+                self.assertTrue(any('--source "Invented Migration Notes": it ' in x['kind'] for x in out['problems']), out)
+                for p in ('copy', 'snap', 'old.zip', 'old.zip.incomplete', 'old.cbz', 'old.7z'):
                     q = self.notes / p; shutil.rmtree(q) if q.is_dir() else q.unlink(missing_ok=True)
+        self.zip(self.notes / 'pictures.cbz', 'page 1.png', 'page 2.png'); out = self.go('--source', self.notes); self.assertTrue(out['ready'], ('a ZIP of pictures holds no comic', out))
+        loose = self.home / 'Quillon 2026-11-01.zip'; self.zip(loose, 'HANDOFF-MANIFEST.json', 'PROJECT-STATE.json')
+        self.closed(self.go('--source', self.notes, '--source', loose)); loose.unlink()  # a handoff in the home folder cannot be named away
         self.assertTrue(self.go('--source', self.notes)['ready'])
         for name, make in (('.Quillon.restoring-ab12cd34', lambda p: (p / 'x').mkdir(parents=True)), ('Sandwich backups', lambda p: (p / 'x.zip').mkdir(parents=True)),
                            ('Sandwich handoffs', lambda p: (p / 'h').mkdir(parents=True))):

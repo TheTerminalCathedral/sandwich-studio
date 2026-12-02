@@ -35,7 +35,7 @@ the ZIP **before** unpacking, because a program cannot prove its own origin by b
 Get-FileHash -Algorithm SHA256 .\sandwich-studio-0.5.0-beta.1.zip
 ```
 
-Compare the result with `SHA256SUMS.txt` from a source you trust. The same number from the same untrusted place only
+Compare the result with the `SHA256SUMS.txt` of that same release, from a source you trust. The same number from the same untrusted place only
 proves that the download is complete. If `SHA256SUMS.txt` of an earlier version is in the home folder already, keep it and
 save the new one as `SHA256SUMS-<version>.txt` (for example `SHA256SUMS-0.5.0-beta.3.txt`); `feedback check` knows both
 names. Then unpack it into a new folder in the home folder and, from that new folder:

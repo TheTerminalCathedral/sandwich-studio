@@ -24,7 +24,7 @@ dialogue or descriptions of artwork, and Codex still reads every line."""
 import json, os, re, unicodedata, zipfile
 from pathlib import Path
 from .handoff import NOT_RECORDED, RULES, HandoffError, Reader, is_unknown, need
-from .version import MANIFEST, identity, is_link
+from .version import MANIFEST, REL, identity, is_link
 
 FOLDER = 'Sandwich feedback'
 PERMISSION = 'FEEDBACK-PERMISSION.txt'
@@ -174,15 +174,20 @@ PROGRAM_FILES = re.compile(r'(?i)^(?:desktop\.ini|thumbs\.db)$')
 SUMS = re.compile(rf'^SHA256SUMS(?:-({VERSION_RX}))?\.txt$')  # SHA256SUMS.txt, or SHA256SUMS-0.5.0-beta.2.txt beside an earlier one
 RELEASE_ZIP = re.compile(rf'^({RELEASE})\.zip$')
 STAGING = re.compile(r'(?i)^\.?(.*?)(?:\.(?:restoring|creating)-[0-9a-f]+)?$')
-MAX_SUMS, MAX_ZIP, MAX_SCAN = 4096, 256 * 1024 * 1024, 20000
-COMIC_FILE = 'sandwich-project.json'
+MAX_SUMS, MAX_ZIP, MAX_SCAN, MAX_LISTED = 4096, 256 * 1024 * 1024, 20000, 8 * 1024 * 1024
+STUDIO_NAMES = frozenset({'sandwich-project.json', 'handoff-manifest.json', 'project-state.json', 'sandwich-backup.json'})  # a comic, a handoff, a backup
+ZIPS = ('.zip', '.cbz', '.zip.incomplete')  # ZIP files whose list of names can be read
+ARCHIVES = ('.7z', '.rar', '.cbr', '.cb7', '.tar', '.tgz', '.gz', '.bz2', '.xz', '.zst')  # archives this check cannot look into
+
+
+def _studio_name(n): return n.replace(chr(92), '/').rstrip('/').rsplit('/', 1)[-1].casefold() in STUDIO_NAMES  # chr(92): a backslash
 
 
 def _release_file(p):
     """A file the install and upgrade guides put in the home folder, known by its name AND its form, never by its name
     alone: a checksum file whose every line is `<sha256>  sandwich-studio-<version>.zip` (of the version in its own name,
-    when it has one), or a release ZIP whose entries all lie in its one top folder, with that folder's manifest. Reads the
-    small checksum file and the ZIP's list of names, never what the ZIP holds."""
+    when it has one), or a release ZIP that holds exactly its one top folder's manifest and the files that manifest
+    lists. Reads the small checksum file, the ZIP's list of names and its manifest, nothing else in the ZIP."""
     m = SUMS.match(p.name)
     if m:
         if p.stat().st_size > MAX_SUMS: return False
@@ -193,38 +198,61 @@ def _release_file(p):
         return bool(lines) and all(re.fullmatch(rf'[0-9a-f]{{64}}  {zip_name}', x) for x in lines)
     m = RELEASE_ZIP.match(p.name)
     if not m or p.stat().st_size > MAX_ZIP: return False
-    try: names = zipfile.ZipFile(p).namelist()
-    except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError): return False
     top = m.group(1) + '/'
-    return top + MANIFEST in names and all(n.startswith(top) and '\\' not in n and '/../' not in '/' + n for n in names)
+    try:
+        with zipfile.ZipFile(p) as z:
+            files = [i.filename for i in z.infolist() if not i.is_dir()]
+            info = z.getinfo(top + MANIFEST)
+            if info.file_size > MAX_LISTED: return False
+            listed = json.loads(z.read(info).decode('utf-8'))['files']
+            want = {top + x['path'] for x in listed} | {top + MANIFEST}
+    except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError, KeyError, TypeError, RuntimeError): return False
+    return len(files) == len(set(files)) and set(files) == want and all(REL.match(f) for f in files)
 
 
-def _zip_holds_comic(p):
-    """Does a ZIP list a comic's project file (a backup, a handoff package or a copy is one)? Reads the list of names only."""
-    try: return any(n.replace('\\', '/').rsplit('/', 1)[-1].casefold() == COMIC_FILE for n in zipfile.ZipFile(p).namelist())
-    except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError): return False
+def _zip_inside(p):
+    """Why a ZIP file cannot count as holding no Sandwich Studio material, or None. Reads its list of names only: a
+    comic's project file, a handoff or backup manifest, a ZIP or archive inside it, or a ZIP that cannot be read."""
+    try:
+        if p.stat().st_size > MAX_ZIP: return 'it holds a ZIP file too large to look through'
+        with zipfile.ZipFile(p) as z: names = z.namelist()
+    except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError, RuntimeError): return 'it holds a ZIP file that could not be read'
+    if len(names) > MAX_SCAN: return f'it holds a ZIP file with more than {MAX_SCAN} entries'
+    if any(_studio_name(n) for n in names): return 'it holds a Sandwich Studio comic, backup or handoff'
+    if any(n.casefold().endswith(ZIPS + ARCHIVES) for n in names): return 'it holds an archive inside a ZIP file'
+    return None
 
 
 def studio_inside(s):
     """Why a folder or file given with --source cannot count as 'not Sandwich Studio material', or None. Looks only at
     names, at most MAX_SCAN of them, and at the name lists of ZIP files, never at what a file holds: a comic's project
-    file anywhere inside it (a copied comic, a snapshot, a backup), a link (it could lead to a comic), a folder that cannot
-    be read, or more than can be looked through. Only a comic's project file, its sources/story, sources/masters and
-    work-orders hold its names; a folder without them (pages, artwork, notes) holds none that this check could read. A --source that is not there has no inside."""
-    p = Path(s)
-    if is_link(p): return 'it is a link'
-    if not p.exists(): return None
-    if p.is_file(): return 'it holds a Sandwich Studio comic' if p.suffix.casefold() == '.zip' and _zip_holds_comic(p) else None
-    seen, failed = 0, []
-    for root, dirs, files in os.walk(p, onerror=failed.append):
-        for n in dirs + files:
-            seen += 1; q = Path(root) / n
-            if seen > MAX_SCAN: return f'it holds more than {MAX_SCAN} files and folders, too many to look through'
-            if is_link(q): return 'it holds a link'
-            if n.casefold() == COMIC_FILE or (n in dirs and (n.casefold() == 'work-orders' or n.casefold() in ('story', 'masters') and Path(root).name.casefold() == 'sources')):
-                return 'it holds a Sandwich Studio comic'
-            if n in files and n.casefold().endswith('.zip') and _zip_holds_comic(q): return 'it holds a Sandwich Studio comic'
-    return 'a folder in it could not be read' if failed else None
+    file, a handoff's or a backup's manifest anywhere inside it, also inside a ZIP (a copied comic, a snapshot, a
+    backup, a handoff package, unpacked or not), a comic's sources/story, sources/masters or work-orders, a link (it could
+    lead to a comic), an archive it cannot look into (7z, rar, tar, a ZIP inside a ZIP), a file or folder that cannot be
+    read, or more than can be looked through. Only those hold a comic's names in a form this check could read; a folder
+    without them (pages, artwork, notes) holds none. A --source that is not there has no inside."""
+    try:
+        p = Path(s)
+        if is_link(p): return 'it is a link'
+        if not p.exists(): return None
+        if p.is_file():
+            n = p.name.casefold()
+            return (_zip_inside(p) if n.endswith(ZIPS) else 'it is an archive this check cannot look into' if n.endswith(ARCHIVES)
+                    else 'it is a Sandwich Studio comic, backup or handoff file' if _studio_name(n) else None)
+        seen, failed = 0, []
+        for root, dirs, files in os.walk(p, onerror=failed.append):
+            for n in dirs + files:
+                seen += 1; q = Path(root) / n; c = n.casefold()
+                if seen > MAX_SCAN: return f'it holds more than {MAX_SCAN} files and folders, too many to look through'
+                if is_link(q): return 'it holds a link'
+                if _studio_name(c) or (n in dirs and (c == 'work-orders' or c in ('story', 'masters') and Path(root).name.casefold() == 'sources')):
+                    return 'it holds a Sandwich Studio comic, backup or handoff'
+                if n in files and c.endswith(ARCHIVES): return 'it holds an archive this check cannot look into'
+                if n in files and c.endswith(ZIPS):
+                    why = _zip_inside(q)
+                    if why: return why
+        return 'a folder in it could not be read' if failed else None
+    except OSError: return 'it could not be read'
 
 
 def _program(d):
@@ -254,10 +282,16 @@ def others(home, declared=()):
             if d.is_file() and (PROGRAM_FILES.match(d.name) or _release_file(d)): continue
             if d.is_dir() and d.name.casefold() in SPECIAL and not any(d.iterdir()): continue  # an empty Sandwich backups
             if d in declared and not d.name.startswith('.') and d.name.casefold() not in SPECIAL:
-                names.append(d.name if d.is_dir() else Path(d.name).stem or d.name); continue
+                names.append(d.name if d.is_dir() else _bare(d.name)); continue
             n = STAGING.match(d.name).group(1); n = n if d.is_dir() else Path(n).stem or n; names.append(n); unknown.append(n)
         except OSError: unknown.append('')
     return names, unknown
+
+
+def _bare(n):
+    """A name without its extensions of up to five letters or digits: notes.tar.gz is notes."""
+    while re.search(r'.\.[A-Za-z0-9]{1,5}$', n): n = n.rsplit('.', 1)[0]
+    return n
 
 
 def _source_names(s):
@@ -267,7 +301,7 @@ def _source_names(s):
     need(bool(n.strip()), 'USAGE: --source is the folder or file the creator tried to use, not a drive. Nothing was changed.')
     studio = any((a / x).exists() for a in (p, *p.parents) for x in ('sandwich-project.json', 'sources/story', 'sources/masters'))
     need(not studio, f'USAGE: "{n}" is or is inside a Sandwich Studio comic (also a damaged one); give the comic with --project. Nothing was changed.')
-    return [n, Path(n).stem, user_name(p)]
+    return [n, Path(n).stem, _bare(n), user_name(p)]
 
 
 def check(draft, project=None, home=None, title=None, comment=False, source=()):
