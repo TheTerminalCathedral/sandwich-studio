@@ -6,9 +6,10 @@ Sandwich Studio runs locally on your Windows PC. You make every creative decisio
 handles technical work in the Studio; a normal **AI chat** helps you plan and think. Your comic lives in its own folder
 outside the application and outlives every AI conversation.
 
-> **Public Beta (`v0.5.0-beta.1`).** Published as a [public GitHub pre-release](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.1)
+> **Public Beta (`v0.5.0-beta.2`).** Published as a [public GitHub pre-release](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.2)
 > — downloadable without a GitHub account. Tested automatically on Windows 11 x64 with simulated users and a deterministic
-> Codex stand-in; **not yet verified in a real-user + real-Codex installation pilot**. See [Status](#status) and
+> Codex stand-in; a real Codex has so far only checked an existing installation without changing it. **Installing,
+> upgrading and feedback are not yet verified with a real person and real Codex.** See [Status](#status) and
 > [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Get started with Sandwich Studio
@@ -128,11 +129,11 @@ repository's **Security** tab if enabled, or contact the repository owner privat
 
 | | |
 |---|---|
-| **Public pre-release** | [`v0.5.0-beta.1`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.1) — identity `64e8405f62b5a07a2b03c18d9831ceb3df080ad9f88d513839e5a8b062840f4b` (305 files) |
-| **Implemented** | First-run welcome page (create a new comic, continue an existing one), verified backup and restore, importing a comic folder from elsewhere, handoff packages for a new Layer 1 chat, Start Layer 1, Continue with new AI chats, read-only agent operation `handoff.prepare` (67 operations), and `doctor` without creating `cache\` |
+| **Public pre-release** | [`v0.5.0-beta.2`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.2) — identity `31544f182c2f4d0a3fba22fdd960a293436e402e624f7822e8792d42b4dad7c0` (307 files). Earlier: [`v0.5.0-beta.1`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.1) |
+| **Implemented** | First-run welcome page (create a new comic, continue an existing one), verified backup and restore, importing a comic folder from elsewhere, handoff packages for a new Layer 1 chat, Start Layer 1, Continue with new AI chats, read-only agent operation `handoff.prepare` (67 operations), `doctor` without creating `cache\`, product feedback with Codex after a one-time permission (`feedback check`), and the *Install with Codex* and *Upgrade with Codex* prompts |
 | **Tested automatically** | Automated regression and upgrade/rollback suites on Windows 11 x64 with simulated users and a deterministic Codex stand-in |
-| **Verified with a real person and real Codex** | Earlier versions only, in private pilots (`0.3.3`) |
-| **Not yet verified** | Real-user + real-Codex installation pilot with `0.5.0-beta.1`; moving a comic between two physical PCs (tested only between separate folders on one PC); a reinstall of Windows; other machines |
+| **Verified with a real person and real Codex** | Earlier versions only, in private pilots (`0.3.3`). For `0.5.0-beta.2`: a real Codex checked an existing `0.5.0-beta.1` installation and the release state without changing anything |
+| **Not yet verified** | Installing, upgrading from `0.5.0-beta.1` and product feedback with a real person and real Codex; moving a comic between two physical PCs (tested only between separate folders on one PC); a reinstall of Windows; other machines |
 
 Known findings: [`CHANGELOG.md`](CHANGELOG.md). The workflow method behind the Studio:
 [`studio/HUMAN-SANDWICH.md`](studio/HUMAN-SANDWICH.md) and

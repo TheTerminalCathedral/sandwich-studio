@@ -1,12 +1,16 @@
 # Changelog and status
 
-Sandwich Studio **`0.5.0-beta.1`** is published as a public GitHub pre-release. Earlier versions (`0.4.0-beta.1` and prior)
+Sandwich Studio **`0.5.0-beta.2`** is published as a public GitHub pre-release; `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
-## 0.5.0-beta.2 (candidate, not published)
+## 0.5.0-beta.2 (public pre-release)
 
-Identity and ZIP SHA-256 of the candidate: see the pull request that prepares it; the release notes give the published
-values. Tested automatically with simulated people and a stand-in for Codex; not yet with a real person and real Codex.
+Identity `31544f182c2f4d0a3fba22fdd960a293436e402e624f7822e8792d42b4dad7c0` (307 files).
+ZIP SHA-256 `43ae333be8cd138603bab996d84ff1191ab54272b6290e859938564086fdb723`.
+
+Tested automatically on Windows 11 x64 with simulated people and a stand-in for Codex. A real Codex has only checked an
+existing 0.5.0-beta.1 installation and the release state, without changing anything; installing, upgrading and feedback
+with a real person and real Codex are not yet verified.
 
 - **Product feedback with Codex** (`docs/feedback/CODEX-FEEDBACK.md`): after the creator's one-time permission, Codex checks,
   cleans and submits bug reports and feature requests with the creator's own GitHub sign-in. `feedback check` (reads only)
@@ -21,7 +25,7 @@ values. Tested automatically with simulated people and a stand-in for Codex; not
   difference between going back to an older program and restoring a comic.
 - The comic format is the same as in 0.5.0-beta.1; nothing inside a comic changes.
 
-## 0.5.0-beta.1 (public pre-release)
+## 0.5.0-beta.1 (public pre-release, earlier)
 
 Identity `64e8405f62b5a07a2b03c18d9831ceb3df080ad9f88d513839e5a8b062840f4b` (305 files).
 ZIP SHA-256 `66059eaf3339669feac23102ab5d546936a223a31af54400efcf1e8aa12b8638`.
