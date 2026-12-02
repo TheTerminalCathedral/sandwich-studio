@@ -42,9 +42,9 @@ Exit codes and verdicts:
 
 1. **The candidate.** Every file of `DISTRIBUTION_MANIFEST.json` is read and checked (bytes and SHA-256), the folder may hold
    nothing else (only bytecode caches of listed modules, and the installer's `.venv` and `node_modules`), and the identity is
-   computed again with the release algorithm. Anything else refuses. The workers do not read bytecode caches of the program
-   folder: `PYTHONPYCACHEPREFIX` points to a folder of the state folder instead (processes the tests start with `-I` ignore it
-   and behave as in the original command).
+   computed again with the release algorithm. Anything else refuses. Bytecode caches are used as Python uses them in the
+   original command (it checks each one against its source); redirecting them changed the outcome of `test_upgrade`, which
+   plants bytecode on purpose, so the runner does not.
 2. **The environment.** Unknown inputs count as inputs: every file of the virtual environment and of `node_modules` (bytes),
    the Python installation the virtual environment uses (its files, without its own site-packages), the Python version, the
    Node.js executable (path and bytes) and version, Windows, every environment variable except a few that shells set per

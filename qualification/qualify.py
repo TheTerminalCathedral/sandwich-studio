@@ -306,8 +306,6 @@ def prepare(a):
     if state == install or state.is_relative_to(install) or install.is_relative_to(state): raise Refused('keep --state outside the program folder')
     if (HERE.parent / '.git').exists() and state.is_relative_to(HERE.parent): raise Refused('keep --state outside the repository')
     ident, ver = candidate(install); env = dict(os.environ); env.pop('SANDWICH_STUDIO_PROJECT', None)
-    empty = state / 'no-bytecode'; empty.mkdir(parents=True, exist_ok=True)
-    env['PYTHONPYCACHEPREFIX'] = str(empty)  # bytecode left in the program folder is never used: the checked source is compiled
     base = {'schema': SCHEMA, 'identity': ident, 'version': ver, 'environment': environment(install), 'runner': runner_hash()}
     return install, state, ident, ver, env, base
 
@@ -330,7 +328,7 @@ def plan(units, state, base):
 def cmd_run(a):
     global JOB
     JOB = Job()
-    install, state, ident, ver, env, base = prepare(a); held = hold(state)  # prepare checks where the state folder is, then makes it
+    install, state, ident, ver, env, base = prepare(a); state.mkdir(parents=True, exist_ok=True); held = hold(state)  # prepare checked where it is
     q = state / 'QUALIFICATION.json'
     if q.exists(): q.unlink()  # an older verdict never stands while this run goes on, or after it was interrupted
     units = discover(install, state, env); reused, todo = plan(units, state, base)
