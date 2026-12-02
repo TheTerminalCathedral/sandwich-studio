@@ -397,6 +397,16 @@ class CreatorHome(unittest.TestCase):
                     import zipfile; z.unlink()
                     with zipfile.ZipFile(z, 'w') as w: w.writestr(f'{top}/DISTRIBUTION_MANIFEST.json', json.dumps({'files': [{'path': 'README.md'}, {'path': 'gone.txt'}]})); w.writestr(f'{top}/README.md', 'x')
                 self.closed(self.go('--source', self.notes))
+        for listed in (('README.md', 'Night Harbor/sandwich-project.json'), ('README.md', '../outside.txt'), ('README.md', './x.txt')):
+            with self.subTest(listed=listed):  # what its own manifest lists is not trusted for what it may hold
+                z.unlink(); release_zip(z, listed=listed); self.closed(self.go('--source', self.notes))
+        import zipfile
+        z.unlink()
+        with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as w:
+            w.writestr(f'{top}/DISTRIBUTION_MANIFEST.json', json.dumps({'files': [{'path': 'README.md', 'note': 'x' * 5000}]})); w.writestr(f'{top}/README.md', 'x')
+        raw = bytearray(z.read_bytes()); at = raw.index(b'DISTRIBUTION_MANIFEST.json') + len('DISTRIBUTION_MANIFEST.json')
+        raw[at:at + 6] = b'\xff' * 6; z.write_bytes(bytes(raw))  # damaged compressed data: closed, not a crash
+        self.closed(self.go('--source', self.notes))
         z.unlink(); release_zip(z); self.assertTrue(self.go('--source', self.notes)['ready'])
 
     def test_what_is_not_named_or_may_be_studio_material_stays_closed(self):

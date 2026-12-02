@@ -206,8 +206,9 @@ def _release_file(p):
             if info.file_size > MAX_LISTED: return False
             listed = json.loads(z.read(info).decode('utf-8'))['files']
             want = {top + x['path'] for x in listed} | {top + MANIFEST}
-    except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError, KeyError, TypeError, RuntimeError): return False
-    return len(files) == len(set(files)) and set(files) == want and all(REL.match(f) for f in files)
+    except Exception: return False  # damaged or unexpected (also zlib and lzma errors): not the release ZIP, fail closed
+    return (len(files) == len(set(files)) and set(files) == want and all(REL.match(f) for f in files)
+            and not any(x in ('.', '..') for f in files for x in f.split('/')) and not any(_studio_name(f) for f in files))
 
 
 def _zip_inside(p):
