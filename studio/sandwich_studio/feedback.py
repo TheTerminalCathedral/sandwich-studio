@@ -18,7 +18,9 @@ such a home folder that Codex gives with --source (the creator's own notes, a co
 treated like a --source anywhere: its name counts and its contents are not read. Every --source fails closed when its
 names show Sandwich Studio material (a comic's project file, also inside a ZIP), a link, a folder that cannot be read,
 or more than can be looked through. Anything else in such a home folder (a hidden folder left by a stopped restore, a
-backup, a copied folder or file not given with --source, a link) fails closed. Names of one or two
+backup, a copied folder or file not given with --source, a link) fails closed. The name of the home folder, the user
+folder, a --source and another item in the home folder counts as a whole and by its private-looking words
+(name_parts). Names of one or two
 letters, names in earlier story versions and the folders above the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
 dialogue or descriptions of artwork, and Codex still reads every line."""
 import json, os, re, unicodedata, zipfile
@@ -47,6 +49,53 @@ ALLOWED = ('Bug:', 'Feature:', 'Sandwich Studio', 'Sandwich feedback', 'Sandwich
            'Version you use')  # the forms' own words: a name equal to one of them cannot block a report
 NAMES_ONLY = ('name of a comic or the person', 'names could not be checked')
 ARTICLE = re.compile(r'(?i)^(?:the|a|an)\s+')
+# Words that describe a folder rather than name a creator's comic, person or place. In the name of a --source (or of the
+# home folder, the user folder or another item in it) every OTHER word of three letters or more counts as private on its
+# own and together with its neighbours; these do not count alone (they still count as part of the whole name). A fixed,
+# reviewed list: words are only ever removed from protection by being on it.
+GENERIC = frozenset('''
+the and for with from about into onto our your his her their its not all any some this that these those per via
+notes note evidence migration migrated migrate legacy old new older newer copy copies backup backups archive archived
+archives export exported exports import imported imports data file files folder folders document documents docs doc
+report reports log logs misc temp tmp test tests testing sample samples example examples synthetic draft drafts final
+work working wip project projects comic comics book books page pages panel panels art artwork artworks image images
+picture pictures photo photos scan scans sketch sketches asset assets source sources original originals version versions
+release releases beta alpha edition part parts chapter chapters volume issue issues upgrade install installation setup
+restore restored snapshot snapshots handoff handoffs feedback sandwich studio codex layer character characters story
+stories script scripts lettering balloon balloons cover covers review reviews attempt attempts check checks checksum
+checksums program zip pdf png jpg jpeg txt cbz cbr psd kra clip json date day week month year today yesterday january
+february march april june july august september october november december monday tuesday wednesday thursday friday
+saturday sunday private personal mine own stuff things inbox downloads download desktop unpacked extracted unzipped
+incomplete broken damaged fixed done todo keep kept trash deleted english real true main first second last latest
+current other more extra home empty user users shared public
+'''.split())
+
+
+def _camel(w):
+    """NightHarbor -> Night, Harbor; HTMLNotes -> HTML, Notes. Letters of any cased script."""
+    out, cur = [], ''
+    for i, c in enumerate(w):
+        if cur and c.isupper() and (cur[-1].islower() or (i + 1 < len(w) and w[i + 1].islower() and cur[-1].isupper())):
+            out.append(cur); cur = ''
+        cur += c
+    return out + ([cur] if cur else [])
+
+
+def name_parts(name):
+    """The parts of a folder or file name that may name a creator's comic, person or place, besides the whole name:
+    every word that is not a number (a version, a date, a time), not shorter than three letters and not GENERIC, on its
+    own, and each run of such neighbouring words as one name. Words are split at anything that is not a letter or a
+    digit (also %20), between a lower and an upper case letter, and between letters and digits; case and accents do not
+    matter when names are matched. A name written as one lowercase word (starlitsaga) cannot be split: only all of it
+    counts. "StarlitSaga migration evidence 2026-11-30" gives Starlit Saga, Starlit and Saga."""
+    words = []
+    for w in re.findall(r'[^\W_]+', name.replace('%20', ' ')):
+        for piece in re.findall(r'\d+|[^\W\d_]+', w): words += _camel(piece)
+    out, run = set(), []
+    for w in words + ['']:
+        if w and not w.isdigit() and len(w) >= 3 and fold(w) not in GENERIC: run.append(w); continue
+        if run: out.add(' '.join(run)); out.update(run); run = []
+    return sorted(out, key=str.casefold)
 
 
 def permission(home):
@@ -334,8 +383,9 @@ def check(draft, project=None, home=None, title=None, comment=False, source=()):
         if why: unread.append(f'--source "{Path(s).name}": {why}')
         if Path(s).resolve().is_dir() and d.resolve().is_relative_to(Path(s).resolve()):
             found.append({'kind': 'the draft is inside the folder given with --source; keep it outside', 'line': 0, 'column': 0})
-    for t in (' '.join(re.sub(r'[_.+-]+|(?<=[a-z])(?=[A-Z])', ' ', t).split()) for t in own if isinstance(t, str)):  # lantern_of_quiet-brass, NightHarbor
-        names.update(x for x in (t, ARTICLE.sub('', t)) if len(x) >= 3)
+    for raw in (t for t in own if isinstance(t, str)):
+        t = ' '.join(re.sub(r'[_.+-]+|(?<=[a-z])(?=[A-Z])', ' ', raw).split())  # lantern_of_quiet-brass, NightHarbor
+        names.update(x for x in (t, ARTICLE.sub('', t), *name_parts(raw)) if len(x) >= 3)  # and its private-looking parts
     for c in every:
         if d.resolve().is_relative_to(c): found.append({'kind': 'the draft is inside a comic; keep it outside', 'line': 0, 'column': 0})
         n, u = terms(c); names.update(n); unread += [f'{x} of "{c.name}"' for x in u]

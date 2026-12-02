@@ -471,6 +471,34 @@ class CreatorHome(unittest.TestCase):
             for x in json.loads(m.read_text(encoding='utf-8'))['files']: w.write(PRODUCT / x['path'], f"{top}/{x['path']}")
         self.assertTrue(feedback._release_file(z)); self.assertTrue(any(feedback._studio_name(n) for n in zipfile.ZipFile(z).namelist()), 'it holds the examples')
 
+    def test_the_private_parts_of_a_source_name_count_on_their_own(self):
+        """Layer 1's case: only the comic's title from "StarlitSaga migration evidence" in a report. Invented names."""
+        G = self.BODY + 'The import of a legacy comic stops; the migration evidence and the backup notes are kept.\n'
+        cases = {'StarlitSaga migration evidence': ['StarlitSaga', 'starlitsaga', 'STARLITSAGA', 'Starlit Saga', 'Starlit-Saga', 'starlit_saga',
+                                                    'Starlit.Saga', 'Starlit%20Saga', 'Starlit', 'Saga', 'StarlitSaga migration evidence'],
+                 'StarlitSaga 2026-11-30 v2': ['StarlitSaga', 'Starlit'],
+                 'evidence-for_QuillonHarbor-notes': ['Quillon Harbor', 'QuillonHarbor', 'Harbor'],
+                 'Migration Quillon Vex Starlit backup': ['Quillon Vex', 'Vex Starlit', 'Quillon'],
+                 'Ottilié Brask legacy': ['Ottilie Brask', 'OTTILIÉ', 'ottilie', 'Brask']}
+        for name, lines in cases.items():
+            s = self.home / name; (s / 'pages').mkdir(parents=True)
+            with self.subTest(name=name):
+                out = self.go('--source', self.notes, '--source', s, text=G); self.assertEqual((out['ready'], out['problems']), (True, []), out)  # generic words stay usable
+                for line in lines:
+                    with self.subTest(line=line):
+                        out = self.go('--source', self.notes, '--source', s, text=G + f'It concerns {line}.\n'); self.closed(out)
+                        self.assertEqual({x['kind'] for x in out['problems']}, {'name of a comic or the person'}, out)
+                out = self.go('--source', self.notes, '--source', s, text=G, title=f'Bug: import of {lines[0]} stops'); self.closed(out)
+                out = self.go('--source', self.notes, '--source', s, text=G + 'C:' + '\\Users\\Someone Private\\x.txt\n'); self.closed(out, may=False)
+            shutil.rmtree(s)
+        s = self.home / 'StarlitSaga migration evidence'; s.mkdir()
+        for first, state in ((None, 'missing'), (feedback.OFF, 'off'), ('ON', 'off'), (feedback.ON, 'on')):
+            with self.subTest(first=first):
+                (self.box / feedback.PERMISSION).unlink(missing_ok=True)
+                if first is not None: self.allow(first)
+                out = self.go('--source', self.notes, '--source', s); self.assertEqual((out['permission'], out['ready']), (state, state == 'on'), out)
+        self.closed(self.go('--source', s, '--source', self.notes, text=self.BODY + 'Starlit\n'))
+
     def test_unreadable_and_too_large_sources_fail_closed(self):
         from unittest import mock
         def walk(top, onerror=None, **k):
@@ -510,6 +538,20 @@ class Rules(unittest.TestCase):
             self.assertIn('path', self.kinds(s), s)
         for s in ('C:' + r'\Users\<you>\...', 'C:' + r'\Users\<you>\Sandwich Studio.', r'..\<my comic>', r'C:\Program Files\nodejs\node.exe', 'press Home/End', 'users/groups'):
             self.assertEqual(self.kinds(s), [], s)
+
+    def test_name_parts_protect_the_private_words_and_not_the_generic_ones(self):
+        P = feedback.name_parts
+        self.assertEqual(P('StarlitSaga migration evidence'), ['Saga', 'Starlit', 'Starlit Saga'])
+        self.assertEqual(P('StarlitSaga_2026-11-30T12.45 v2 (copy)'), ['Saga', 'Starlit', 'Starlit Saga'], 'dates, times and versions are no name')
+        self.assertEqual(P('notes for Quillon Vex and Harbor'), ['Harbor', 'Quillon', 'Quillon Vex', 'Vex'], 'a generic word separates two names')
+        self.assertEqual(P('Ottilié%20Brask'), ['Brask', 'Ottilié', 'Ottilié Brask'])
+        self.assertEqual(P('Город notes'), ['Город'], 'letters of any script')
+        self.assertEqual(P('HTMLExport'), ['HTML'])
+        self.assertEqual(P('starlitsaga'), ['starlitsaga'], 'one lowercase word cannot be split: only all of it counts')
+        for generic in ('Migration evidence 2026-11-30', 'Old backup notes v3', 'legacy comic export', 'Sandwich Studio', 'my notes', 'Xy 12 ab'):
+            self.assertEqual(P(generic), [], generic)
+        self.assertTrue(self.kinds('A report about Starlit.', P('StarlitSaga migration evidence')))
+        self.assertEqual(self.kinds('The migration evidence and the backup notes are kept; real users see it.', P('StarlitSaga migration evidence') + P('Sandwich Studio ThE REAL')), [])
 
     def test_the_user_name_comes_only_from_the_root_users_folder(self):
         from pathlib import PureWindowsPath as W

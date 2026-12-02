@@ -139,10 +139,29 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    that home folder.
 
    What this does not prove: the check reads names, not the contents of a `--source`, so a name that appears only
-   inside it (a character of a comic made with another program, say) is unknown to it. The name of a `--source` counts
-   as a whole (with or without its extensions): part of it, such as the comic's name in "<comic> notes", is not
-   checked on its own, so leave such words out yourself. A generic report is not proof
-   that no such name is in it; read every line, and write about the product, not about the material.
+   inside it (a character of a comic made with another program, say) is unknown to it.
+
+   How the name of a `--source` (and of the home folder, the user folder and any other item in the home folder)
+   counts:
+   - **The whole name**, with or without its extensions.
+   - **Every other word on its own**, and each run of neighbouring such words as one name, so "StarlitSaga migration
+     evidence" also blocks `Starlit Saga`, `StarlitSaga`, `Starlit` and `Saga`. A word is split at anything that is not
+     a letter or a digit, between a lower and an upper case letter, and between letters and digits. Case and accents
+     do not matter, in any script.
+   - **Not on their own:** numbers (versions, dates, times), words of one or two letters, and a fixed list of generic
+     folder and product words (for example migration, evidence, notes, backup, legacy, old, copy, comic, page,
+     version, Sandwich, Studio).
+
+   Mentioning such a protected word in an ordinary report (a character's surname that is also an English word, say)
+   makes the check say `"human_may_allow"`, never `"ready"`.
+
+   What the check cannot see:
+   - a name written as one lowercase word (`starlitsaga`) cannot be split, so only all of it counts;
+   - a name that is on the generic list;
+   - any name that is not in a name the check is given.
+
+   A generic report is not proof that no such name is in it. Read every line, and write about the product, not about
+   the material.
 5. **Access.** GitHub access is the creator's own: an existing GitHub CLI sign-in (`gh auth status`), or
    `gh auth login --hostname github.com --web`, done by them in the browser. Never request, print or transmit tokens,
    passwords or connection codes in chat, and never put one in the Studio, a project or a draft. Keep the normal sandbox:
