@@ -12,11 +12,16 @@ folder looks like a comic but has none of its project file, it is not ready (it 
 no comic and nothing but the program, its ZIP and `Sandwich feedback` (a new creator, or an import that failed) does not
 block a generic report: its own name and the user folder still count, and so does the name of each folder or file given
 with --source (the one the creator tried to use), whose contents are not read. The program folder counts as the
-program only when it verifies against its own manifest with nothing added. Anything else in such a home folder (a
-hidden folder left by a stopped restore, a backup, a copied folder or file, a link) fails closed. Names of one or two
+program only when it verifies against its own manifest with nothing added; the release ZIP and its checksum file
+(`SHA256SUMS.txt`, or `SHA256SUMS-<version>.txt` beside an earlier one) only by their name and their form. An item in
+such a home folder that Codex gives with --source (the creator's own notes, a comic made with another program) is
+treated like a --source anywhere: its name counts and its contents are not read. Every --source fails closed when its
+names show Sandwich Studio material (a comic's project file, also inside a ZIP), a link, a folder that cannot be read,
+or more than can be looked through. Anything else in such a home folder (a hidden folder left by a stopped restore, a
+backup, a copied folder or file not given with --source, a link) fails closed. Names of one or two
 letters, names in earlier story versions and the folders above the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
 dialogue or descriptions of artwork, and Codex still reads every line."""
-import json, re, unicodedata
+import json, os, re, unicodedata, zipfile
 from pathlib import Path
 from .handoff import NOT_RECORDED, RULES, HandoffError, Reader, is_unknown, need
 from .version import MANIFEST, identity, is_link
@@ -34,7 +39,7 @@ PLACEHOLDER = re.compile(r'<[^<>\\/\r\n]*>(?:[\\/](?:<[^<>\\/\r\n]*>|\.\.\.|Sand
                          r'|sandwich-studio-[A-Za-z0-9.<>-]*|\.venv|Scripts|python(?:\.exe)?|studio\.ps1))*[\\/]?(?=$|\s|[.,;:)\'"`](?:\s|$))')
 SYSTEM = re.compile(r'(?i)^[A-Za-z]:[\\/](?:Program Files(?: \(x86\))?|Windows)(?:[\\/]|$)')
 OTHER_PATHS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:~[\\/]|\$(?:env:)?(?:USERPROFILE|HOME|HOMEPATH|APPDATA|LOCALAPPDATA|ONEDRIVE)\b|(?:\.\.[\\/])+(?!<))[^\s"\'`<>|]*')
-SEP = r'(?:[\s_.+-]|%20)*'  # Night Harbor, Night-Harbor, Night_Harbor, Night%20Harbor, NightHarbor
+SEP = r'(?:[\s_.+\u00ad\u200b-\u200d\u2060\ufeff-]|%20)*'  # Night Harbor, Night-Harbor, Night_Harbor, Night%20Harbor, NightHarbor; also soft hyphens and zero-width spaces
 ALLOWED = ('Bug:', 'Feature:', 'Sandwich Studio', 'Sandwich feedback', 'Sandwich backups', 'Sandwich handoffs', 'Codex', 'Layer 1', 'Layer 2',
            'Installed version and identity', 'Where the program came from', 'Windows, Python and Node.js versions', 'Steps to reproduce',
            'What you expected', 'What happened instead', 'Doctor output', 'Was Codex involved?', 'Does it happen again?', 'The problem',
@@ -53,9 +58,10 @@ def permission(home):
     return 'on' if first and first[0].strip() == ON else 'off'
 
 
-def comics(home):
+def comics(home, declared=()):
     """(the comic folders directly in the home folder, as the launcher sees them, and folders that look like a comic but
-    have no readable project file). A program folder is not a comic."""
+    have no readable project file). A program folder is not a comic. A folder given with --source (`declared`) is not
+    counted as looking like a comic: studio_inside() decides for it."""
     found, odd = [], []
     try: entries = sorted(Path(home).iterdir())
     except OSError: return [], ['the home folder']
@@ -63,7 +69,7 @@ def comics(home):
         try:
             if not d.is_dir() or d.name.startswith('.') or d.name.casefold() in SPECIAL or (d / 'DISTRIBUTION_MANIFEST.json').exists(): continue
             if (d / 'sandwich-project.json').is_file(): found.append(d)
-            elif any((d / x).exists() for x in ('sources', 'pages', 'assets', 'work-orders', 'cache')): odd.append(f'folder "{d.name}"')
+            elif d not in declared and any((d / x).exists() for x in ('sources', 'pages', 'assets', 'work-orders', 'cache')): odd.append(f'folder "{d.name}"')
         except OSError: odd.append('a folder')
     return found, odd
 
@@ -162,9 +168,63 @@ def problems(text, avoid=()):
     return out
 
 
-RELEASE = r'sandwich-studio-\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?'
-PROGRAM_FILES = re.compile(rf'(?i)^(?:{RELEASE}\.zip|SHA256SUMS\.txt|desktop\.ini|thumbs\.db)$')
+VERSION_RX = r'\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?'
+RELEASE = rf'sandwich-studio-{VERSION_RX}'
+PROGRAM_FILES = re.compile(r'(?i)^(?:desktop\.ini|thumbs\.db)$')
+SUMS = re.compile(rf'^SHA256SUMS(?:-({VERSION_RX}))?\.txt$')  # SHA256SUMS.txt, or SHA256SUMS-0.5.0-beta.2.txt beside an earlier one
+RELEASE_ZIP = re.compile(rf'^({RELEASE})\.zip$')
 STAGING = re.compile(r'(?i)^\.?(.*?)(?:\.(?:restoring|creating)-[0-9a-f]+)?$')
+MAX_SUMS, MAX_ZIP, MAX_SCAN = 4096, 256 * 1024 * 1024, 20000
+COMIC_FILE = 'sandwich-project.json'
+
+
+def _release_file(p):
+    """A file the install and upgrade guides put in the home folder, known by its name AND its form, never by its name
+    alone: a checksum file whose every line is `<sha256>  sandwich-studio-<version>.zip` (of the version in its own name,
+    when it has one), or a release ZIP whose entries all lie in its one top folder, with that folder's manifest. Reads the
+    small checksum file and the ZIP's list of names, never what the ZIP holds."""
+    m = SUMS.match(p.name)
+    if m:
+        if p.stat().st_size > MAX_SUMS: return False
+        try: lines = p.read_bytes().decode('ascii').replace('\r\n', '\n').split('\n')
+        except UnicodeError: return False
+        if lines[-1:] == ['']: lines.pop()
+        zip_name = rf'sandwich-studio-{re.escape(m.group(1))}\.zip' if m.group(1) else rf'{RELEASE}\.zip'
+        return bool(lines) and all(re.fullmatch(rf'[0-9a-f]{{64}}  {zip_name}', x) for x in lines)
+    m = RELEASE_ZIP.match(p.name)
+    if not m or p.stat().st_size > MAX_ZIP: return False
+    try: names = zipfile.ZipFile(p).namelist()
+    except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError): return False
+    top = m.group(1) + '/'
+    return top + MANIFEST in names and all(n.startswith(top) and '\\' not in n and '/../' not in '/' + n for n in names)
+
+
+def _zip_holds_comic(p):
+    """Does a ZIP list a comic's project file (a backup, a handoff package or a copy is one)? Reads the list of names only."""
+    try: return any(n.replace('\\', '/').rsplit('/', 1)[-1].casefold() == COMIC_FILE for n in zipfile.ZipFile(p).namelist())
+    except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError): return False
+
+
+def studio_inside(s):
+    """Why a folder or file given with --source cannot count as 'not Sandwich Studio material', or None. Looks only at
+    names, at most MAX_SCAN of them, and at the name lists of ZIP files, never at what a file holds: a comic's project
+    file anywhere inside it (a copied comic, a snapshot, a backup), a link (it could lead to a comic), a folder that cannot
+    be read, or more than can be looked through. Only a comic's project file, its sources/story, sources/masters and
+    work-orders hold its names; a folder without them (pages, artwork, notes) holds none that this check could read. A --source that is not there has no inside."""
+    p = Path(s)
+    if is_link(p): return 'it is a link'
+    if not p.exists(): return None
+    if p.is_file(): return 'it holds a Sandwich Studio comic' if p.suffix.casefold() == '.zip' and _zip_holds_comic(p) else None
+    seen, failed = 0, []
+    for root, dirs, files in os.walk(p, onerror=failed.append):
+        for n in dirs + files:
+            seen += 1; q = Path(root) / n
+            if seen > MAX_SCAN: return f'it holds more than {MAX_SCAN} files and folders, too many to look through'
+            if is_link(q): return 'it holds a link'
+            if n.casefold() == COMIC_FILE or (n in dirs and (n.casefold() == 'work-orders' or n.casefold() in ('story', 'masters') and Path(root).name.casefold() == 'sources')):
+                return 'it holds a Sandwich Studio comic'
+            if n in files and n.casefold().endswith('.zip') and _zip_holds_comic(q): return 'it holds a Sandwich Studio comic'
+    return 'a folder in it could not be read' if failed else None
 
 
 def _program(d):
@@ -174,10 +234,13 @@ def _program(d):
     i = identity(d); return i['verified'] and not i['extra_files']
 
 
-def others(home):
+def others(home, declared=()):
     """Without a comic: ([names of what else is in the home folder], [those that could hold creator data]) - a hidden
     folder left by a stopped restore or create, a backup, a copied folder, a loose file, a link. A verified program
-    folder (named as released, or else its name counts), the release ZIP and `Sandwich feedback` hold none."""
+    folder (named as released, or else its name counts), the release ZIP and its checksum file (checked by their form)
+    and `Sandwich feedback` hold none. An item given with --source (`declared`: Codex knows what it is, and it is not a
+    hidden, special or linked item) is the creator's own material: its name counts, its contents are not read, and
+    studio_inside() decides whether it may be Sandwich Studio material."""
     names, unknown = [], []
     try: entries = sorted(Path(home).iterdir())
     except OSError: return [], ['the home folder']
@@ -188,8 +251,10 @@ def others(home):
             if d.is_dir() and _program(d):
                 if not re.fullmatch(RELEASE, d.name, re.I): names.append(d.name)
                 continue
-            if d.is_file() and PROGRAM_FILES.match(d.name): continue
+            if d.is_file() and (PROGRAM_FILES.match(d.name) or _release_file(d)): continue
             if d.is_dir() and d.name.casefold() in SPECIAL and not any(d.iterdir()): continue  # an empty Sandwich backups
+            if d in declared and not d.name.startswith('.') and d.name.casefold() not in SPECIAL:
+                names.append(d.name if d.is_dir() else Path(d.name).stem or d.name); continue
             n = STAGING.match(d.name).group(1); n = n if d.is_dir() else Path(n).stem or n; names.append(n); unknown.append(n)
         except OSError: unknown.append('')
     return names, unknown
@@ -216,17 +281,20 @@ def check(draft, project=None, home=None, title=None, comment=False, source=()):
     need(home is not None or project is not None, 'USAGE: give --project (the comic) or --home (the folder that holds "Sandwich feedback"). Nothing was changed.')
     home = Path(home).resolve() if home is not None else Path(project).resolve().parent
     found, names = [], set()
-    beside, unread = comics(home)
+    declared = {Path(s).resolve() for s in source or () if not is_link(Path(s))}
+    beside, unread = comics(home, declared)
     every = sorted({*beside, *([Path(project).resolve()] if project is not None else [])})
     # No comic and nothing that looks like one in the home folder (a new creator, or an import that failed): there are no
     # comic names to know, so a generic report is not blocked for that. The home folder and the user folder still count.
     own = [user_name(home)] + ([home.name] if home.name.casefold() != 'sandwich studio' else [])
     own += [x.split('"')[1] for x in unread if x.startswith('folder "')]  # the name of a folder that looks like a comic
     if not every:  # anything else in the home folder may hold a comic or its names: count its name and fail closed
-        seen, rest = others(home); own += seen
-        if rest: unread.append(f'{len(rest)} other item(s) in the home folder')
+        seen, rest = others(home, declared); own += seen
+        if rest: unread.append(f'{len(rest)} other item(s) in the home folder (give each one that is not Sandwich Studio material with --source)')
     for s in source or ():
         own += _source_names(s)
+        why = studio_inside(Path(s).resolve() if not is_link(Path(s)) else Path(s))
+        if why: unread.append(f'--source "{Path(s).name}": {why}')
         if Path(s).resolve().is_dir() and d.resolve().is_relative_to(Path(s).resolve()):
             found.append({'kind': 'the draft is inside the folder given with --source; keep it outside', 'line': 0, 'column': 0})
     for t in (' '.join(re.sub(r'[_.+-]+|(?<=[a-z])(?=[A-Z])', ' ', t).split()) for t in own if isinstance(t, str)):  # lantern_of_quiet-brass, NightHarbor
@@ -246,6 +314,7 @@ def check(draft, project=None, home=None, title=None, comment=False, source=()):
     ready = allowed == 'on' and not found
     may = allowed == 'on' and bool(found) and all(x['kind'].startswith(NAMES_ONLY) for x in found)
     note = ('ready: the permission is ON and this check found nothing private. Submit exactly this title and this file. Read every line yourself before submitting; this check cannot recognize story text, dialogue or descriptions of artwork.'
+            + (' The contents of each --source were not read: nothing from them may go into the report.' if source else '')
             if ready else 'Do not submit. The creator has not turned on the feedback permission (docs/feedback/CODEX-FEEDBACK.md).' if allowed != 'on'
             else 'Do not submit yet. Rewrite what is listed (line 0 is the title) and check again. Only names are left (human_may_allow): if a name is an ordinary word you cannot avoid, or names could not be checked, show the HUMAN this one report; with their yes for it, you may submit it.'
             if may else 'Do not submit yet. Rewrite what is listed (line 0 is the title) and check again.')
@@ -258,7 +327,7 @@ def register(sub):
     x.add_argument('--draft', required=True, help='the issue body or the comment, as a UTF-8 file outside the comic (in "Sandwich feedback" or the system temporary folder)')
     g = x.add_mutually_exclusive_group(); g.add_argument('--title', help='the exact issue title'); g.add_argument('--comment', action='store_true', help='the draft is a follow-up comment')
     x.add_argument('--project', help='the comic the report comes from')
-    x.add_argument('--source', action='append', default=[], help='a folder or file the creator tried to import or continue that is not a Sandwich Studio comic: its name counts as private; its contents are not read (may be given more than once)')
+    x.add_argument('--source', action='append', default=[], help='a folder or file that is not Sandwich Studio material: one the creator tried to import or continue, or another item in the home folder (their own notes, a comic made with another program); its name counts as private, its contents are not read, and it is not ready if its names show a Sandwich Studio comic, a link, or a folder that cannot be read (may be given more than once)')
     x.add_argument('--home', help='the folder that holds the comics and "Sandwich feedback" (default: the folder that holds the comic; with --project, the permission is always read beside the comic)')
 
 

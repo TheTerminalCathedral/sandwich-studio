@@ -124,12 +124,22 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    **No comic yet** (a new creator, or an import that failed): give `--home "<home folder>"` instead of `--project`, and
    `--source "<folder>"` for each folder or file the creator tried to import or continue. When the creator has a
    Sandwich Studio comic anywhere, always use `--project` with it instead. A home folder that holds no comic and nothing
-   but the program (a program folder that verifies against its own manifest, with nothing added), its release ZIP and
-   `Sandwich feedback` does not block a generic report; the home folder's
-   name, the user folder and the name of each `--source` still count, and the contents of a `--source` are not read, so
-   copy nothing from it into the report. Anything else in such a home folder (a hidden folder left by a stopped restore,
-   a backup, a copied folder or file, a link) still fails closed (`"human_may_allow"`), and so does a folder that looks like a
-   comic without its project file. With `--home`, the permission is read in that home folder.
+   but the program (a program folder that verifies against its own manifest, with nothing added), its release ZIP, its
+   checksum file (`SHA256SUMS.txt`, or `SHA256SUMS-<version>.txt` kept beside an earlier one; both only when their
+   content has the release form) and `Sandwich feedback` does not block a generic report. Give every other item in
+   that home folder that you know is not Sandwich Studio material (the creator's own notes, a comic made with another
+   program) with `--source` too; do not open it to find out. The home folder's name, the user folder and the name of
+   each `--source` still count, and the contents of a `--source` are not read, so copy nothing from it into the report.
+   A `--source` still fails closed (`"human_may_allow"`) when its names show Sandwich Studio material (a comic's
+   project file, also inside a ZIP, `sources\story`, `sources\masters` or `work-orders`), a link, a folder that cannot
+   be read, or more than 20000 entries. Anything else in such a home folder (a hidden folder left by a stopped restore,
+   a backup, a folder or file not given with `--source`, a link) still fails closed, and so does a folder that looks
+   like a comic without its project file unless it is given with `--source`. With `--home`, the permission is read in
+   that home folder.
+
+   What this does not prove: the check reads names, not the contents of a `--source`, so a name that appears only
+   inside it (a character of a comic made with another program, say) is unknown to it. A generic report is not proof
+   that no such name is in it; read every line, and write about the product, not about the material.
 5. **Access.** GitHub access is the creator's own: an existing GitHub CLI sign-in (`gh auth status`), or
    `gh auth login --hostname github.com --web`, done by them in the browser. Never request, print or transmit tokens,
    passwords or connection codes in chat, and never put one in the Studio, a project or a draft. Keep the normal sandbox:

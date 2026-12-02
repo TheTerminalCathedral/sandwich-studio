@@ -36,6 +36,19 @@ def program(folder):
     return folder
 
 
+def release_zip(path, names=None):
+    """A tiny synthetic release ZIP: every entry in its one top folder, with that folder's manifest."""
+    import zipfile
+    top = path.name[:-len('.zip')]
+    with zipfile.ZipFile(path, 'w') as z:
+        for n in names or (f'{top}/DISTRIBUTION_MANIFEST.json', f'{top}/README.md'): z.writestr(n, 'synthetic')
+    return path
+
+
+def sums(version='0.5.0-beta.2', extra=''):
+    return ('a1' * 32 + f'  sandwich-studio-{version}.zip\n' + extra).encode('ascii')
+
+
 class Feedback(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -227,7 +240,7 @@ class Feedback(unittest.TestCase):
         new = self.tmp / 'Quiet Harbor Home'; shutil.rmtree(new, ignore_errors=True); box = new / feedback.FOLDER; box.mkdir(parents=True)
         (box / feedback.PERMISSION).write_text(feedback.ON + '\n', encoding='utf-8'); d = box / 'draft.md'
         prog = program(new / 'sandwich-studio-0.5.0-beta.2')
-        (new / 'sandwich-studio-0.5.0-beta.2.zip').write_bytes(b'zip'); (new / 'Sandwich backups').mkdir()
+        release_zip(new / 'sandwich-studio-0.5.0-beta.2.zip'); (new / 'Sandwich backups').mkdir()
         def go(text=body, *more):
             d.write_text(text, encoding='utf-8'); rc, out = run('--draft', d, '--title', t, '--home', new, *more); self.assertEqual(rc, 0, out); return out
         self.assertTrue(go()['ready'], 'the program, its ZIP and an empty backups folder are not creator items')
@@ -283,6 +296,125 @@ class Feedback(unittest.TestCase):
             with self.subTest(name=n):
                 rc, out = run('--draft', self.draft(CLEAN + f'It happened with {n}.\n'), '--title', TITLE, '--project', c, '--home', self.home)
                 self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']], out)
+
+
+class CreatorHome(unittest.TestCase):
+    """A real creator's home folder without a Sandwich Studio comic, after an upgrade: two verified program folders, the
+    checksum file of each version (the second one named by its version, because the first one is kept), and the creator's
+    own material (notes about a comic made with another program). Every name here is invented."""
+    T = 'Bug: feedback check is not ready for a generic report'
+    BODY = ('Steps to reproduce\n1. Install Sandwich Studio, upgrade it, and keep your own notes in the home folder.\n'
+            '2. Run feedback check with the permission ON.\n\nWhat happened instead\nIt is not ready, although the report is generic.\n')
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='creator home ')); self.home = self.tmp / 'Sandwich Studio'
+        self.box = self.home / feedback.FOLDER; self.box.mkdir(parents=True); self.allow()
+        program(self.home / 'sandwich-studio-0.5.0-beta.1'); program(self.home / 'sandwich-studio-0.5.0-beta.2')
+        release_zip(self.home / 'sandwich-studio-0.5.0-beta.1.zip'); release_zip(self.home / 'sandwich-studio-0.5.0-beta.2.zip')
+        (self.home / 'SHA256SUMS.txt').write_bytes(sums('0.5.0-beta.1')); (self.home / 'SHA256SUMS-0.5.0-beta.2.txt').write_bytes(sums())
+        self.notes = self.home / 'Invented Migration Notes'; (self.notes / 'pages').mkdir(parents=True)
+        (self.notes / 'pages' / 'evidence.txt').write_text('synthetic notes about Quillon Vex', encoding='utf-8')
+        (self.notes / 'cover.png').write_bytes(b'\x89PNG synthetic')
+
+    def tearDown(self): shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def allow(self, first=feedback.ON): (self.box / feedback.PERMISSION).write_text(first + '\nsynthetic\n', encoding='utf-8')
+
+    def go(self, *more, text=None, title=None):
+        d = self.box / 'draft.md'; d.write_text(self.BODY if text is None else text, encoding='utf-8')
+        rc, out = run('--draft', d, '--title', title or self.T, '--home', self.home, *more); self.assertEqual(rc, 0, out); return out
+
+    def closed(self, out, may=True):
+        self.assertEqual((out['ready'], out['human_may_allow']), (False, may), out)
+
+    def test_the_reported_situation_is_reproduced_and_is_ready_once_the_notes_are_named(self):
+        self.closed(self.go())  # 0.5.0-beta.2 behavior for this home folder: names could not be checked
+        out = self.go('--source', self.notes); self.assertEqual((out['permission'], out['problems'], out['ready']), ('on', [], True), out)
+        self.assertIn('The contents of each --source were not read', out['note'])
+        before = (tree(self.notes), sorted(p.name for p in self.home.iterdir()))
+        self.go('--source', self.notes); self.assertEqual((tree(self.notes), sorted(p.name for p in self.home.iterdir())), before, 'reads only')
+        for name in ('Invented Migration Notes', 'invented-migration_notes', 'INVENTED MIGRATION NOTES', 'Invented%20Migration%20Notes',
+                     'InventedMigrationNotes', 'Invénted Migratión Notes', 'Invented​Migration­Notes', 'Invented\nMigration Notes'):
+            with self.subTest(name=name):
+                out = self.go('--source', self.notes, text=self.BODY + f'See {name}.\n'); self.closed(out)
+                self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']])
+        out = self.go('--source', self.notes, title='Bug: Invented Migration Notes block the check'); self.closed(out)
+
+    def test_the_checksum_file_and_the_zip_count_only_by_name_and_form(self):
+        self.go('--source', self.notes)['ready'] or self.fail('the release files of both versions are not creator items')
+        s = self.home / 'SHA256SUMS-0.5.0-beta.2.txt'
+        for content in (sums('0.5.0-beta.1'), sums(extra='Quillon Vex\n'), sums().upper(), b'', b'\xff\xfe', sums() * 200,
+                        ('a1' * 32 + '  sandwich-studio-0.5.0-beta.2.zip  Quillon\n').encode()):
+            with self.subTest(content=content[:30]):
+                s.write_bytes(content); self.closed(self.go('--source', self.notes))
+        s.write_bytes(sums())
+        for name in ('SHA256SUMS-Quillon Vex.txt', 'SHA256SUMS-0.5.0-beta.2.txt.bak', 'SHA256SUMS-0.5.0-beta.2 (1).txt', 'sha256sums-0.5.0-beta.2.txt',
+                     'SHA256SUMS-0.5.0-beta.2.md', 'SHA256SUMS-..txt'):
+            with self.subTest(name=name):
+                p = self.home / name; s.rename(p); out = self.go('--source', self.notes); self.closed(out); p.rename(s)
+        z = self.home / 'sandwich-studio-0.5.0-beta.2.zip'
+        for names in (None, ['sandwich-studio-0.5.0-beta.2/README.md'], ['sandwich-studio-0.5.0-beta.2/DISTRIBUTION_MANIFEST.json', 'Quillon Vex/x.txt'],
+                      ['sandwich-studio-0.5.0-beta.2/DISTRIBUTION_MANIFEST.json', 'sandwich-studio-0.5.0-beta.2/../Quillon/x']):
+            with self.subTest(names=names):
+                z.unlink(); release_zip(z, names) if names else z.write_bytes(b'not a zip'); self.closed(self.go('--source', self.notes))
+        z.unlink(); release_zip(z); self.assertTrue(self.go('--source', self.notes)['ready'])
+
+    def test_what_is_not_named_or_may_be_studio_material_stays_closed(self):
+        self.assertTrue(self.go('--source', self.notes)['ready'])
+        other = self.home / 'Quillon Vex Diary.txt'; other.write_text('synthetic', encoding='utf-8')
+        self.closed(self.go('--source', self.notes), may=True)  # not named: unknown
+        out = self.go('--source', self.notes, '--source', other); self.assertTrue(out['ready'], out)
+        self.closed(self.go('--source', self.notes, '--source', other, text=self.BODY + 'It was Quillon Vex Diary.\n'))
+        other.unlink()
+        import zipfile
+        for label, make in (('a copied comic', lambda: (self.notes / 'copy' / 'sandwich-project.json').write_text('{}', encoding='utf-8')),
+                            ('a snapshot', lambda: (self.notes / 'snap' / 'project' / 'SANDWICH-PROJECT.JSON').write_text('{}', encoding='utf-8')),
+                            ('a story source', lambda: (self.notes / 'copy' / 'sources' / 'story').mkdir(parents=True)),
+                            ('a backup ZIP', lambda: zipfile.ZipFile(self.notes / 'old.zip', 'w').writestr('Old Comic/sandwich-project.json', '{}'))):
+            with self.subTest(label=label):
+                (self.notes / 'copy').mkdir(exist_ok=True); (self.notes / 'snap' / 'project').mkdir(parents=True, exist_ok=True); make()
+                out = self.go('--source', self.notes); self.closed(out); self.assertIn('it holds a Sandwich Studio comic', json.dumps(out['problems']))
+                for p in ('copy', 'snap', 'old.zip'):
+                    q = self.notes / p; shutil.rmtree(q) if q.is_dir() else q.unlink(missing_ok=True)
+        self.assertTrue(self.go('--source', self.notes)['ready'])
+        for name, make in (('.Quillon.restoring-ab12cd34', lambda p: (p / 'x').mkdir(parents=True)), ('Sandwich backups', lambda p: (p / 'x.zip').mkdir(parents=True)),
+                           ('Sandwich handoffs', lambda p: (p / 'h').mkdir(parents=True))):
+            with self.subTest(name=name):
+                p = self.home / name; make(p)
+                self.closed(self.go('--source', self.notes, '--source', p), may=True)  # hidden and special items cannot be named away
+                shutil.rmtree(p)
+        traversal = self.home / feedback.FOLDER / '..' / 'Invented Migration Notes'
+        self.assertTrue(self.go('--source', traversal)['ready'], 'the same folder by another spelling of its path')
+        j = self.home / 'Quillon Link'
+        if subprocess.run(['cmd', '/c', 'mklink', '/J', str(j), str(self.notes)], capture_output=True).returncode == 0:
+            try:
+                out = self.go('--source', self.notes, '--source', j); self.closed(out)
+                inner = self.notes / 'inner link'; subprocess.run(['cmd', '/c', 'mklink', '/J', str(inner), str(self.tmp)], capture_output=True)
+                j.rmdir(); out = self.go('--source', self.notes); self.closed(out); self.assertIn('it holds a link', json.dumps(out['problems'])); inner.rmdir()
+            finally:
+                if j.exists(): j.rmdir()
+        self.assertTrue(self.go('--source', self.notes)['ready'])
+
+    def test_unreadable_and_too_large_sources_fail_closed(self):
+        from unittest import mock
+        def walk(top, onerror=None, **k):
+            onerror(PermissionError(13, 'Access is denied')); yield (str(top), [], [])
+        with mock.patch.object(feedback.os, 'walk', walk): self.assertEqual(feedback.studio_inside(self.notes), 'a folder in it could not be read')
+        with mock.patch.object(feedback, 'MAX_SCAN', 2): self.assertIn('too many', feedback.studio_inside(self.notes))
+        self.assertIsNone(feedback.studio_inside(self.notes)); self.assertIsNone(feedback.studio_inside(self.tmp / 'not there'))
+
+    def test_permission_and_private_text_are_unchanged(self):
+        for first, state in ((None, 'missing'), (feedback.OFF, 'off'), ('Sandwich Studio feedback permission: on', 'off'), ('ON', 'off')):
+            with self.subTest(first=first):
+                (self.box / feedback.PERMISSION).unlink(missing_ok=True)
+                if first is not None: self.allow(first)
+                out = self.go('--source', self.notes); self.assertEqual((out['permission'], out['ready'], out['human_may_allow']), (state, False, False))
+        self.allow()
+        for line in (USER_PATH, 'write to someone.private' + '@' + 'example.org', 'it printed ' + GHP, 'the code was ' + CODE, '-----BEGIN RSA ' + 'PRIVATE KEY-----',
+                     'see ' + str(self.notes)):
+            with self.subTest(line=line[:20]):
+                out = self.go('--source', self.notes, text=self.BODY + line + '\n'); self.closed(out, may=False)
+        out = self.go('--source', self.notes, text=self.BODY + f'Seen by {feedback.user_name(self.home.resolve())}.\n'); self.closed(out)
 
 
 class Rules(unittest.TestCase):

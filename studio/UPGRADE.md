@@ -36,7 +36,9 @@ Get-FileHash -Algorithm SHA256 .\sandwich-studio-0.5.0-beta.1.zip
 ```
 
 Compare the result with `SHA256SUMS.txt` from a source you trust. The same number from the same untrusted place only
-proves that the download is complete. Then unpack it into a new folder in the home folder and, from that new folder:
+proves that the download is complete. If `SHA256SUMS.txt` of an earlier version is in the home folder already, keep it and
+save the new one as `SHA256SUMS-<version>.txt` (for example `SHA256SUMS-0.5.0-beta.3.txt`); `feedback check` knows both
+names. Then unpack it into a new folder in the home folder and, from that new folder:
 
 ```powershell
 py -3.12 -B -m sandwich_studio upgrade verify-package --package . --expect-identity <identity from the release notes>
@@ -154,6 +156,9 @@ After renewing with a new version, the old version asks for its own renewal if y
 
 **What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
 and changes guides, nothing inside a comic. Going back is a program switch only.
+
+**What 0.5.0-beta.2 can read after 0.5.0-beta.3.** The same project format: 0.5.0-beta.3 only changes what `feedback
+check` accepts in a home folder without a comic, and guides. Going back is a program switch only.
 
 **JPEG artwork.** 0.1.0 and 0.2.0 drew pages with JPEG artwork without the drawing in saved previews, review versions
 and therefore SELECTED and FINAL copies (the editor itself showed it). 0.3.0 draws it. Nothing saved is changed for you:

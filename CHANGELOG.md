@@ -3,6 +3,22 @@
 Sandwich Studio **`0.5.0-beta.2`** is published as a public GitHub pre-release; `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
+## 0.5.0-beta.3 (candidate, not published)
+
+Identity: IDENTITY_PENDING.
+
+- **Feedback without a comic, after an upgrade.** `feedback check` could not say ready for a generic report in a home
+  folder without a Sandwich Studio comic as soon as the folder held the checksum file of a second version or the
+  creator's own material (notes, a comic made with another program), even with the permission ON. Now
+  `SHA256SUMS-<version>.txt` counts as the program beside `SHA256SUMS.txt`; both, and the release ZIP, count only when
+  their content has the release form, never by their name alone. An item of the creator's own that Codex gives with
+  `--source` is treated like a `--source` anywhere: its name counts as private and its contents are not read. A
+  `--source` whose names show a Sandwich Studio comic (also inside a ZIP), a link, a folder that cannot be read or more
+  than 20000 entries still fails closed, and so does everything not given with `--source`.
+- Names also match across soft hyphens and zero-width spaces.
+- The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
+- The comic format is the same as in 0.5.0-beta.2.
+
 ## 0.5.0-beta.2 (public pre-release)
 
 Identity `31544f182c2f4d0a3fba22fdd960a293436e402e624f7822e8792d42b4dad7c0` (307 files).
