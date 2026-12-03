@@ -5,7 +5,7 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## 0.5.0-beta.3 (candidate, not published)
 
-Identity `306899fbcde94b14c8abe7e2bc784f01fc129a8df72431d42b97f40c760ff014` (307 files), candidate; ZIP SHA-256 `ac49d04cae28541f351913a579722e6e088f4c40feb4dbcface3d928d1aaed3e`.
+Candidate with the issue #9 fix from main; its identity and ZIP SHA-256 are recorded after it is built and qualified.
 
 - **Feedback without a comic, after an upgrade.** `feedback check` could not say ready for a generic report in a home
   folder without a Sandwich Studio comic as soon as the folder held the checksum file of a second version or the
@@ -24,6 +24,13 @@ Identity `306899fbcde94b14c8abe7e2bc784f01fc129a8df72431d42b97f40c760ff014` (307
   compared in Unicode NFC form, so a decomposed name from a Mac matches.
 - Names also match across soft hyphens and zero-width spaces.
 - The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
+- **Lettering editor: a resize in the editor is no longer refused on a busy machine** (issue #9). Each edit in the open
+  editor must finish within 3 seconds. Before, most of that time went to checking the same font files again for every
+  line the wrap search tried (about 300 times for one resize, slower when the disk and processor were busy), so a resize
+  could be refused with `REFLOW_TIME_LIMIT` while the same edit through Codex (30 seconds) succeeded. Each font face is now
+  checked once per edit and again just before the edit is saved; a changed font, licence or qualification file is still
+  refused. The time limits are unchanged, and so is what the editor saves; the drawing engine and its font qualification
+  receipts are untouched, so no comic needs to renew a receipt.
 - The comic format is the same as in 0.5.0-beta.2.
 
 ## 0.5.0-beta.2 (public pre-release)

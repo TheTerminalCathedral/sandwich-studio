@@ -119,7 +119,10 @@ class SameEdits(Base):
             code, r = ui(sa, uop, **uargs)
             for proj in (b, c):
                 if code == 200: agent(proj, 'lettering.' + aop, **self.at(proj), **aargs)
-                else: self.assertIn(r['error'].split(':')[0], agent(proj, 'lettering.' + aop, ok=False, **self.at(proj), **aargs), (uop, 'the same refusal'))
+                else:
+                    try: refused = agent(proj, 'lettering.' + aop, ok=False, **self.at(proj), **aargs)
+                    except AssertionError as ex: self.fail(f'{uop}: the UI refused ({code}: {r.get("error")}) but the agent command did not: {str(ex)[:300]}')
+                    self.assertIn(r['error'].split(':')[0], refused, (uop, 'the same refusal', 'the UI said: ' + str(r.get('error'))))
             same += code == 200; sA, sB, sC = (strip(self.snap(p)[1]) for p in (a, b, c)); self.assertEqual(sB, sA, uop); self.assertEqual(sC, sA, uop + ' through the open editor'); self.assertEqual({self.snap(p)[0]['revision'] for p in (a, b, c)}, {self.snap(a)[0]['revision']})
         self.assertGreaterEqual(same, 15); ra = ui(sa, 'EXPORT')[1]; rb = agent(b, 'lettering.save_preview', **self.at(b)); rc = agent(c, 'lettering.save_preview', **self.at(c)); png = lambda p, h: (p / 'pages' / P / 'exports' / h / 'COMPOSITE_400DPI.png').read_bytes()
         self.assertEqual(png(a, ra['state_hash']), png(b, rb['state_hash'])); self.assertEqual(png(a, ra['state_hash']), png(c, rc['state_hash']))

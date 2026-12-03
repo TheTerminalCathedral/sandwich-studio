@@ -152,9 +152,13 @@ drills are in the development pull request that added this folder. In short:
 ## Limits
 
 * The time a unit takes depends on the machine and on what else runs on it; a unit over its limit (`units.json`, default
-  3600 s) fails. Raise the limit for a slow machine; never to hide a hang. Under heavy load from other programs one
-  test of `test_agent_parity` (lettering edit parity) failed in 2 of 7 parallel full runs during development; the cause is
-  not established. It is recorded as a failure, never retried into a pass.
+  3600 s) fails. Raise the limit for a slow machine; never to hide a hang. A failure is recorded as a failure, never
+  retried into a pass.
+* Issue #9: under load, the lettering edit parity test of `test_agent_parity` failed at RESIZE because a HUMAN edit in the
+  open editor must finish within 3 seconds (an agent edit within 30) and most of that time went to checking the same font
+  files again for every line tried. Faces are now checked once per edit (`test_lettering_time_limit`); an edit still has
+  a wall-clock limit (that also counts waiting for another edit), so a much slower or busier machine could still see it;
+  the margin on the development machine is about ten times (an estimate from one measurement, not a tested limit).
 * A test that fails, then passes in a later attempt, makes the verdict `QUALIFIED AFTER RETRY`, never `QUALIFIED`. A new
   state folder gives a new run of everything, not a clean history (see "Release gate").
 * The runner checks the program folder before and after, not during, the run. Do not change it while a run is going.
