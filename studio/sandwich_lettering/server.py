@@ -143,6 +143,11 @@ def agent_provenance(s, before, q, prov):
 
 
 def command(q, origin='AGENT'):
+    with e.xp.faces_checked_once():  # every face is still checked in every command, before anything is written
+        return _command(q, origin)
+
+
+def _command(q, origin):
     op = q['operation']
     if op == 'GET_STATE':
         h = head(); s = e.read(H / 'draft/snapshots' / f"{h['hash']}.json")
