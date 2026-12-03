@@ -278,7 +278,8 @@ def _flipped(text):
 
 
 MARKUP = re.compile(r'<!--.*?(?:-->|$)|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});?'
-                    r'|(?<=[^\W_])[*`~]{1,3}(?=[^\W_])', re.S)  # emphasis, code or strikethrough marks between two letters: Otti**lie** (an _ inside a word is no emphasis)
+                    r'|(?<=[^\W_])[*`~]{1,3}(?=[^\W_])'  # emphasis, code or strikethrough marks between two letters: Otti**lie** (an _ inside a word is no emphasis)
+                    r'|\[(?=[^\[\]\n]*\]\([^()\n]*\))|\]\([^()\n]*\)', re.S)  # a link keeps only its text: Otti[lie](x)
 BIDI_MARKUP = re.compile(r'(?i)<\s*bdo\b|<[^<>]*\sdir\s*=')  # HTML that sets a direction can show letters in another order
 
 
@@ -347,9 +348,13 @@ def problems(text, avoid=()):
             if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
             ln, col = at(m.start()); found.append({'kind': 'name of a comic or the person', 'line': ln, 'column': col})
     u, upos = unmarked(text)  # as GitHub shows it: also &#x202E; or &rlm;, and Otti**lie**
-    flip = next((upos[i] for i, c in enumerate(u) if c in DIRECTION), None)
-    if flip is None: flip = _flipped(u); flip = None if flip is None else upos[flip]
-    if flip is None: flip = next((m.start() for m in BIDI_MARKUP.finditer(text)), None)
+    flips = []  # in the text as written (markup GitHub shows literally) and as decoded; the first one found
+    for s, p in ((text, range(len(text))), (u, upos)):
+        i = next((i for i, c in enumerate(s) if c in DIRECTION), None)
+        if i is None: i = _flipped(s)
+        if i is not None: flips.append(p[i])
+    flips += [m.start() for m in BIDI_MARKUP.finditer(text)][:1]
+    flip = min(flips) if flips else None
     if flip is not None: ln, col = at(flip); found.append({'kind': REORDER, 'line': ln, 'column': col})
     if any(invisible(c) for c in text):  # compare once more without invisible characters; the draft itself is not changed
         for sk, pos in (visible(text), visible(text, tags=True)): found += _again(text, sk, pos + [len(text)], rxs, at)

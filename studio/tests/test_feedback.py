@@ -663,9 +663,12 @@ class Rules(unittest.TestCase):
         for text in (rlm + 'lie' + rlm + rlm + 'Otti', rlm + 'lie' + rlm + alm + 'Otti', alm + 'lie' + alm + alm + 'Otti', 'lie' + lrm + rlm + 'Otti',  # a run of marks
                      '&#x202E;agaStilratS&#x202C;', '&#8238;agaStilratS', '&rlm;lie&rlm;Otti', '&#x200F;lie&#x200F;Otti'):  # written as references
             with self.subTest(text=ascii(text)): self.assertIn(feedback.REORDER, self.kinds(text, ['Ottilie', 'StarlitSaga']), ascii(text))
-        for text in ('<div>Star&shylitSaga</div>', 'Otti**lie** broke', 'Otti*lie* broke', 'Otti`lie` broke', 'Otti~~lie~~ broke'):
+        rlo = chr(0x202E)
+        for text in ('x <a ' + rlo + 'agaStilratS>', '<b ' + rlo + '>agaStilratS', 'x <!-- ' + rlo + 'agaStilratS'):  # markup GitHub shows literally
+            with self.subTest(text=ascii(text)): self.assertIn(feedback.REORDER, self.kinds(text, ['StarlitSaga']), ascii(text))
+        for text in ('<div>Star&shylitSaga</div>', 'Otti**lie** broke', 'Otti*lie* broke', 'Otti`lie` broke', 'Otti~~lie~~ broke', 'Otti[lie](x) broke', 'Otti[lie]() broke'):
             with self.subTest(text=text): self.assertIn(feedback.HIDDEN, self.kinds(text, ['Ottilie', 'StarlitSaga']), text)
-        for text in ('Use **bold** and `code` in snake_case_names and 2*3*4.', 'The *Studio* page and the `feedback check` command.'):
+        for text in ('Use **bold** and `code` in snake_case_names and 2*3*4, see [the guide](docs/x.md).', 'The *Studio* page and the `feedback check` command.'):
             with self.subTest(text=text): self.assertEqual(self.kinds(text, self.NAMES), [], 'ordinary markdown blocks nothing')
 
     def test_paths(self):
