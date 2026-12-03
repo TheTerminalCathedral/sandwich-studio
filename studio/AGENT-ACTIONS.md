@@ -92,6 +92,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `page.list` | The pages. | - |
 | `page.preview` | Image files to look at: artwork, the latest saved preview, SELECTED, FINAL (paths inside the project). | page* |
 | `page.show` | One page: artwork, draft, saved revisions, decisions. | page* |
+| `page.import_check` | Check an import package for an existing lettering page against this project (reads only; see docs/IMPORT-CONTRACT.md). | package* |
 | `page.versions` | Prepared review versions of a page. | page* |
 | `handoff.prepare` | What a context handoff for a new Layer 1 conversation would contain (file names and sizes, what is left out). It writes nothing; the HUMAN creates the package in the Studio. | story_text, previews |
 | `project.status` | Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps. | - |
@@ -152,6 +153,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `character.add` | Add a character (never overwrites). | id*, name*, role, description |
 | `character.from_story` | Add the appointed story's missing characters. | - |
 | `page.add` | New page from artwork and dialogue of the appointed story. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign |
+| `page.import_existing` | Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence. | package* |
 | `reference.add` | Copy a reference image for a character. | character*, file* |
 | `story.import` | Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT). | package* |
 
@@ -215,6 +217,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Editor | Save checkpoint + preview | `lettering.save_preview` | both |
 | Editor | Reload, zoom, selection, read balloons and findings | `lettering.show` | both (what is on screen is not data) |
 | command line | import a story, characters, references, pages | `story.import`, `character.add`, `character.from_story`, `reference.add`, `page.add` | agent; HUMAN on the command line |
+| command line | import an existing lettering page from an import package (`docs/IMPORT-CONTRACT.md`) | `page.import_check`, `page.import_existing` | agent; HUMAN on the command line |
 | command line | start, submit, validate a work order | `workorder.start`, `workorder.submit`, `workorder.validate` | agent |
 | command line | upgrade | `upgrade.preflight`, upgrade.verify; the rest: `UPGRADE.md` | HUMAN says yes |
 | engine | balloon style, text size, font, project language, journal | `lettering.balloon_style`, `lettering.font_size`, `lettering.font_family`, `project.set_language`, `agent.journal` | agent (no button yet) |

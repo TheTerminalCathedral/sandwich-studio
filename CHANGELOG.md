@@ -3,6 +3,24 @@
 Sandwich Studio **`0.5.0-beta.3`** is published as a public GitHub pre-release; `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
+## Unreleased (on main, not in a release)
+
+- **Import contract for an existing lettering page** (`studio/docs/IMPORT-CONTRACT.md`):
+  - New commands `page import-check` and `page import-existing`, and agent operations `page.import_check` and
+    `page.import_existing`.
+  - A page lettered elsewhere, prepared as an import package, arrives as a `TEST_ONLY` draft in `WORKING` state. It
+    goes through the editor's own validation and face qualification first, and with a reference it must draw its
+    lettering byte for byte as it did in its source.
+  - Every file is hash-bound. Evidence may use the canonical-LF text convention, and the historical CRLF exception
+    only for historical records.
+  - A live path, a link or an undeclared binding is refused.
+  - One documented research record conversion is recomputed on every import.
+  - History (earlier approvals, selections, FINAL records, appointments, versions) is recorded as evidence, with its
+    roles, relations and evidence quality, and never becomes a Studio decision. Missing or conflicting evidence stays
+    an open question.
+  - A failed import leaves the project as it was, apart from the content-addressed artwork copy.
+  - The feedback check treats import packages as comic material.
+
 ## 0.5.0-beta.3 (public pre-release)
 
 Identity `d565da46fec175d70539d2e1107ebda8c1cdbb06511e7139c57b2af6405aba54` (308 files).

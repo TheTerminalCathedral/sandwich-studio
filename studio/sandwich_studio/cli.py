@@ -32,13 +32,15 @@ def main(argv):
     x.add_argument('--panels', help='x,y,w,h;x,y,w,h in artwork pixels (default: one panel = whole artwork)')
     g2 = x.add_mutually_exclusive_group(required=True); g2.add_argument('--dialogue', help='comma-separated story dialogue ids'); g2.add_argument('--from-plan', action='store_true')
     x.add_argument('--assign', help='DIALOGUE_ID=P2,... (default: all in P1)')
+    x = pg.add_parser('import-check', help='check an import package for an existing lettering page (reads only; see docs/IMPORT-CONTRACT.md)'); x.add_argument('--package', required=True); x.add_argument('--project', help='also check it against this project')
+    x = pg.add_parser('import-existing', help='import an existing lettering page from an import package as a TEST_ONLY draft (approves nothing)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
     wo = sub.add_parser('work-order', help='Codex work orders (agent side only)').add_subparsers(dest='sub', required=True)
     x = wo.add_parser('prepare'); x.add_argument('--project', required=True); x.add_argument('--operation', required=True); x.add_argument('--page'); x.add_argument('--note'); x.add_argument('--language', help='language of the result, for example en or fr (default: the language of the project)')
     for name in ('list', 'show', 'start', 'validate'):
         x = wo.add_parser(name); x.add_argument('--project', required=True)
         if name != 'list': x.add_argument('--id', required=True)
     x = wo.add_parser('submit'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--result', required=True)
-    for g, names in ((st, ('import',)), (ch, ('add', 'from-story')), (rf, ('add',)), (ar, ('import',)), (pg, ('add',)), (wo, ('prepare', 'start', 'submit', 'validate'))):
+    for g, names in ((st, ('import',)), (ch, ('add', 'from-story')), (rf, ('add',)), (ar, ('import',)), (pg, ('add', 'import-existing')), (wo, ('prepare', 'start', 'submit', 'validate'))):
         for name in names: g.choices[name].add_argument('--connection', help='the code from Connect Codex in the Studio: it names the project this may change')
     ag = sub.add_parser('agent', help='project operations for Codex and other agents (use scripts/studio.ps1)'); ag.add_argument('--started-in', required=True); ag.add_argument('--project', help='project folder name, when several are here'); ag.add_argument('--connection', help='the code from Connect Codex in the Studio')
     agx = ag.add_subparsers(dest='sub', required=True); agx.add_parser('status', help='where this project stands and what is waiting'); agx.add_parser('list', help='every operation')
@@ -141,6 +143,8 @@ def run(a):
         return authoring.characters_from_story(a.project)
     if a.cmd == 'reference': return authoring.add_reference(a.project, a.character, a.file)
     if a.cmd == 'art': return authoring.import_art(a.project, a.file)
+    if a.cmd == 'page' and a.sub in ('import-check', 'import-existing'):
+        from . import import_contract; return import_contract.run(a)
     if a.cmd == 'page': return authoring.add_page(a.project, a.page, a.title, art=a.art, art_asset=a.art_asset, panels=a.panels, dialogue=a.dialogue, from_plan=a.from_plan, assign=a.assign)
     if a.cmd == 'work-order':
         w = ws.Workspace(a.project); o = work_orders.Orders(w)
