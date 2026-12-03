@@ -11,7 +11,7 @@ panel_borders.py). Not supported: creating or editing panel borders or scales, b
 or FINAL state exists here; every head is TEST_ONLY.
 """
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-import argparse, copy, json, os, re, secrets, shutil, subprocess, sys, threading, time
+import argparse, contextvars, copy, json, os, re, secrets, shutil, subprocess, sys, threading, time
 from pathlib import Path
 from .english import said, request_body
 from . import engine as e
@@ -68,6 +68,7 @@ def state():
 def commit(s, q, provenance, h):
     if s.get('bubble_connections'): e.bubble_features.refresh(s, scene_for(s), e)  # Phase 2B: as the original writer
     scene_for(s)  # Fit/render failures must reject before writing a new head.
+    if FACES_CHECKED.get() is not None: FACES_CHECKED.get().clear()  # after the layout: the faces are checked again just before the write
     e.validate_state(s); e.xp.validate(s); digest = e.digest(s)
     e.wrap_search.check_budget()  # Deadline failure must happen before any snapshot/head write.
     draft_store.snapshot(H / 'draft', digest, e.canonical(s))
@@ -142,7 +143,29 @@ def agent_provenance(s, before, q, prov):
     return dict(prov or {}, actor='AGENT', origin='AGENT_ACTION_LAYER', claimed_human_instruction=q['instruction'], instruction_verified=False)
 
 
+FACES_CHECKED = contextvars.ContextVar('faces_checked_in_this_command', default=None)
+
+
+def checked_once(face):
+    """Issue #9: within one editor command, the files of each face are checked once, not again for every line the wrap
+    search tries (hundreds of path resolutions and file hashes used up the 3-second limit of a HUMAN edit on a busy
+    machine). Outside a command every call checks, as before. Kept here: expressive.py is bound by face receipts."""
+    def once(family, style, allow_fixture=False):
+        done = FACES_CHECKED.get(); key = (family, style, bool(allow_fixture))
+        if done is None: return face(family, style, allow_fixture)
+        if key not in done: done[key] = face(family, style, allow_fixture)  # a refusal is not kept: the next call checks again
+        return done[key]
+    once.original = face
+    return once
+
+
 def command(q, origin='AGENT'):
+    token = FACES_CHECKED.set({})  # every face is still checked in every command, before anything is written
+    try: return _command(q, origin)
+    finally: FACES_CHECKED.reset(token)
+
+
+def _command(q, origin):
     op = q['operation']
     if op == 'GET_STATE':
         h = head(); s = e.read(H / 'draft/snapshots' / f"{h['hash']}.json")
@@ -362,7 +385,7 @@ def bind(project_root, page_id, port, node=None):
     global H, PORT, NODE
     root = project_config.resolve_root(project_root)
     e.load(root, page_id, port)
-    H = e.HERE; PORT = e.EDITOR_PORT; NODE = find_node(node); e.bubble_features.NODE = NODE
+    H = e.HERE; PORT = e.EDITOR_PORT; NODE = find_node(node); e.bubble_features.NODE = NODE; e.xp.face = checked_once(getattr(e.xp.face, 'original', e.xp.face))
     initial()
 
 

@@ -3,6 +3,16 @@
 Sandwich Studio **`0.5.0-beta.2`** is published as a public GitHub pre-release; `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
+## Unreleased (after 0.5.0-beta.2; not in a release yet)
+
+- **Lettering editor: a resize in the editor is no longer refused on a busy machine** (issue #9). Each edit in the open
+  editor must finish within 3 seconds. Before, most of that time went to checking the same font files again for every
+  line the wrap search tried (about 300 times for one resize, slower when the disk and processor were busy), so a resize
+  could be refused with `REFLOW_TIME_LIMIT` while the same edit through Codex (30 seconds) succeeded. Each font face is now
+  checked once per edit and again just before the edit is saved; a changed font, licence or qualification file is still
+  refused. The time limits are unchanged, and so is what the editor saves; the drawing engine and its font qualification
+  receipts are untouched, so no comic needs to renew a receipt.
+
 ## 0.5.0-beta.2 (public pre-release)
 
 Identity `31544f182c2f4d0a3fba22fdd960a293436e402e624f7822e8792d42b4dad7c0` (307 files).
