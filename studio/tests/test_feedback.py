@@ -155,6 +155,7 @@ class Feedback(unittest.TestCase):
         src = (PRODUCT / 'sandwich_studio' / 'feedback.py').read_text(encoding='utf-8')
         for word in ('socket', 'urllib', 'http', 'subprocess', 'requests', 'open(', 'write_', 'unlink', 'mkdir', 'Store(', 'gh '):
             self.assertNotIn(word, src, 'the check never writes, sends or starts anything')
+        self.assertEqual(re.findall(r'FileIO\(([^)]*)\)', src), ["q, 'r'"], 'the one file it opens itself, read-only (the first bytes of a --source file)')
 
     def test_refusals_are_plain_and_change_nothing(self):
         big = self.draft('x' * (feedback.MAX_DRAFT + 1), 'big.md'); bad = self.box / 'bad.md'; bad.write_bytes(b'\xff\xfe\x00bad')
@@ -535,11 +536,11 @@ class CreatorHome(unittest.TestCase):
         (ok / 'notes.md').write_text('synthetic', encoding='utf-8'); (ok / 'cover.png').write_bytes(b'\x89PNG\r\n\x1a\n' + bytes(16)); (ok / 'empty').write_bytes(b'')
         self.assertIsNone(feedback.studio_inside(ok), 'a document that is a ZIP inside, notes, artwork and an empty file hold no comic')
         self.assertTrue(self.go('--source', self.notes, '--source', ok)['ready'])
-        real = open
+        real = feedback.io.FileIO
         def locked(f, *a, **k):
             if str(f).endswith('notes.md'): raise PermissionError(13, 'in use')
             return real(f, *a, **k)
-        with mock.patch('builtins.open', locked): self.assertEqual(feedback.studio_inside(ok), 'it holds a file that could not be read')
+        with mock.patch.object(feedback.io, 'FileIO', locked): self.assertEqual(feedback.studio_inside(ok), 'it holds a file that could not be read')
 
     def test_unreadable_and_too_large_sources_fail_closed(self):
         from unittest import mock
@@ -659,6 +660,13 @@ class Rules(unittest.TestCase):
         for text in ('Paste it into <my comic> and press <kbd>Enter</kbd>; AT&T and &lt;b&gt; are text.', 'A <!-- note --> comment, &amp; more.'):
             with self.subTest(text=text): self.assertEqual(self.kinds(text, self.NAMES), [], 'markup without a name blocks nothing')
         self.assertEqual(self.kinds('It concerns <b>StarlitSaga</b>.', self.NAMES), ['name of a comic or the person'], 'a whole name in markup: as before')
+        for text in (rlm + 'lie' + rlm + rlm + 'Otti', rlm + 'lie' + rlm + alm + 'Otti', alm + 'lie' + alm + alm + 'Otti', 'lie' + lrm + rlm + 'Otti',  # a run of marks
+                     '&#x202E;agaStilratS&#x202C;', '&#8238;agaStilratS', '&rlm;lie&rlm;Otti', '&#x200F;lie&#x200F;Otti'):  # written as references
+            with self.subTest(text=ascii(text)): self.assertIn(feedback.REORDER, self.kinds(text, ['Ottilie', 'StarlitSaga']), ascii(text))
+        for text in ('<div>Star&shylitSaga</div>', 'Otti**lie** broke', 'Otti*lie* broke', 'Otti`lie` broke', 'Otti~~lie~~ broke'):
+            with self.subTest(text=text): self.assertIn(feedback.HIDDEN, self.kinds(text, ['Ottilie', 'StarlitSaga']), text)
+        for text in ('Use **bold** and `code` in snake_case_names and 2*3*4.', 'The *Studio* page and the `feedback check` command.'):
+            with self.subTest(text=text): self.assertEqual(self.kinds(text, self.NAMES), [], 'ordinary markdown blocks nothing')
 
     def test_paths(self):
         for s in (r'~\Desktop\Tax Return\x.txt', r'$env:USERPROFILE\Documents', '$HOME/Documents/Private', r'..\..\Jane Personal\notes.txt',

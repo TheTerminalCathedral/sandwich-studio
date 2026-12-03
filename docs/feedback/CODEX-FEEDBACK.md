@@ -163,15 +163,17 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
      than line break and tab. Tag characters are also read as the letters they spell. This is only for the comparison:
      the draft itself is never changed. A private name found only that way (`Star` + soft hyphen + `litSaga`) is listed
      as a name with invisible characters inside it, which never allows `"human_may_allow"`: write the report without
-     it. Names are also compared as GitHub shows the draft's markup: HTML comments and tags left out, and character
-     references (`&shy;`, `&#8203;`) read as their character, so `Star<!-- -->litSaga` is found too.
+     it. Names are also compared as GitHub shows the draft's markup: HTML comments and tags left out, character
+     references (`&shy;`, `&#8203;`, also `&shy` without its semicolon) read as their character, and emphasis, code or
+     strikethrough marks between two letters left out, so `Star<!-- -->litSaga` and `Otti**lie**` are found too.
    - **Text shown in another order.** A direction override, embedding or isolate (U+202A to U+202E, U+2066 to U+2069),
      HTML that sets a direction (`<bdo>`, `dir=`), and a direction mark between letters of the other direction (a
      right-to-left mark between two Latin words, a left-to-right mark between two Hebrew words) can show letters in
-     another order than they are written, so a title or draft with one is never ready nor allowable: remove it. Some
-     right-to-left editors add an embedding around mixed text; such a report must be rewritten without it.
-   - Ordinary text in any language, Hebrew and Arabic with direction marks beside their own letters, digits or
-     punctuation, emoji (also a flag) and a Persian or Indic word written with a joiner do not block a report. A
+     another order than they are written, so a title or draft with one is never ready nor allowable: remove it. This
+     holds for a run of marks too, and for controls and marks written as character references (`&#x202E;`, `&rlm;`).
+     Some right-to-left editors add an embedding around mixed text, and a Hebrew or Arabic sentence may hold a mark
+     between two Latin terms (`Sandwich Studio` + RLM + `, Windows 11`); such a report must be rewritten without it.
+   - Ordinary text in any language, Hebrew and Arabic with direction marks beside their own letters, emoji (also a flag) and a Persian or Indic word written with a joiner do not block a report. A
      protected name whose own spelling holds a joiner (a Persian title, say) is always reported as a name with invisible
      characters inside it, so it cannot be allowed by the HUMAN.
    - **Not on their own:** numbers (versions, dates, times), words of one or two letters (two letters of a script without

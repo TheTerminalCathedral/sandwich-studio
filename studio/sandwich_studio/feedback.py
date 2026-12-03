@@ -26,7 +26,7 @@ folder, a --source and another item in the home folder counts as a whole and by 
 (name_parts). Names of one or two
 letters (two letters of a script without case do count), names in earlier story versions and the folders above the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
 dialogue or descriptions of artwork, and Codex still reads every line."""
-import json, os, re, stat, unicodedata, zipfile
+import io, json, os, re, stat, unicodedata, zipfile
 from pathlib import Path
 from .handoff import NOT_RECORDED, RULES, HandoffError, Reader, is_unknown, need
 from .version import MANIFEST, REL, identity, is_link
@@ -254,15 +254,16 @@ def _path_ok(line, m):
     return re.match(r'\s+(?:[^\s\\/]+\s+){0,4}[^\s\\/]*[\\/]', rest[pm.end():]) is None  # not: <you> Jane Doe\Desktop
 
 
-MARKS = {'‎': ('R', 'AL'), '‏': ('L',), '؜': ('L',)}  # LRM, RLM, ALM: between strong letters of the other direction they reorder
+MARKS = {'\u200e': ('R', 'AL'), '\u200f': ('L',), '\u061c': ('L',)}  # LRM, RLM, ALM: between strong letters of the other direction they reorder
 
 
 def _strong(text, i, step):
-    """The bidirectional class of the nearest strong character from text[i] in direction step, within the line."""
+    """The bidirectional class of the nearest strong character from text[i] in direction step, within the line. Other
+    direction marks are passed over: a run of them reorders like one."""
     i += step
     while 0 <= i < len(text) and text[i] != '\n':
         b = unicodedata.bidirectional(text[i])
-        if b in ('L', 'R', 'AL'): return b
+        if b in ('L', 'R', 'AL') and text[i] not in MARKS: return b
         i += step
     return None
 
@@ -276,18 +277,24 @@ def _flipped(text):
     return None
 
 
-MARKUP = re.compile(r'<!--.*?(?:-->|$)|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});', re.S)
+MARKUP = re.compile(r'<!--.*?(?:-->|$)|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});?'
+                    r'|(?<=[^\W_])[*`~]{1,3}(?=[^\W_])', re.S)  # emphasis, code or strikethrough marks between two letters: Otti**lie** (an _ inside a word is no emphasis)
 BIDI_MARKUP = re.compile(r'(?i)<\s*bdo\b|<[^<>]*\sdir\s*=')  # HTML that sets a direction can show letters in another order
 
 
 def unmarked(s):
     """s as GitHub shows it, for comparison only: HTML comments and tags left out, character references (&shy;,
-    &#8203;) read as their character; and for each character its position in s."""
+    &#8203;, also &shy without its semicolon) read as their character, and markdown emphasis or code marks between two
+    letters (Otti**lie**, Otti`lie`) left out; and for each character its position in s."""
     import html
     out, keep, last = [], [], 0
     for m in MARKUP.finditer(s):
         out += s[last:m.start()]; keep += range(last, m.start()); last = m.end()
-        if m.group(0).startswith('&'): r = html.unescape(m.group(0)); out += r; keep += [m.start()] * len(r)
+        g = m.group(0)
+        if g.startswith('&'):
+            r = html.unescape(g)
+            if r == g: out += g; keep += range(m.start(), m.end())  # AT&T: not a reference
+            else: out += r; keep += [m.start()] * len(r)
     out += s[last:]; keep += range(last, len(s))
     return ''.join(out), keep
 
@@ -339,14 +346,15 @@ def problems(text, avoid=()):
             if text[m.start() - 1:m.start()] == '<' and text[m.end():m.end() + 1] == '>': continue  # the placeholder <my comic>
             if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
             ln, col = at(m.start()); found.append({'kind': 'name of a comic or the person', 'line': ln, 'column': col})
-    flip = next((i for i, c in enumerate(text) if c in DIRECTION), None)
-    if flip is None: flip = _flipped(text)
+    u, upos = unmarked(text)  # as GitHub shows it: also &#x202E; or &rlm;, and Otti**lie**
+    flip = next((upos[i] for i, c in enumerate(u) if c in DIRECTION), None)
+    if flip is None: flip = _flipped(u); flip = None if flip is None else upos[flip]
     if flip is None: flip = next((m.start() for m in BIDI_MARKUP.finditer(text)), None)
     if flip is not None: ln, col = at(flip); found.append({'kind': REORDER, 'line': ln, 'column': col})
     if any(invisible(c) for c in text):  # compare once more without invisible characters; the draft itself is not changed
         for sk, pos in (visible(text), visible(text, tags=True)): found += _again(text, sk, pos + [len(text)], rxs, at)
-    if '<' in text or '&' in text:  # and as GitHub shows its markup: Star&shy;litSaga, Star<!-- -->litSaga
-        u, upos = unmarked(text); sk, kpos = visible(u)
+    if u != text:  # and as GitHub shows its markup: Star&shy;litSaga, Star<!-- -->litSaga, Otti**lie**
+        sk, kpos = visible(u)
         found += _again(text, sk, [upos[k] for k in kpos] + [len(text)], rxs, at, rules=False)
     seen, out = set(), []
     for x in sorted(found, key=lambda x: (x['line'], x['column'], x['kind'])):
@@ -426,7 +434,7 @@ def _archive(q, c, it):
     if not c.endswith(ZIPS):
         try:
             if not stat.S_ISREG(os.stat(q).st_mode): return f'{it} something that is not an ordinary file'
-            with open(q, 'rb') as f: head = f.read(10)
+            with io.FileIO(q, 'r') as f: head = f.read(10)  # read-only by its mode: these ten bytes, nothing more
         except OSError: return f'{it} a file that could not be read'
         if ARCHIVE_MAGIC.match(head): return f'{it} an archive this check cannot look into'
         if not head.startswith(ZIP_MAGIC): return None
