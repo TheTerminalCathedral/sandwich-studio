@@ -3,8 +3,29 @@
 Sandwich Studio **`0.5.0-beta.2`** is published as a public GitHub pre-release; `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
-## Unreleased (after 0.5.0-beta.2; not in a release yet)
+## 0.5.0-beta.3 (candidate, not published)
 
+Identity `619cac98988b3cbfee2a9ee6e55ed4dc51be5cdda887a4e7f0ab49666e7c6ede` (308 files), candidate with the issue #9 fix from main;
+ZIP SHA-256 `4def2d29601b49197e9092ce04364fb619c046fb1f178246acc3d261b8caa94d`. Qualified, not published.
+
+- **Feedback without a comic, after an upgrade.** `feedback check` could not say ready for a generic report in a home
+  folder without a Sandwich Studio comic as soon as the folder held the checksum file of a second version or the
+  creator's own material (notes, a comic made with another program), even with the permission ON. Now
+  `SHA256SUMS-<version>.txt` counts as the program beside `SHA256SUMS.txt`; both, and the release ZIP, count only when
+  their content has the release form, never by their name alone. An item of the creator's own that Codex gives with
+  `--source` is treated like a `--source` anywhere: its name counts as private and its contents are not read. A
+  `--source` whose names show a Sandwich Studio comic, backup or handoff (also inside a ZIP), a link, an archive the
+  check cannot look into, a file or folder that cannot be read or more than 20000 entries still fails closed, and so
+  does everything not given with `--source`. The release ZIP counts only when it holds exactly the files its manifest
+  lists.
+- The name of a `--source`, of the home folder, of the user folder and of another item in the home folder no longer
+  counts only as a whole: every word of it that is not a number, not shorter than three letters and not a generic folder
+  or product word counts on its own and with its neighbours ("StarlitSaga migration evidence" also blocks `Starlit`),
+  a word with digits counts as written (`Zone42`), and so do the parts of a comic's folder, name and titles. Names are
+  compared in Unicode NFC form, so a decomposed name from a Mac matches.
+- Names also match when a soft hyphen or zero-width space stands between their words; one inside a single word is
+  not yet recognised.
+- The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
 - **Lettering editor: a resize in the editor is no longer refused on a busy machine** (issue #9). Each edit in the open
   editor must finish within 3 seconds. Before, most of that time went to checking the same font files again for every
   line the wrap search tried (about 300 times for one resize, slower when the disk and processor were busy), so a resize
@@ -12,6 +33,7 @@ were private beta candidates/pre-releases kept for historical provenance.
   checked once per edit and again just before the edit is saved; a changed font, licence or qualification file is still
   refused. The time limits are unchanged, and so is what the editor saves; the drawing engine and its font qualification
   receipts are untouched, so no comic needs to renew a receipt.
+- The comic format is the same as in 0.5.0-beta.2.
 
 ## 0.5.0-beta.2 (public pre-release)
 
