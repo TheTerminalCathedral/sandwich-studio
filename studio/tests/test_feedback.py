@@ -503,7 +503,7 @@ class CreatorHome(unittest.TestCase):
     def test_a_private_name_with_invisible_characters_is_not_ready_and_needs_a_rewrite(self):
         s = self.home / 'StarlitSaga migration evidence'; (s / 'pages').mkdir(parents=True)
         odd = self.home / ('Quil' + chr(0x200B) + 'lon Harbor notes'); odd.mkdir()  # a --source whose own name holds one
-        G = self.BODY + 'Det virker ikke med æøå, Größe or 日本語 in the text.\n'
+        G = self.BODY + 'No funciona con la ñ, Größe or 日本語 in the text.\n'
         out = self.go('--source', self.notes, '--source', s, '--source', odd, text=G); self.assertEqual((out['ready'], out['problems']), (True, []), out)
         for line in ('Star' + chr(0xAD) + 'litSaga', 'Sa' + chr(0x2060) + 'ga', 'Quillon' + chr(0xFEFF), 'Quil' + chr(0x200C) + 'lon'):
             with self.subTest(line=ascii(line)):
@@ -583,7 +583,7 @@ class Rules(unittest.TestCase):
                  'POP DIRECTIONAL ISOLATE': 0x2069, 'ARABIC LETTER MARK': 0x061C, 'COMBINING GRAPHEME JOINER': 0x034F,
                  'VARIATION SELECTOR-16': 0xFE0F, 'MONGOLIAN VOWEL SEPARATOR': 0x180E, 'TAG LATIN CAPITAL LETTER A': 0xE0041,
                  'INVISIBLE SEPARATOR': 0x2063, 'HANGUL FILLER': 0x3164}
-    NAMES = ['StarlitSaga migration evidence', 'Starlit Saga', 'Starlit', 'Saga', 'Zone42', 'Ottilié', 'Ærøbåd', 'Звездан']
+    NAMES = ['StarlitSaga migration evidence', 'Starlit Saga', 'Starlit', 'Saga', 'Zone42', 'Ottilié', 'Łódźmira', 'Звездан']
 
     def test_invisible_characters_inside_a_private_name_are_found(self):
         import unicodedata
@@ -591,7 +591,7 @@ class Rules(unittest.TestCase):
             x = chr(cp)
             with self.subTest(char=label):
                 self.assertEqual((len(x), ord(x), unicodedata.name(x)), (1, cp, label), 'the real code point')
-                for word in ('Star' + x + 'litSaga', 'Starli' + x + 't', 'Sa' + x + 'ga', 'Zo' + x + 'ne42', 'Otti' + x + 'lié', 'Æ' + x + 'røbåd', 'Звез' + x + 'дан'):
+                for word in ('Star' + x + 'litSaga', 'Starli' + x + 't', 'Sa' + x + 'ga', 'Zo' + x + 'ne42', 'Otti' + x + 'lié', 'Łó' + x + 'dźmira', 'Звез' + x + 'дан'):
                     want = {feedback.HIDDEN} | ({feedback.REORDER} if x in feedback.DIRECTION or x in (chr(0x200F), chr(0x061C)) else set())  # a direction control, or an RTL mark between Latin letters, also blocks on its own
                     self.assertEqual(set(self.kinds(f'It concerns {word}.', self.NAMES)), want, (label, ascii(word)))
         s, z, w = chr(0xAD), chr(0x200B), chr(0x2060)
@@ -620,7 +620,7 @@ class Rules(unittest.TestCase):
 
     def test_generic_feedback_in_other_languages_and_with_emoji_is_not_blocked(self):
         zwnj, zwj, vs16 = chr(0x200C), chr(0x200D), chr(0xFE0F)
-        for text in ('Det virker ikke, når jeg trykker på «Gem» i Sandwich Studio på Windows 11.',
+        for text in ('No funciona cuando pulso «Guardar» en Sandwich Studio en Windows 11.',
                      'Die Vorschau bleibt leer, obwohl die Größe stimmt.', 'プレビューが表示されません。', 'Превью не показывается.',
                      'پیش' + zwnj + 'نمایش نشان داده نمی' + zwnj + 'شود.', 'मैंने क्ष' + zwj + 'त्रिय लिखा।',
                      'Emoji in the report: 👩' + zwj + '💻 and ❤' + vs16 + '.', 'A soft' + chr(0xAD) + 'hyphenated sentence about the cafe' + chr(0x301) + ' page.'):
