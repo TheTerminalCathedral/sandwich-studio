@@ -5,8 +5,9 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## 0.5.0-beta.3 (candidate, not published)
 
-Identity `619cac98988b3cbfee2a9ee6e55ed4dc51be5cdda887a4e7f0ab49666e7c6ede` (308 files), candidate with the issue #9 fix from main;
-ZIP SHA-256 `4def2d29601b49197e9092ce04364fb619c046fb1f178246acc3d261b8caa94d`. Qualified, not published.
+Identity `d565da46fec175d70539d2e1107ebda8c1cdbb06511e7139c57b2af6405aba54` (308 files), candidate with the issue #9 fix and the
+invisible-character hardening of `feedback check`;
+ZIP SHA-256 `adc19fe18aaf670e9aa3c0443dfafddaa327f4acf71fb982f4b75e6493148445`. Qualified, not published.
 
 - **Feedback without a comic, after an upgrade.** `feedback check` could not say ready for a generic report in a home
   folder without a Sandwich Studio comic as soon as the folder held the checksum file of a second version or the
@@ -23,8 +24,16 @@ ZIP SHA-256 `4def2d29601b49197e9092ce04364fb619c046fb1f178246acc3d261b8caa94d`. 
   or product word counts on its own and with its neighbours ("StarlitSaga migration evidence" also blocks `Starlit`),
   a word with digits counts as written (`Zone42`), and so do the parts of a comic's folder, name and titles. Names are
   compared in Unicode NFC form, so a decomposed name from a Mac matches.
-- Names also match when a soft hyphen or zero-width space stands between their words; one inside a single word is
-  not yet recognised.
+- Invisible characters no longer hide a name, a token, a key, a path or an e-mail address, also inside a single word
+  (`Star` + soft hyphen + `litSaga`): for the comparison only, the check leaves out Unicode's format and
+  default-ignorable characters and control characters, and reads tag characters as the letters they spell. The draft
+  is not changed. A name found only that way must be rewritten; the HUMAN cannot allow it. Names are also compared as
+  GitHub shows the draft's HTML comments, tags, character references and emphasis marks inside a word
+  (`Star&shy;litSaga`, `Otti**lie**`). A direction override, embedding or isolate, HTML that sets a direction, or a
+  direction mark (or a run of them) between letters of the other direction, also written as a character reference,
+  which can show letters in another order than they are written, makes a draft not ready either.
+- A ZIP or archive under another name inside a `--source` (`story.dat`, a `.zip.part` download) is found by its first
+  bytes and fails closed like one with its usual name; so does a file that cannot be opened or is not an ordinary file.
 - The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
 - **Lettering editor: a resize in the editor is no longer refused on a busy machine** (issue #9). Each edit in the open
   editor must finish within 3 seconds. Before, most of that time went to checking the same font files again for every

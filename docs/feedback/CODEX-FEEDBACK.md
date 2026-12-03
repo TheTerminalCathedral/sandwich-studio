@@ -133,7 +133,12 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    A `--source` still fails closed (`"human_may_allow"`) when its names show Sandwich Studio material (a comic's
    project file, a handoff's or a backup's manifest, also inside a ZIP, `sources\story`, `sources\masters` or
    `work-orders`), a link, an archive the check cannot look into (7z, rar, tar, a ZIP inside a ZIP), a file or folder
-   that cannot be read, or more than 20000 entries. Anything else in such a home folder (a hidden folder left by a stopped restore,
+   that cannot be read, or more than 20000 entries. A ZIP or an archive under another name (`story.dat`, a `.zip.part`
+   download, a file with no extension) is found by its first ten bytes, which are only compared, never shown; a
+   document that is a ZIP inside (`.docx`, `.epub`, `.kra`) counts as a ZIP and is not blocked unless its list of
+   names shows Sandwich Studio material or an archive, or it is larger than 256 MB. A file that cannot be opened, or
+   that is not an ordinary file, fails closed. Not found that way: an uncompressed tar file under another name, a ZIP
+   behind a program (a self-extracting archive), rarer formats (lz4, lzip, ISO) and a ZIP renamed inside another ZIP. Anything else in such a home folder (a hidden folder left by a stopped restore,
    a backup, a folder or file not given with `--source`, a link) still fails closed, and so does a folder that looks
    like a comic without its project file unless it is given with `--source`. With `--home`, the permission is read in
    that home folder.
@@ -151,6 +156,27 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    - **Names are compared in Unicode NFC form**, so a decomposed name (often from a Mac) and the composed one are the
      same. Case and accents do not matter, in any script. Two letters of a script without case (two Chinese
      characters) are enough for a name.
+   - **Invisible characters.** Before names, tokens, keys, paths and e-mail addresses are compared, the check also
+     leaves out the characters a reader does not see: Unicode's format characters (soft hyphens, zero-width spaces,
+     joiners and non-joiners, word joiners, byte order marks, direction marks, tag characters), its other
+     default-ignorable characters (also the reserved ones a renderer draws as nothing), and control characters other
+     than line break and tab. Tag characters are also read as the letters they spell. This is only for the comparison:
+     the draft itself is never changed. A private name found only that way (`Star` + soft hyphen + `litSaga`) is listed
+     as a name with invisible characters inside it, which never allows `"human_may_allow"`: write the report without
+     it. Names are also compared as GitHub shows the draft's markup: HTML comments and tags left out, character
+     references (`&shy;`, `&#8203;`, also `&shy` without its semicolon) read as their character, and emphasis, code or
+     strikethrough marks between two letters left out and a link or image read as its text (also a reference link), so `Star<!-- -->litSaga` and `Otti**lie**` are found too.
+   - **Text shown in another order.** A direction override, embedding or isolate (U+202A to U+202E, U+2066 to U+2069),
+     HTML that sets a direction (`<bdo>`, `dir=`), and a direction mark between letters of the other direction (a
+     right-to-left mark between two Latin words, a left-to-right mark between two Hebrew words) can show letters in
+     another order than they are written, so a title or draft with one is never ready nor allowable: remove it. This
+     holds for a run of marks too, for controls and marks written as character references (`&#x202E;`, `&rlm;`), and
+     for a control inside markup (even inside a code span or comment, where it would be harmless).
+     Some right-to-left editors add an embedding around mixed text, and a Hebrew or Arabic sentence may hold a mark
+     between two Latin terms (`Sandwich Studio` + RLM + `, Windows 11`); such a report must be rewritten without it.
+   - Ordinary text in any language, Hebrew and Arabic with direction marks beside their own letters, emoji (also a flag) and a Persian or Indic word written with a joiner do not block a report. A
+     protected name whose own spelling holds a joiner (a Persian title, say) is always reported as a name with invisible
+     characters inside it, so it cannot be allowed by the HUMAN.
    - **Not on their own:** numbers (versions, dates, times), words of one or two letters (two letters of a script without
      case do count), and a fixed list of generic
      folder and product words (for example migration, evidence, notes, backup, legacy, old, copy, comic, page,

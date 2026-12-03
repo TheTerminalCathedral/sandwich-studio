@@ -6,7 +6,10 @@ never decides that a report should be made; it only says whether a checked title
 `ready` is true only when the creator's one-time permission is ON, the title (for an issue) has the form's prefix, and
 the title and body contain nothing that this check recognizes as private: paths, the user's folder name, the names, ids,
 folders and story titles of the comics, their character, scene and page names, connection codes, tokens, keys and e-mail
-addresses. Names match across spaces, line breaks, - _ . + and %20, without accents and case; the forms' own headings,
+addresses. Names match across spaces, line breaks, - _ . + and %20, without accents and case, and with invisible
+characters (format, default-ignorable and control characters) left out and tag letters read, for the comparison
+only, also as GitHub shows its HTML; text that can be shown in another order than it is written (a direction control,
+HTML that sets a direction, a direction mark between letters of the other direction) is never ready; the forms' own headings,
 the title prefixes and the product's names never block. When any of those names cannot be read, or a folder in the home
 folder looks like a comic but has none of its project file, it is not ready (it fails closed). A home folder that holds
 no comic and nothing but the program, its ZIP and `Sandwich feedback` (a new creator, or an import that failed) does not
@@ -23,7 +26,7 @@ folder, a --source and another item in the home folder counts as a whole and by 
 (name_parts). Names of one or two
 letters (two letters of a script without case do count), names in earlier story versions and the folders above the home folder are not checked. Passing it does not prove that the text is clean: it cannot recognize story text,
 dialogue or descriptions of artwork, and Codex still reads every line."""
-import json, os, re, unicodedata, zipfile
+import io, json, os, re, stat, unicodedata, zipfile
 from pathlib import Path
 from .handoff import NOT_RECORDED, RULES, HandoffError, Reader, is_unknown, need
 from .version import MANIFEST, REL, identity, is_link
@@ -105,7 +108,7 @@ def name_parts(name):
     STARLITSAGA) cannot be split: only all of it counts. "StarlitSaga migration evidence 2026-11-30" gives Starlit Saga,
     Starlit and Saga."""
     out, run, words = set(), [], []
-    for w in re.findall(r'[^\W_]+', unicodedata.normalize('NFC', name.replace('%20', ' '))):
+    for w in re.findall(r'[^\W_]+', unicodedata.normalize('NFC', bare(name).replace('%20', ' '))):  # without invisible characters
         for piece in _camel(w):
             if any(c.isdigit() for c in piece) and not piece.isdigit() and _private(piece): out.add(piece)
             words += re.findall(r'\d+|[^\W\d_]+', piece)
@@ -153,6 +156,45 @@ def fold(s):
     return ''.join((unicodedata.normalize('NFKD', c)[:1] or c).casefold()[:1] or c for c in s)
 
 
+# Characters a reader does not see as a letter: Unicode's format characters (category Cf: soft hyphen, zero-width space,
+# joiners, word joiner, BOM, direction marks and controls, tag characters), the other default-ignorable ones (combining
+# grapheme joiner, variation selectors, Hangul and Khmer fillers, Mongolian selectors, and the reserved default-ignorable
+# code points U+2065, U+FFF0-U+FFF8 and U+E0000-U+E0FFF, which a renderer draws as nothing) and control characters other
+# than line break and tab. They are removed only to COMPARE names and private patterns with the draft, never from the
+# draft itself: "Star<U+00AD>litSaga" reads as StarlitSaga.
+DEFAULT_IGNORABLE = frozenset(map(chr, (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0, 0x2065, *range(0x180B, 0x1810),
+                                        *range(0xFE00, 0xFE10), *range(0xFFF0, 0xFFF9))))
+HIDDEN = 'a name of a comic or the person with invisible characters inside it'  # never human_may_allow: rewrite it
+# Overrides, embeddings and isolates can show letters in another order than they are written ("agaStilratS" shown as
+# StarlitSaga), so no comparison in written order can be trusted: a draft that holds one is never ready nor allowable.
+# The direction MARKS (U+200E, U+200F, U+061C) that Hebrew and Arabic text uses reorder nothing and do not block.
+DIRECTION = frozenset(map(chr, (*range(0x202A, 0x202F), *range(0x2066, 0x206A))))
+REORDER = ('a direction control (U+202A to U+202E or U+2066 to U+2069) or a direction mark between letters of the other direction, '
+           'which can show text in another order than it is written: remove it')
+
+
+def invisible(c):
+    o = ord(c); cat = unicodedata.category(c)
+    return c in DEFAULT_IGNORABLE or cat == 'Cf' or 0xE0000 <= o <= 0xE0FFF or (cat == 'Cc' and c not in '\n\t')
+
+
+def visible(s, tags=False):
+    """s without invisible characters (for comparison only), and for each character kept its position in s. With
+    tags=True, tag characters (U+E0020 to U+E007E, which can spell letters no one sees) are read as the letters they
+    spell, as a word of their own."""
+    out, keep = [], []
+    for i, c in enumerate(s):
+        if tags and 0xE0020 <= ord(c) <= 0xE007E:
+            if not (keep and keep[-1] == i - 1 and 0xE0020 <= ord(s[i - 1]) <= 0xE007E): out.append(' '); keep.append(i)
+            out.append(chr(ord(c) - 0xE0000)); keep.append(i)
+            if not (i + 1 < len(s) and 0xE0020 <= ord(s[i + 1]) <= 0xE007E): out.append(' '); keep.append(i)
+        elif not invisible(c): out.append(c); keep.append(i)
+    return ''.join(out), keep
+
+
+def bare(s): return visible(s)[0]
+
+
 def _story_names(m, out, people, titled=None):
     if not isinstance(m, dict): return
     for k in ('project_title', 'draft_id'): out.append(m.get(k))
@@ -196,12 +238,12 @@ def terms(project):
     names = set()
     for t in out:
         if not isinstance(t, str) or '[removed ' in t or t == NOT_RECORDED: continue
-        t = ' '.join(unicodedata.normalize('NFC', t).split())
+        t = ' '.join(bare(unicodedata.normalize('NFC', t)).split())
         for x in (t, ARTICLE.sub('', t)): names.add(x)
     for t in titled:  # the comic's folder, name and titles also count by their private-looking parts
         if isinstance(t, str) and '[removed ' not in t and t != NOT_RECORDED: names.update(name_parts(t))
     for c in [x for x in people if isinstance(x, str) and '[removed ' not in x and x != NOT_RECORDED]:  # each word of a character's name: "Ottilie" of "Ottilie Brask"
-        names.update(w for w in re.findall(r'[^\W\d_]{3,}', c) if w.casefold() not in {'the', 'and'})
+        names.update(w for w in re.findall(r'[^\W\d_]{3,}', bare(c)) if w.casefold() not in {'the', 'and'})
     return sorted((t for t in names if long_enough(t)), key=str.casefold), sorted(set(unread))
 
 
@@ -210,6 +252,76 @@ def _path_ok(line, m):
     rest = line[m.end():]; pm = PLACEHOLDER.match(rest)
     if not (m.group(0).rstrip('\\/').casefold().endswith(('users', 'home')) and pm): return False
     return re.match(r'\s+(?:[^\s\\/]+\s+){0,4}[^\s\\/]*[\\/]', rest[pm.end():]) is None  # not: <you> Jane Doe\Desktop
+
+
+MARKS = {'\u200e': ('R', 'AL'), '\u200f': ('L',), '\u061c': ('L',)}  # LRM, RLM, ALM: between strong letters of the other direction they reorder
+
+
+def _strong(text, i, step):
+    """The bidirectional class of the nearest strong character from text[i] in direction step, within the line. Other
+    direction marks are passed over: a run of them reorders like one."""
+    i += step
+    while 0 <= i < len(text) and text[i] != '\n':
+        b = unicodedata.bidirectional(text[i])
+        if b in ('L', 'R', 'AL') and text[i] not in MARKS: return b
+        i += step
+    return None
+
+
+def _flipped(text):
+    """Where a direction mark stands between two strong letters of the other direction (an RLM between two Latin
+    runs, an LRM between two Hebrew runs): there it shows the two runs in the other order, so "lie<RLM>Otti" can read
+    as Ottilie. A mark beside letters of its own direction, digits or punctuation reorders nothing. Else None."""
+    for i, c in enumerate(text):
+        if c in MARKS and _strong(text, i, -1) in MARKS[c] and _strong(text, i, 1) in MARKS[c]: return i
+    return None
+
+
+MARKUP = re.compile(r'<!--.*?(?:-->|$)|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});?'
+                    r'|(?<=[^\W_])[*`~]{1,3}(?=[^\W_])'  # emphasis, code or strike-out marks between two letters: Otti**lie** (an _ inside a word is no emphasis)
+                    r'|(?<=\])\((?:[^()\n]|\([^()\n]*\))*\)|(?<=\])\[[^\[\]\n]*\]|!?\[|\]', re.S)  # links and images keep only their text: Otti[lie](x), Otti![](x)lie, Otti[lie][1]
+BIDI_MARKUP = re.compile(r'(?i)<\s*bdo\b|<[^<>]*\sdir\s*=')  # HTML that sets a direction can show letters in another order
+
+
+def unmarked(s):
+    """s as GitHub shows it, for comparison only: HTML comments and tags left out, character references (&shy;,
+    &#8203;, also &shy without its semicolon) read as their character, and markdown emphasis or code marks between two
+    letters (Otti**lie**, Otti`lie`) left out; and for each character its position in s."""
+    import html
+    out, keep, last = [], [], 0
+    for m in MARKUP.finditer(s):
+        out += s[last:m.start()]; keep += range(last, m.start()); last = m.end()
+        g = m.group(0)
+        if g.startswith('&'):
+            r = html.unescape(g)
+            if r == g: out += g; keep += range(m.start(), m.end())  # AT&T: not a reference
+            else: out += r; keep += [m.start()] * len(r)
+    out += s[last:]; keep += range(last, len(s))
+    return ''.join(out), keep
+
+
+def _again(text, sk, pos, rxs, at, rules=True):
+    """The problems of sk, the draft text as it reads without its invisible characters (or markup) (pos: where each
+    character of sk is in the draft): tokens, keys, paths and e-mail addresses (with rules), and names that had
+    invisible characters or markup inside them (HIDDEN)."""
+    found, skf, start = [], fold(sk), 0
+    for line in sk.split('\n') if rules else ():  # a token, key, path or e-mail address with invisible characters inside it
+        for rx, kind in RULES:
+            for m in rx.finditer(line):
+                if kind == 'path' and _path_ok(line, m): continue
+                ln, col = at(pos[start + m.start()]); found.append({'kind': kind, 'line': ln, 'column': col})
+        for rx, kind in ((EMAIL, 'e-mail address'), (HOME_PATH, 'user folder'), (OTHER_PATHS, 'path')):
+            for m in rx.finditer(line): ln, col = at(pos[start + m.start()]); found.append({'kind': kind, 'line': ln, 'column': col})
+        start += len(line) + 1
+    allowed = [(m.start(), m.end()) for a in ALLOWED for m in re.finditer(re.escape(fold(a)), skf)]
+    for rx in rxs:
+        for m in re.finditer(rx, skf):
+            if sk[m.start() - 1:m.start()] == '<' and sk[m.end():m.end() + 1] == '>': continue  # the placeholder <my comic>
+            if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
+            a, b = pos[m.start()], pos[m.end() - 1] + 1
+            if b - a == m.end() - m.start() and not any(invisible(c) for c in text[a:b]): continue  # as written: found already
+            ln, col = at(pos[m.start()]); found.append({'kind': HIDDEN, 'line': ln, 'column': col})
+    return found
 
 
 def problems(text, avoid=()):
@@ -228,12 +340,27 @@ def problems(text, avoid=()):
                 found.append({'kind': kind, 'line': n, 'column': m.start() + 1})
         for rx, kind in ((EMAIL, 'e-mail address'), (HOME_PATH, 'user folder'), (OTHER_PATHS, 'path')):
             for m in rx.finditer(line): found.append({'kind': kind, 'line': n, 'column': m.start() + 1})
-    for t in avoid:
-        rx = r'(?<![^\W_])' + SEP.join(re.escape(w) for w in fold(unicodedata.normalize('NFC', t)).split()) + r'(?![^\W_])'
+    rxs = [r'(?<![^\W_])' + SEP.join(re.escape(w) for w in fold(bare(unicodedata.normalize('NFC', t))).split()) + r'(?![^\W_])'
+           for t in avoid if bare(t).split()]  # a name is compared without its own invisible characters
+    for rx in rxs:
         for m in re.finditer(rx, folded):
             if text[m.start() - 1:m.start()] == '<' and text[m.end():m.end() + 1] == '>': continue  # the placeholder <my comic>
             if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
             ln, col = at(m.start()); found.append({'kind': 'name of a comic or the person', 'line': ln, 'column': col})
+    u, upos = unmarked(text)  # as GitHub shows it: also &#x202E; or &rlm;, and Otti**lie**
+    flips = []  # in the text as written (markup GitHub shows literally) and as decoded; the first one found
+    for s, p in ((text, range(len(text))), (u, upos)):
+        i = next((i for i, c in enumerate(s) if c in DIRECTION), None)
+        if i is None: i = _flipped(s)
+        if i is not None: flips.append(p[i])
+    flips += [m.start() for m in BIDI_MARKUP.finditer(text)][:1]
+    flip = min(flips) if flips else None
+    if flip is not None: ln, col = at(flip); found.append({'kind': REORDER, 'line': ln, 'column': col})
+    if any(invisible(c) for c in text):  # compare once more without invisible characters; the draft itself is not changed
+        for sk, pos in (visible(text), visible(text, tags=True)): found += _again(text, sk, pos + [len(text)], rxs, at)
+    if u != text:  # and as GitHub shows its markup: Star&shy;litSaga, Star<!-- -->litSaga, Otti**lie**
+        sk, kpos = visible(u)
+        found += _again(text, sk, [upos[k] for k in kpos] + [len(text)], rxs, at, rules=False)
     seen, out = set(), []
     for x in sorted(found, key=lambda x: (x['line'], x['column'], x['kind'])):
         if (x['kind'], x['line'], x['column']) not in seen: seen.add((x['kind'], x['line'], x['column'])); out.append(x)
@@ -298,13 +425,35 @@ def _zip_inside(p):
     return None
 
 
+# The first bytes of the archive formats: a ZIP or archive whose NAME does not show it (story.dat, a .zip.part download,
+# a handoff's .incomplete staging file) is still found. Only these few bytes are read, never shown and never kept.
+ZIP_MAGIC = (b'PK\x03\x04', b'PK\x05\x06', b'PK\x07\x08')
+ARCHIVE_MAGIC = re.compile(rb"7z\xbc\xaf'\x1c|Rar!\x1a\x07|\x1f\x8b|BZh[1-9]1AY&SY|\xfd7zXZ\x00|\x28\xb5\x2f\xfd|MSCF\x00{4}", re.S)
+
+
+def _archive(q, c, it):
+    """Why the file q (its name folded: c) cannot count as holding no Sandwich Studio material because it is a ZIP or an
+    archive, by its name or its first bytes, or None. A file that cannot be opened, or is not an ordinary file (a pipe
+    or a device, which could block), fails closed."""
+    if c.endswith(ARCHIVES): return f'{it} an archive this check cannot look into'
+    if not c.endswith(ZIPS):
+        try:
+            if not stat.S_ISREG(os.stat(q).st_mode): return f'{it} something that is not an ordinary file'
+            with io.FileIO(q, 'r') as f: head = f.read(10)  # read-only by its mode: these ten bytes, nothing more
+        except OSError: return f'{it} a file that could not be read'
+        if ARCHIVE_MAGIC.match(head): return f'{it} an archive this check cannot look into'
+        if not head.startswith(ZIP_MAGIC): return None
+    return _zip_inside(q)
+
+
 def studio_inside(s):
     """Why a folder or file given with --source cannot count as 'not Sandwich Studio material', or None. Looks only at
-    names, at most MAX_SCAN of them, and at the name lists of ZIP files, never at what a file holds: a comic's project
+    names, at most MAX_SCAN of them, the first ten bytes of each file (is it a ZIP or an archive under another name?) and
+    the name lists of ZIP files, never at what a file holds: a comic's project
     file, a handoff's or a backup's manifest anywhere inside it, also inside a ZIP (a copied comic, a snapshot, a
     backup, a handoff package, unpacked or not), a comic's sources/story, sources/masters or work-orders, a link (it could
     lead to a comic), an archive it cannot look into (7z, rar, tar, a ZIP inside a ZIP), a file or folder that cannot be
-    read, or more than can be looked through. Only those hold a comic's names in a form this check could read; a folder
+    read (also a file whose first bytes cannot be read), or more than can be looked through. Only those hold a comic's names in a form this check could read; a folder
     without them (pages, artwork, notes) holds none. A --source that is not there has no inside."""
     try:
         p = Path(s)
@@ -312,8 +461,8 @@ def studio_inside(s):
         if not p.exists(): return None
         if p.is_file():
             n = p.name.casefold()
-            return (_zip_inside(p) if n.endswith(ZIPS) else 'it is an archive this check cannot look into' if n.endswith(ARCHIVES)
-                    else 'it is a Sandwich Studio comic, backup or handoff file' if _studio_name(n) else None)
+            if _studio_name(n): return 'it is a Sandwich Studio comic, backup or handoff file'
+            return _archive(p, n, 'it is')
         seen, failed = 0, []
         for root, dirs, files in os.walk(p, onerror=failed.append):
             for n in dirs + files:
@@ -322,9 +471,8 @@ def studio_inside(s):
                 if is_link(q): return 'it holds a link'
                 if _studio_name(c) or (n in dirs and (c == 'work-orders' or c in ('story', 'masters') and Path(root).name.casefold() == 'sources')):
                     return 'it holds a Sandwich Studio comic, backup or handoff'
-                if n in files and c.endswith(ARCHIVES): return 'it holds an archive this check cannot look into'
-                if n in files and c.endswith(ZIPS):
-                    why = _zip_inside(q)
+                if n in files:
+                    why = _archive(q, c, 'it holds')
                     if why: return why
         return 'a folder in it could not be read' if failed else None
     except OSError: return 'it could not be read'
@@ -406,7 +554,7 @@ def check(draft, project=None, home=None, title=None, comment=False, source=()):
         if why: unread.append(f'--source "{Path(s).name}": {why}')
         if Path(s).resolve().is_dir() and d.resolve().is_relative_to(Path(s).resolve()):
             found.append({'kind': 'the draft is inside the folder given with --source; keep it outside', 'line': 0, 'column': 0})
-    for nm in (unicodedata.normalize('NFC', t) for t in own if isinstance(t, str)):
+    for nm in (bare(unicodedata.normalize('NFC', t)) for t in own if isinstance(t, str)):
         t = ' '.join(re.sub(r'[_.+-]+|(?<=[a-z])(?=[A-Z])', ' ', nm).split())  # lantern_of_quiet-brass, NightHarbor
         names.update(x for x in (t, ARTICLE.sub('', t), *name_parts(nm)) if long_enough(x))  # and its private-looking parts
     for c in every:
