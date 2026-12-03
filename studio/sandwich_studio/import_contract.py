@@ -165,10 +165,13 @@ BROKEN_JSON = object()
 
 def maybe_json(data, name):
     """The JSON value of a page file whatever its name (an appointed record is read by its binding, not by its extension).
-    None for a file that is not JSON (a text that only starts with a bracket is text); BROKEN_JSON for a `.json` file that
-    does not parse or gives a key twice. A non-JSON file can hold no binding that the engine would follow."""
-    try: return json.loads(data.decode('utf-8'), object_pairs_hook=unique)
+    A file is JSON when the engine's own reader (plain json.loads) can read it; then it must also pass the strict reader
+    (no key given twice), or it is BROKEN_JSON. A file the engine cannot read as JSON is text (None), except a `.json`
+    file, which is BROKEN_JSON. The engine cannot follow a binding inside a file it cannot read."""
+    try: json.loads(data.decode('utf-8'))
     except (UnicodeDecodeError, ValueError, RecursionError): return BROKEN_JSON if name.casefold().endswith('.json') else None
+    try: return json.loads(data.decode('utf-8'), object_pairs_hook=unique)
+    except (ValueError, RecursionError): return BROKEN_JSON
 
 
 def refs(o, out, where=''):
