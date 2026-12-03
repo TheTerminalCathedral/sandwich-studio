@@ -8,7 +8,8 @@ the title and body contain nothing that this check recognizes as private: paths,
 folders and story titles of the comics, their character, scene and page names, connection codes, tokens, keys and e-mail
 addresses. Names match across spaces, line breaks, - _ . + and %20, without accents and case, and with invisible
 characters (format, default-ignorable and control characters) left out and tag letters read, for the comparison
-only; a direction override, embedding or isolate is never ready; the forms' own headings,
+only, also as GitHub shows its HTML; text that can be shown in another order than it is written (a direction control,
+HTML that sets a direction, a direction mark between letters of the other direction) is never ready; the forms' own headings,
 the title prefixes and the product's names never block. When any of those names cannot be read, or a folder in the home
 folder looks like a comic but has none of its project file, it is not ready (it fails closed). A home folder that holds
 no comic and nothing but the program, its ZIP and `Sandwich feedback` (a new creator, or an import that failed) does not
@@ -168,7 +169,8 @@ HIDDEN = 'a name of a comic or the person with invisible characters inside it'  
 # StarlitSaga), so no comparison in written order can be trusted: a draft that holds one is never ready nor allowable.
 # The direction MARKS (U+200E, U+200F, U+061C) that Hebrew and Arabic text uses reorder nothing and do not block.
 DIRECTION = frozenset(map(chr, (*range(0x202A, 0x202F), *range(0x2066, 0x206A))))
-REORDER = 'a direction control (U+202A to U+202E or U+2066 to U+2069), which can show text in another order than it is written: remove it'
+REORDER = ('a direction control (U+202A to U+202E or U+2066 to U+2069) or a direction mark between letters of the other direction, '
+           'which can show text in another order than it is written: remove it')
 
 
 def invisible(c):
@@ -252,11 +254,50 @@ def _path_ok(line, m):
     return re.match(r'\s+(?:[^\s\\/]+\s+){0,4}[^\s\\/]*[\\/]', rest[pm.end():]) is None  # not: <you> Jane Doe\Desktop
 
 
-def _again(text, sk, pos, rxs, at):
-    """The problems of sk, the draft text without its invisible characters (pos: where each character of sk is in the
-    draft): tokens, keys, paths and e-mail addresses, and names that had invisible characters inside them (HIDDEN)."""
+MARKS = {'‎': ('R', 'AL'), '‏': ('L',), '؜': ('L',)}  # LRM, RLM, ALM: between strong letters of the other direction they reorder
+
+
+def _strong(text, i, step):
+    """The bidirectional class of the nearest strong character from text[i] in direction step, within the line."""
+    i += step
+    while 0 <= i < len(text) and text[i] != '\n':
+        b = unicodedata.bidirectional(text[i])
+        if b in ('L', 'R', 'AL'): return b
+        i += step
+    return None
+
+
+def _flipped(text):
+    """Where a direction mark stands between two strong letters of the other direction (an RLM between two Latin
+    runs, an LRM between two Hebrew runs): there it shows the two runs in the other order, so "lie<RLM>Otti" can read
+    as Ottilie. A mark beside letters of its own direction, digits or punctuation reorders nothing. Else None."""
+    for i, c in enumerate(text):
+        if c in MARKS and _strong(text, i, -1) in MARKS[c] and _strong(text, i, 1) in MARKS[c]: return i
+    return None
+
+
+MARKUP = re.compile(r'<!--.*?(?:-->|$)|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});', re.S)
+BIDI_MARKUP = re.compile(r'(?i)<\s*bdo\b|<[^<>]*\sdir\s*=')  # HTML that sets a direction can show letters in another order
+
+
+def unmarked(s):
+    """s as GitHub shows it, for comparison only: HTML comments and tags left out, character references (&shy;,
+    &#8203;) read as their character; and for each character its position in s."""
+    import html
+    out, keep, last = [], [], 0
+    for m in MARKUP.finditer(s):
+        out += s[last:m.start()]; keep += range(last, m.start()); last = m.end()
+        if m.group(0).startswith('&'): r = html.unescape(m.group(0)); out += r; keep += [m.start()] * len(r)
+    out += s[last:]; keep += range(last, len(s))
+    return ''.join(out), keep
+
+
+def _again(text, sk, pos, rxs, at, rules=True):
+    """The problems of sk, the draft text as it reads without its invisible characters (or markup) (pos: where each
+    character of sk is in the draft): tokens, keys, paths and e-mail addresses (with rules), and names that had
+    invisible characters or markup inside them (HIDDEN)."""
     found, skf, start = [], fold(sk), 0
-    for line in sk.split('\n'):  # a token, key, path or e-mail address with invisible characters inside it
+    for line in sk.split('\n') if rules else ():  # a token, key, path or e-mail address with invisible characters inside it
         for rx, kind in RULES:
             for m in rx.finditer(line):
                 if kind == 'path' and _path_ok(line, m): continue
@@ -269,7 +310,8 @@ def _again(text, sk, pos, rxs, at):
         for m in re.finditer(rx, skf):
             if sk[m.start() - 1:m.start()] == '<' and sk[m.end():m.end() + 1] == '>': continue  # the placeholder <my comic>
             if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
-            if not any(invisible(c) for c in text[pos[m.start()]:pos[m.end() - 1] + 1]): continue  # as written: found already
+            a, b = pos[m.start()], pos[m.end() - 1] + 1
+            if b - a == m.end() - m.start() and not any(invisible(c) for c in text[a:b]): continue  # as written: found already
             ln, col = at(pos[m.start()]); found.append({'kind': HIDDEN, 'line': ln, 'column': col})
     return found
 
@@ -297,10 +339,15 @@ def problems(text, avoid=()):
             if text[m.start() - 1:m.start()] == '<' and text[m.end():m.end() + 1] == '>': continue  # the placeholder <my comic>
             if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
             ln, col = at(m.start()); found.append({'kind': 'name of a comic or the person', 'line': ln, 'column': col})
-    for i, c in enumerate(text):
-        if c in DIRECTION: ln, col = at(i); found.append({'kind': REORDER, 'line': ln, 'column': col}); break
+    flip = next((i for i, c in enumerate(text) if c in DIRECTION), None)
+    if flip is None: flip = _flipped(text)
+    if flip is None: flip = next((m.start() for m in BIDI_MARKUP.finditer(text)), None)
+    if flip is not None: ln, col = at(flip); found.append({'kind': REORDER, 'line': ln, 'column': col})
     if any(invisible(c) for c in text):  # compare once more without invisible characters; the draft itself is not changed
         for sk, pos in (visible(text), visible(text, tags=True)): found += _again(text, sk, pos + [len(text)], rxs, at)
+    if '<' in text or '&' in text:  # and as GitHub shows its markup: Star&shy;litSaga, Star<!-- -->litSaga
+        u, upos = unmarked(text); sk, kpos = visible(u)
+        found += _again(text, sk, [upos[k] for k in kpos] + [len(text)], rxs, at, rules=False)
     seen, out = set(), []
     for x in sorted(found, key=lambda x: (x['line'], x['column'], x['kind'])):
         if (x['kind'], x['line'], x['column']) not in seen: seen.add((x['kind'], x['line'], x['column'])); out.append(x)

@@ -591,7 +591,7 @@ class Rules(unittest.TestCase):
             with self.subTest(char=label):
                 self.assertEqual((len(x), ord(x), unicodedata.name(x)), (1, cp, label), 'the real code point')
                 for word in ('Star' + x + 'litSaga', 'Starli' + x + 't', 'Sa' + x + 'ga', 'Zo' + x + 'ne42', 'Otti' + x + 'lié', 'Æ' + x + 'røbåd', 'Звез' + x + 'дан'):
-                    want = {feedback.HIDDEN} | ({feedback.REORDER} if x in feedback.DIRECTION else set())  # a direction control also blocks on its own
+                    want = {feedback.HIDDEN} | ({feedback.REORDER} if x in feedback.DIRECTION or x in (chr(0x200F), chr(0x061C)) else set())  # a direction control, or an RTL mark between Latin letters, also blocks on its own
                     self.assertEqual(set(self.kinds(f'It concerns {word}.', self.NAMES)), want, (label, ascii(word)))
         s, z, w = chr(0xAD), chr(0x200B), chr(0x2060)
         for text in ('S' + s + 't' + z + 'a' + w + 'r' + s + 'l' + z + 'it broke.',  # many in one word
@@ -640,6 +640,25 @@ class Rules(unittest.TestCase):
         tags = ''.join(chr(0xE0000 + ord(c)) for c in 'StarlitSaga')
         self.assertEqual(self.kinds('Look at the flag ' + chr(0x1F3F4) + tags + chr(0xE007F) + '.', self.NAMES), [feedback.HIDDEN], 'a name spelled in tag characters')
         self.assertEqual(self.kinds('It concerns Starlit' + chr(0x2062) + '.', self.NAMES), ['name of a comic or the person'], 'beside, not inside')
+
+    def test_direction_marks_between_letters_of_the_other_direction_and_markup_do_not_hide_a_name(self):
+        rlm, alm, lrm = chr(0x200F), chr(0x061C), chr(0x200E)
+        for text in (rlm + 'lie' + rlm + 'Otti', alm + 'lie' + alm + 'Otti', 'שלום lie' + rlm + 'Otti', 'It is lie ' + rlm + ' Otti.',
+                     'דן' + lrm + 'זבו'):  # shown as Ottilie; an LRM between two Hebrew runs shows them in the other order too
+            with self.subTest(text=ascii(text)):
+                got = self.kinds(text, ['Ottilie']); self.assertEqual(got, [feedback.REORDER], ascii(text))
+                self.assertFalse(got[0].startswith(feedback.NAMES_ONLY), 'never allowable')
+        for text in ('הדף ' + rlm + 'לא נטען (Windows 11).', 'גרסה 0.5.0' + rlm + ' של Sandwich Studio', 'Windows 11' + rlm + ' ו-Codex',
+                     'لا تظهر' + alm + ' الصفحة.', 'Version 2' + lrm + ' works.'):
+            with self.subTest(text=ascii(text)): self.assertEqual(self.kinds(text, self.NAMES), [], 'a mark beside its own direction, digits or punctuation')
+        for text in ('Star&shy;litSaga broke.', 'Star&#8203;litSaga broke.', 'Star&#x200B;litSaga broke.', 'Star<!-- -->litSaga broke.',
+                     'Star<b></b>litSaga broke.', 'Sta<span>rlit</span>Saga broke.', 'Star&#108;itSaga broke.'):
+            with self.subTest(text=text): self.assertIn(feedback.HIDDEN, self.kinds(text, self.NAMES), text)
+        for text in ('<bdo dir="rtl">agaStilratS</bdo>', '<p dir="rtl">agaStilratS</p>'):
+            with self.subTest(text=text): self.assertEqual(self.kinds(text, self.NAMES), [feedback.REORDER], text)
+        for text in ('Paste it into <my comic> and press <kbd>Enter</kbd>; AT&T and &lt;b&gt; are text.', 'A <!-- note --> comment, &amp; more.'):
+            with self.subTest(text=text): self.assertEqual(self.kinds(text, self.NAMES), [], 'markup without a name blocks nothing')
+        self.assertEqual(self.kinds('It concerns <b>StarlitSaga</b>.', self.NAMES), ['name of a comic or the person'], 'a whole name in markup: as before')
 
     def test_paths(self):
         for s in (r'~\Desktop\Tax Return\x.txt', r'$env:USERPROFILE\Documents', '$HOME/Documents/Private', r'..\..\Jane Personal\notes.txt',

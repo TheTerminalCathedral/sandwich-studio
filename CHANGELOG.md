@@ -26,8 +26,10 @@ ZIP SHA-256 `4def2d29601b49197e9092ce04364fb619c046fb1f178246acc3d261b8caa94d`. 
 - Invisible characters no longer hide a name, a token, a key, a path or an e-mail address, also inside a single word
   (`Star` + soft hyphen + `litSaga`): for the comparison only, the check leaves out Unicode's format and
   default-ignorable characters and control characters, and reads tag characters as the letters they spell. The draft
-  is not changed. A name found only that way must be rewritten; the HUMAN cannot allow it. A direction override,
-  embedding or isolate, which can show letters in another order than they are written, makes a draft not ready either.
+  is not changed. A name found only that way must be rewritten; the HUMAN cannot allow it. Names are also compared as
+  GitHub shows the draft's HTML comments, tags and character references (`Star&shy;litSaga`). A direction override,
+  embedding or isolate, HTML that sets a direction, or a direction mark between letters of the other direction, which
+  can show letters in another order than they are written, makes a draft not ready either.
 - A ZIP or archive under another name inside a `--source` (`story.dat`, a `.zip.part` download) is found by its first
   bytes and fails closed like one with its usual name; so does a file that cannot be opened or is not an ordinary file.
 - The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
