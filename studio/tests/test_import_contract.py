@@ -289,8 +289,9 @@ class ImportContract(unittest.TestCase):
                'authorization': {'path': 'assets/fonts/comic-neue/OFL.txt', 'sha256': 'A' * 64}, 'entries': [{'entry_id': 'X_1', 'panel': 1, 'reading_order': 9, 'speaker': 'S', 'text': 'T'}]}
         k.state['panel_dialogue_extension'] = k.page_file('EXTENSION.txt', jb(rec))
         with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k.write())
-        k = self.pkg('broken json'); k.page_file('X.txt', b'{"a": 1, "a": 2}')
+        k = self.pkg('broken json'); k.page_file('X.json', b'{"a": 1, "a": 2}')
         with self.assertRaisesRegex(ValueError, 'IMPORT_JSON_INVALID'): ic.validate(k.write())
+        k = self.pkg('bracket text'); k.page_file('ORDER.txt', b'[TEST] HUMAN adds a line.\n'); k.page_file('NOTE.md', b'{draft} notes\n'); ic.validate(k.write())  # text, not a record
         k = self.pkg('binding ref'); bd = json.loads(k.binding); bd['source'] = {'path': '../outside.json', 'sha256': 'B' * 64}; k.binding = jb(bd)
         with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k.write())
 
@@ -340,12 +341,16 @@ class ImportContract(unittest.TestCase):
         self.assertEqual(json.loads((root / 'sandwich-project.json').read_text(encoding='utf-8'))['pages'], {})
         out = agent(root, 'page.import_existing', project_id='IMPORTED_COMIC', package=str(folder)); self.assertEqual((out['page'], out['review_state']), (P, 'WORKING'))
         self.assertIn(P, ws.Workspace(root).config['pages'])
-        journal = (root / 'cache').rglob('*journal*')
-        for j in journal:
-            if j.is_file(): self.assertNotIn(str(folder), j.read_text(encoding='utf-8', errors='replace'), 'the journal keeps the package name, not its path')
+        j = root / 'reviews' / 'agent-actions' / 'journal.jsonl'; self.assertTrue(j.is_file(), 'the import is journalled')
+        text = j.read_text(encoding='utf-8'); self.assertIn('page.import_existing', text)
+        self.assertNotIn(json.dumps(str(folder))[1:-1], text, 'the journal keeps the package name, not its path'); self.assertNotIn(json.dumps(str(self.base))[1:-1], text)
         self.assertIn('IMPORT_PAGE_EXISTS', json.dumps(agent(root, 'page.import_existing', ok=False, project_id='IMPORTED_COMIC', package=str(folder))))
 
     # ---- entry points and privacy ----------------------------------------------------------------------------------
+    def test_a_project_problem_is_not_blamed_on_the_package(self):
+        root = self.target(); w = ws.Workspace(root); del w.config['lettering']
+        with self.assertRaises(KeyError): ic.validate(self.pkg('project side').write(), w)
+
     def test_cli_and_agent_operations(self):
         folder = self.pkg().write(); root = self.target()
         r = subprocess.run([PY, '-m', 'sandwich_studio', 'page', 'import-check', '--package', str(folder), '--project', str(root)], cwd=str(PRODUCT), capture_output=True, text=True, timeout=600)

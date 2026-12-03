@@ -163,12 +163,12 @@ def json_of(data, what):
 BROKEN_JSON = object()
 
 
-def maybe_json(data):
-    """The JSON value of a page file whatever its name (an appointed record is read by its binding, not by its extension);
-    None for a file that is not JSON at all, BROKEN_JSON for one that starts like JSON but does not parse."""
+def maybe_json(data, name):
+    """The JSON value of a page file whatever its name (an appointed record is read by its binding, not by its extension).
+    None for a file that is not JSON (a text that only starts with a bracket is text); BROKEN_JSON for a `.json` file that
+    does not parse or gives a key twice. A non-JSON file can hold no binding that the engine would follow."""
     try: return json.loads(data.decode('utf-8'), object_pairs_hook=unique)
-    except UnicodeDecodeError: return None
-    except (ValueError, RecursionError): return BROKEN_JSON if data.lstrip()[:1] in (b'{', b'[') else None
+    except (UnicodeDecodeError, ValueError, RecursionError): return BROKEN_JSON if name.casefold().endswith('.json') else None
 
 
 def refs(o, out, where=''):
@@ -191,12 +191,18 @@ def extension_of(name):
 # ---- validation (pure: no project writes) -------------------------------------------------------------------------
 def validate(folder, project=None):
     """Read and check a package. With `project` (a Workspace), also what the project must match. Returns the plan."""
-    try: return _validate(folder, project)
-    except (TypeError, AttributeError, KeyError, IndexError):  # a value of the wrong shape somewhere
+    try: plan = _validate(folder)
+    except (TypeError, AttributeError, KeyError, IndexError):  # a value of the wrong shape somewhere in the package
         raise ImportContractError('IMPORT_MANIFEST_INVALID: a value in the package has the wrong form (see docs/IMPORT-CONTRACT.md)') from None
+    if project is not None:  # the project's side: its own errors are never blamed on the package
+        pid, state = plan['page'], plan['state']
+        need(pid not in project.config['pages'], 'IMPORT_PAGE_EXISTS: never overwritten; choose another page id')
+        need(not (project.root / 'pages' / pid).exists(), 'IMPORT_PAGE_FOLDER_EXISTS: a folder for this page is already there; nothing was changed')
+        need(state['style'] == project.config['lettering']['style'] and state['font'] == project.config['lettering']['font'], 'IMPORT_TYPOGRAPHY_NOT_THE_PROJECT_TYPOGRAPHY: the state must use the project\'s lettering style and font bindings')
+    return plan
 
 
-def _validate(folder, project):
+def _validate(folder):
     pkg = Package(folder); m = pkg.manifest
     keys(m, ('schema', 'page', 'artwork', 'state', 'dialogue_binding', 'source'), ('page_files', 'conversions', 'reference', 'evidence', 'history'))
     need(m['schema'] == PACKAGE_SCHEMA, 'IMPORT_PACKAGE_SCHEMA_UNSUPPORTED')
@@ -238,7 +244,7 @@ def _validate(folder, project):
         need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}')
     for where, r in refs({k: v for k, v in state.items() if k not in ('style', 'font')}, []): resolve(r, 'state' + where)
     for rel, f in page_files.items():  # records inside the package may only point to package files too, whatever their name
-        inner = maybe_json(f['bytes'])
+        inner = maybe_json(f['bytes'], f['file'])
         need(inner is not BROKEN_JSON, f'IMPORT_JSON_INVALID: {f["file"][:80]} looks like JSON but is not (or gives a key twice)')
         for where, r in refs(inner, []) if inner is not None else []: resolve(r, f['file'] + where)
     for where, r in refs(binding, []): resolve(r, 'dialogue_binding' + where)
@@ -272,10 +278,6 @@ def _validate(folder, project):
 
     history = check_history(m.get('history') or [], evidence)
 
-    if project is not None:
-        need(pid not in project.config['pages'], 'IMPORT_PAGE_EXISTS: never overwritten; choose another page id')
-        need(not (project.root / 'pages' / pid).exists(), 'IMPORT_PAGE_FOLDER_EXISTS: a folder for this page is already there; nothing was changed')
-        need(state['style'] == project.config['lettering']['style'] and state['font'] == project.config['lettering']['font'], 'IMPORT_TYPOGRAPHY_NOT_THE_PROJECT_TYPOGRAPHY: the state must use the project\'s lettering style and font bindings')
     import_id = 'IMP_' + sha(pkg.manifest_bytes)[:24]
     return {'package': pkg, 'manifest': m, 'import_id': import_id, 'page': pid, 'title': pg['title'], 'options': opts, 'source': src, 'art': art, 'art_bytes': data, 'art_format': fmt,
             'art_size': list(size), 'state': state, 'state_bytes': state_bytes, 'binding_bytes': binding_bytes, 'page_files': page_files, 'conversions': conversions,
