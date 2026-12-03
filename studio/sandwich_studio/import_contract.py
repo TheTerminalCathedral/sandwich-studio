@@ -114,8 +114,8 @@ class Package:
         need(self.root.is_dir() and not safe_files.is_link(self.root), 'IMPORT_PACKAGE_MISSING: give the package folder')
         self.root = self.root.resolve(); self.files = {}; self.total = 0
         self.manifest_bytes = self.read(MANIFEST, MAX_MANIFEST)
-        try: self.manifest = json.loads(self.manifest_bytes.decode('utf-8'))
-        except (UnicodeDecodeError, ValueError, RecursionError): raise ImportContractError('IMPORT_MANIFEST_NOT_JSON')
+        try: self.manifest = json.loads(self.manifest_bytes.decode('utf-8'), object_pairs_hook=unique)
+        except (UnicodeDecodeError, ValueError, RecursionError): raise ImportContractError('IMPORT_MANIFEST_NOT_JSON: not JSON, or a key given twice')
 
     def read(self, rel, limit=MAX_FILE):
         if rel in self.files: return self.files[rel]
@@ -130,7 +130,11 @@ class Package:
         except OSError: raise ImportContractError(f'IMPORT_FILE_MISSING: {rel[:80]}')
         need(stat.S_ISREG(st.st_mode), f'IMPORT_NOT_A_FILE: {rel[:80]}'); need(st.st_nlink == 1, f'IMPORT_LINK_REFUSED: {rel[:80]}')
         need(st.st_size <= limit, f'IMPORT_FILE_TOO_LARGE: {rel[:80]}')
-        with open(q, 'rb') as f: data = f.read(limit + 1)
+        try:
+            with open(q, 'rb') as f:
+                now = os.fstat(f.fileno()); data = f.read(limit + 1)
+        except OSError: raise ImportContractError(f'IMPORT_FILE_UNREADABLE: {rel[:80]}')
+        need((now.st_dev, now.st_ino, now.st_nlink) == (st.st_dev, st.st_ino, 1) or not st.st_ino, f'IMPORT_FILE_CHANGED_WHILE_READ: {rel[:80]}')
         need(len(data) <= limit, f'IMPORT_FILE_TOO_LARGE: {rel[:80]}')
         need(Path(os.path.realpath(q)).is_relative_to(self.root), f'IMPORT_PATH_OUTSIDE_PACKAGE: {rel[:80]}')
         self.total += len(data); need(self.total <= MAX_TOTAL, 'IMPORT_PACKAGE_TOO_LARGE'); need(len(self.files) < MAX_FILES, 'IMPORT_PACKAGE_TOO_MANY_FILES')
@@ -142,10 +146,29 @@ class Package:
         data = self.read(ref['file']); need(sha(data) == ref['sha256'], f'IMPORT_FILE_HASH_MISMATCH: {what}'); return data
 
 
+def unique(pairs):
+    d = {}
+    for k, v in pairs:
+        if k in d: raise ValueError('duplicate key')  # two readers could take two different values
+        d[k] = v
+    return d
+
+
 def json_of(data, what):
-    try: v = json.loads(data.decode('utf-8'))
-    except (UnicodeDecodeError, ValueError, RecursionError): raise ImportContractError(f'IMPORT_JSON_INVALID: {what}')
+    try: v = json.loads(data.decode('utf-8'), object_pairs_hook=unique)
+    except (UnicodeDecodeError, ValueError, RecursionError): raise ImportContractError(f'IMPORT_JSON_INVALID: {what} (not JSON, or a key given twice)')
     return v
+
+
+BROKEN_JSON = object()
+
+
+def maybe_json(data):
+    """The JSON value of a page file whatever its name (an appointed record is read by its binding, not by its extension);
+    None for a file that is not JSON at all, BROKEN_JSON for one that starts like JSON but does not parse."""
+    try: return json.loads(data.decode('utf-8'), object_pairs_hook=unique)
+    except UnicodeDecodeError: return None
+    except (ValueError, RecursionError): return BROKEN_JSON if data.lstrip()[:1] in (b'{', b'[') else None
 
 
 def refs(o, out, where=''):
@@ -168,6 +191,12 @@ def extension_of(name):
 # ---- validation (pure: no project writes) -------------------------------------------------------------------------
 def validate(folder, project=None):
     """Read and check a package. With `project` (a Workspace), also what the project must match. Returns the plan."""
+    try: return _validate(folder, project)
+    except (TypeError, AttributeError, KeyError, IndexError):  # a value of the wrong shape somewhere
+        raise ImportContractError('IMPORT_MANIFEST_INVALID: a value in the package has the wrong form (see docs/IMPORT-CONTRACT.md)') from None
+
+
+def _validate(folder, project):
     pkg = Package(folder); m = pkg.manifest
     keys(m, ('schema', 'page', 'artwork', 'state', 'dialogue_binding', 'source'), ('page_files', 'conversions', 'reference', 'evidence', 'history'))
     need(m['schema'] == PACKAGE_SCHEMA, 'IMPORT_PACKAGE_SCHEMA_UNSUPPORTED')
@@ -189,6 +218,7 @@ def validate(folder, project=None):
     from sandwich_lettering import engine
     unknown = engine.unsupported_features(state); need(not unknown, 'IMPORT_STATE_FEATURE_UNSUPPORTED: ' + ', '.join(unknown)[:200])
     for k in ('registration', 'registration_hash', 'style', 'font', 'balloons', 'regions'): need(k in state, f'IMPORT_STATE_INCOMPLETE: {k}')
+    need(isinstance(state['registration'], dict) and isinstance(state['balloons'], list) and isinstance(state['regions'], list) and all(isinstance(b, dict) for b in state['balloons']), 'IMPORT_STATE_SHAPE_INVALID')
     need(state['registration'].get('source') == art, 'IMPORT_STATE_ARTWORK_NOT_THE_PACKAGE_ARTWORK: the state must name ' + art['path'])
     need(state['registration'].get('source_dimensions') == list(size), 'IMPORT_STATE_ARTWORK_DIMENSIONS_DIFFER')
     need(ws.digest(state['registration']) == state['registration_hash'], 'IMPORT_STATE_REGISTRATION_HASH_STALE')
@@ -207,11 +237,11 @@ def validate(folder, project=None):
         need(p in page_files, f'IMPORT_BINDING_NOT_IN_PACKAGE: {where[:120]} names a file the package does not contain under {page_file_path(pid, "<SHA256>", "<ext>")}')
         need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}')
     for where, r in refs({k: v for k, v in state.items() if k not in ('style', 'font')}, []): resolve(r, 'state' + where)
-    for rel, f in page_files.items():  # records inside the package may only point to package files too
-        if rel.endswith('.json'):
-            try: inner = json.loads(f['bytes'].decode('utf-8'))
-            except (UnicodeDecodeError, ValueError, RecursionError): inner = None
-            for where, r in refs(inner, []) if inner is not None else []: resolve(r, f['file'] + where)
+    for rel, f in page_files.items():  # records inside the package may only point to package files too, whatever their name
+        inner = maybe_json(f['bytes'])
+        need(inner is not BROKEN_JSON, f'IMPORT_JSON_INVALID: {f["file"][:80]} looks like JSON but is not (or gives a key twice)')
+        for where, r in refs(inner, []) if inner is not None else []: resolve(r, f['file'] + where)
+    for where, r in refs(binding, []): resolve(r, 'dialogue_binding' + where)
 
     conversions = []
     for i, c in enumerate(m.get('conversions') or []):
@@ -232,10 +262,10 @@ def validate(folder, project=None):
     for i, e in enumerate(m.get('evidence') or []):
         keys(e, ('id', 'file', 'sha256', 'hash_convention'), ('historical', 'recorded_path'), f'evidence[{i}]')
         need(isinstance(e['id'], str) and ID.match(e['id']) is not None and e['id'] not in evidence, f'IMPORT_EVIDENCE_ID_INVALID_OR_DUPLICATE: evidence[{i}]')
-        need(is_hash(e['sha256']), f'IMPORT_HASH_INVALID: evidence[{i}]'); need(e.get('historical', False) in (True, False), 'IMPORT_MANIFEST_INVALID: historical is true or false')
+        need(is_hash(e['sha256']), f'IMPORT_HASH_INVALID: evidence[{i}]'); need(e.get('historical', False) is True or e.get('historical', False) is False, 'IMPORT_MANIFEST_INVALID: historical is true or false')
         if 'recorded_path' in e:
             text(e['recorded_path'], f'evidence[{i}].recorded_path', 240); rp = PurePosixPath(e['recorded_path'])
-            need(not rp.is_absolute() and '\\' not in e['recorded_path'] and ':' not in e['recorded_path'] and '..' not in rp.parts, f'IMPORT_RECORDED_PATH_NOT_RELATIVE: evidence[{i}] (a recorded path is kept as information and must not name a folder outside its source)')
+            need(not rp.is_absolute() and '\\' not in e['recorded_path'] and ':' not in e['recorded_path'] and '..' not in rp.parts and not (rp.parts and rp.parts[0].casefold() in ('users', 'home')), f'IMPORT_RECORDED_PATH_NOT_RELATIVE: evidence[{i}] (a recorded path is kept as information and must not name a folder outside its source)')
         b = pkg.read(e['file']); how = matched_convention(b, e['sha256'], e['hash_convention'], e.get('historical', False))
         evidence[e['id']] = {'id': e['id'], 'declared_sha256': e['sha256'], 'hash_convention': e['hash_convention'], 'matched_convention': how, 'historical': e.get('historical', False),
                              'recorded_path': e.get('recorded_path'), 'raw_sha256': sha(b), 'ext': extension_of(e['file']), 'bytes': b}
@@ -269,26 +299,36 @@ def check_history(entries, evidence):
             need('decision_ref' in h, f'IMPORT_HISTORY_DECISION_REFERENCE_MISSING: history[{i}] is {h["authority_status"]} and must name the HUMAN decision it rests on')
         if 'decision_ref' in h: text(h['decision_ref'], f'history[{i}].decision_ref', 300)
         if 'note' in h: text(h['note'], f'history[{i}].note', MAX_TEXT)
-        ev = h.get('evidence', []); need(isinstance(ev, list) and len(ev) == len(set(ev)) and all(e in evidence for e in ev), f'IMPORT_HISTORY_EVIDENCE_UNKNOWN: history[{i}]')
+        ev = h.get('evidence', []); need(isinstance(ev, list) and all(isinstance(e, str) for e in ev) and len(ev) == len(set(ev)) and all(e in evidence for e in ev), f'IMPORT_HISTORY_EVIDENCE_UNKNOWN: history[{i}]')
+        if h['authority_status'] == 'CURRENT_PER_HUMAN_DECISION' and ev:  # the historical CRLF exception never carries a current record alone
+            need(any(evidence[e]['matched_convention'] != 'LEGACY_RAW_CRLF_UTF8_V0' for e in ev), f'IMPORT_CURRENT_RECORD_ONLY_LEGACY_CRLF: history[{i}] is current but rests only on evidence bound by the historical CRLF convention')
         if h['evidence_status'] == 'VERIFIED': need(ev, f'IMPORT_HISTORY_VERIFIED_WITHOUT_EVIDENCE: history[{i}]')
         if h['evidence_status'] == 'MISSING': need(not ev, f'IMPORT_HISTORY_MISSING_WITH_EVIDENCE: history[{i}] says its evidence is missing but names some')
         rel = h.get('relations', []); need(isinstance(rel, list), f'IMPORT_HISTORY_RELATIONS_INVALID: history[{i}]')
-        for r in rel: keys(r, ('type', 'target'), what=f'history[{i}].relations'); need(r['type'] in RELATIONS, f'IMPORT_HISTORY_RELATION_UNKNOWN: history[{i}]')
+        for r in rel: keys(r, ('type', 'target'), what=f'history[{i}].relations'); need(r['type'] in RELATIONS and isinstance(r['target'], str), f'IMPORT_HISTORY_RELATION_UNKNOWN: history[{i}]')
         out.append(h)
     by = {h['id']: h for h in out}
     for h in out:
         for r in h.get('relations', []):
             need(r['target'] in by and r['target'] != h['id'], f'IMPORT_HISTORY_RELATION_TARGET_UNKNOWN: {h["id"]}')
-    edges = {h['id']: [r['target'] for r in h.get('relations', []) if r['type'] in ('PREDECESSOR_OF', 'SUPERSEDES')] + [x['id'] for x in out for r in x.get('relations', []) if r['type'] in ('SUCCESSOR_OF', 'SUPERSEDED_BY') and r['target'] == h['id']] for h in out}
+    edges = {h['id']: set() for h in out}  # every ordering relation as one edge from the older entry to the newer one
+    for h in out:
+        for r in h.get('relations', []):
+            if r['type'] in ('PREDECESSOR_OF', 'SUPERSEDED_BY'): edges[h['id']].add(r['target'])   # h is older
+            elif r['type'] in ('SUCCESSOR_OF', 'SUPERSEDES'): edges[r['target']].add(h['id'])      # h is newer
     state = {}
     def visit(n):  # a version history may branch and run in parallel, but it never runs in a circle
         state[n] = 1
-        for t in edges[n]:
+        for t in sorted(edges[n]):
             need(state.get(t) != 1, f'IMPORT_HISTORY_CYCLE: {n} -> {t}')
             if t not in state: visit(t)
         state[n] = 2
     for n in edges:
         if n not in state: visit(n)
+    superseded = {r['target'] for h in out for r in h.get('relations', []) if r['type'] == 'SUPERSEDES'} | {h['id'] for h in out for r in h.get('relations', []) if r['type'] == 'SUPERSEDED_BY'}
+    for h in out:
+        need(not (h['authority_status'] == 'CURRENT_PER_HUMAN_DECISION' and h['id'] in superseded and h['evidence_status'] != 'CONFLICTING'),
+             f'IMPORT_HISTORY_CURRENT_IS_SUPERSEDED: {h["id"]} claims to be current but another entry supersedes it; mark it CONFLICTING or record the HUMAN decision that resolves it')
     current = {}
     for h in out:
         if h['authority_status'] == 'CURRENT_PER_HUMAN_DECISION':
@@ -304,7 +344,7 @@ def report(plan):
     """What a valid package would bring in (no bytes, no paths outside the package)."""
     return {'valid': True, 'import_id': plan['import_id'], 'page': plan['page'], 'artwork': plan['art'], 'balloons': len(plan['state']['balloons']),
             'page_files': sorted(plan['page_files']), 'conversions': plan['conversions'], 'evidence': len(plan['evidence']), 'history': len(plan['history']),
-            'open_questions': open_questions(plan, None), 'creates_studio_decisions': False,
+            'open_questions': open_questions(plan, None), 'creates_studio_decisions': False, 'editor_validation': 'NOT_RUN_BY_THIS_CHECK: the import runs it and refuses a page that fails',
             'note': 'Valid is not accepted. Import creates a TEST_ONLY draft; historical records are kept as evidence only.'}
 
 
@@ -323,8 +363,8 @@ def open_questions(plan, check):
 
 def import_page(root, folder, python=None):
     w = authoring.open_project(root); plan = validate(folder, w); pid = plan['page']
-    page = w.root / 'pages' / pid; base = w.root / 'sources' / 'imports'; rec_dir = base / plan['import_id']
-    qual = w.root / f'sources/lettering/FONT_TEST_QUALIFICATION_{pid}.json'; need(not qual.exists(), 'IMPORT_FONT_QUALIFICATION_EXISTS: ' + qual.name)
+    page = w.root / 'pages' / pid; base = w.root / 'sources' / 'imports'; rec_dir = base / plan['import_id']; base_new = not base.exists()
+    qual = w.root / f'sources/lettering/FONT_TEST_QUALIFICATION_{pid}.json'; need(not qual.exists(), 'IMPORT_FONT_QUALIFICATION_EXISTS: sources/lettering/' + qual.name + ' is left from an earlier attempt for this page id; move it out of the project or choose another page id')
     need(not rec_dir.exists(), 'IMPORT_ALREADY_IMPORTED: this exact package was imported before (its record is kept)')
     authoring.store_image(w, plan['art_bytes'], plan['art_format'], 'art', 'import-package-artwork' + authoring.ART_TYPES[plan['art_format']])
     try:
@@ -339,7 +379,9 @@ def import_page(root, folder, python=None):
         except (OSError, ValueError, KeyError, TypeError): raise ImportContractError('IMPORT_STATE_UNKNOWN: the import was interrupted and the project file cannot be read now. Your earlier work is safe. Run status before you try again.') from None
         if there: raise  # committed: a page is never taken away
         shutil.rmtree(page, ignore_errors=True); shutil.rmtree(rec_dir, ignore_errors=True)
-        try: qual.unlink(missing_ok=True)  # made by this attempt (it did not exist before)
+        try:
+            qual.unlink(missing_ok=True)  # made by this attempt (it did not exist before)
+            if base_new: base.rmdir()  # only if empty
         except OSError: pass
         if isinstance(ex, (OSError, ValueError, subprocess.TimeoutExpired)):
             raise ImportContractError(('IMPORT_NOT_DONE: the page was not added. Your work is safe and unchanged. ' + problems.explain(ex))[:700]) from None

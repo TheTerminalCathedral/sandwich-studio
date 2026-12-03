@@ -282,6 +282,69 @@ class ImportContract(unittest.TestCase):
         shutil.move(str(outside), str(folder / 'files')); os.link(folder / 'files/art.png', self.tmp / 'second name.png')  # a hard link: the same bytes under two names
         with self.assertRaisesRegex(ValueError, 'IMPORT_LINK_REFUSED'): ic.validate(folder)
 
+    # ---- review findings: every record is followed, relations have one direction, late failures roll back --------
+    def test_a_record_is_followed_whatever_its_file_name(self):
+        k = self.pkg('txt record'); order = k.page_file('ORDER.txt', b'TEST ACTION (synthetic).\n')
+        rec = {'schema': dx.EXTENSION, 'source_script_rewritten': False, 'base_dialogue_binding_sha256': H(k.binding), 'source_sha256': k.state['registration']['source']['sha256'],
+               'authorization': {'path': 'assets/fonts/comic-neue/OFL.txt', 'sha256': 'A' * 64}, 'entries': [{'entry_id': 'X_1', 'panel': 1, 'reading_order': 9, 'speaker': 'S', 'text': 'T'}]}
+        k.state['panel_dialogue_extension'] = k.page_file('EXTENSION.txt', jb(rec))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k.write())
+        k = self.pkg('broken json'); k.page_file('X.txt', b'{"a": 1, "a": 2}')
+        with self.assertRaisesRegex(ValueError, 'IMPORT_JSON_INVALID'): ic.validate(k.write())
+        k = self.pkg('binding ref'); bd = json.loads(k.binding); bd['source'] = {'path': '../outside.json', 'sha256': 'B' * 64}; k.binding = jb(bd)
+        with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k.write())
+
+    def test_relations_are_ordered_one_way(self):
+        def run(rels1, rels2, name):
+            k = Pkg(self.src, self.tmp / name); doc = [{'type': 'DOCUMENT', 'id': 'DOC'}]
+            k.history = [{'id': 'V1', 'kind': 'DOCUMENT_VERSION', 'subjects': doc, 'historical_label': 'v1', 'authority_status': 'HISTORICAL', 'evidence_status': 'UNVERIFIED', 'relations': rels1},
+                         {'id': 'V2', 'kind': 'DOCUMENT_VERSION', 'subjects': doc, 'historical_label': 'v2', 'authority_status': 'HISTORICAL', 'evidence_status': 'UNVERIFIED', 'relations': rels2}]
+            return ic.validate(k.write())
+        run([{'type': 'PREDECESSOR_OF', 'target': 'V2'}], [{'type': 'SUPERSEDES', 'target': 'V1'}], 'r1')  # an ordinary history
+        run([{'type': 'SUPERSEDED_BY', 'target': 'V2'}], [{'type': 'SUCCESSOR_OF', 'target': 'V1'}], 'r2')
+        for i, (a, b) in enumerate([([{'type': 'PREDECESSOR_OF', 'target': 'V2'}, {'type': 'SUPERSEDES', 'target': 'V2'}], []),
+                                    ([{'type': 'SUCCESSOR_OF', 'target': 'V2'}], [{'type': 'SUCCESSOR_OF', 'target': 'V1'}])]):
+            with self.assertRaisesRegex(ValueError, 'IMPORT_HISTORY_CYCLE'): run(a, b, f'rc{i}')
+
+    def test_more_authority_and_evidence_rules(self):
+        def bad(change, code, name):
+            k = self.history_pkg(name); change(k)
+            with self.assertRaisesRegex(ValueError, code): ic.validate(k.write())
+        bad(lambda k: k.history[3].update(authority_status='CURRENT_PER_HUMAN_DECISION', kind='OTHER'), 'IMPORT_HISTORY_CURRENT_IS_SUPERSEDED|IMPORT_CURRENT_RECORD_ONLY_LEGACY_CRLF', 's1')
+        bad(lambda k: k.history.append({'id': 'H_LEGACY_CURRENT', 'kind': 'OTHER', 'subjects': [{'type': 'PROJECT', 'id': 'X'}], 'historical_label': 'x', 'authority_status': 'CURRENT_PER_HUMAN_DECISION', 'decision_ref': 'D', 'evidence_status': 'VERIFIED', 'evidence': ['EV_FINAL']}), 'IMPORT_CURRENT_RECORD_ONLY_LEGACY_CRLF', 's2')
+        bad(lambda k: k.history.append({'id': 'H_TOP', 'kind': 'SELECTION_RECORD', 'subjects': [{'type': 'PAGE', 'id': P}], 'historical_label': 'x', 'authority_status': 'HISTORICAL', 'evidence_status': 'UNVERIFIED', 'relations': [{'type': 'SUPERSEDES', 'target': 'H_SELECTION'}]}), 'IMPORT_HISTORY_CURRENT_IS_SUPERSEDED', 's3')
+        bad(lambda k: k.evidence[0].update(recorded_path='Users/someone/comic/event1.json'), 'IMPORT_RECORDED_PATH_NOT_RELATIVE', 's4')
+        bad(lambda k: k.evidence[0].update(historical=1), 'IMPORT_MANIFEST_INVALID', 's5')
+        bad(lambda k: k.history[0].update(evidence=[['EV_EVENT_1']]), 'IMPORT_HISTORY_EVIDENCE_UNKNOWN', 's6')
+        bad(lambda k: k.history[0].update(relations=[{'type': 'PREDECESSOR_OF', 'target': ['H_FINAL']}]), 'IMPORT_HISTORY_RELATION_UNKNOWN', 's7')
+        k = self.pkg('shape'); k.state['registration'] = 'x'
+        with self.assertRaisesRegex(ValueError, 'IMPORT_STATE_SHAPE_INVALID|IMPORT_MANIFEST_INVALID'): ic.validate(k.write())
+        k = self.pkg('dup'); folder = k.write(); raw = (folder / 'files/state.json').read_bytes().replace(b'"status": "TEST_ONLY"', b'"status": "TEST_ONLY", "status": "TEST_ONLY"')
+        (folder / 'files/state.json').write_bytes(raw); m = json.loads((folder / ic.MANIFEST).read_text(encoding='utf-8')); m['state']['sha256'] = H(raw); (folder / ic.MANIFEST).write_bytes(jb(m))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_JSON_INVALID'): ic.validate(folder)
+
+    def test_a_late_failure_leaves_the_project_as_it_was(self):
+        from unittest import mock
+        from sandwich_studio import authoring
+        for where in ('_save', 'qualify'):
+            folder = self.pkg('late ' + where).write()
+            with mock.patch.object(authoring, where, side_effect=OSError('simulated failure')):
+                self.refused(folder, 'IMPORT_NOT_DONE')
+        k = self.pkg('absolute full'); k.state['panel_image_scales'] = {'P1': {'scale': 1, 'source': {'path': str(self.src / 'x.png'), 'sha256': 'A' * 64}}}
+        self.refused(k.write(), 'IMPORT_BINDING_NOT_IN_PACKAGE')
+
+    def test_agent_operations_run_through_the_real_agent_command(self):
+        from test_agent_parity import agent
+        folder = self.pkg('agent').write(); root = self.target()
+        out = agent(root, 'page.import_check', package=str(folder)); self.assertEqual((out['valid'], out['page']), (True, P))
+        self.assertEqual(json.loads((root / 'sandwich-project.json').read_text(encoding='utf-8'))['pages'], {})
+        out = agent(root, 'page.import_existing', project_id='IMPORTED_COMIC', package=str(folder)); self.assertEqual((out['page'], out['review_state']), (P, 'WORKING'))
+        self.assertIn(P, ws.Workspace(root).config['pages'])
+        journal = (root / 'cache').rglob('*journal*')
+        for j in journal:
+            if j.is_file(): self.assertNotIn(str(folder), j.read_text(encoding='utf-8', errors='replace'), 'the journal keeps the package name, not its path')
+        self.assertIn('IMPORT_PAGE_EXISTS', json.dumps(agent(root, 'page.import_existing', ok=False, project_id='IMPORTED_COMIC', package=str(folder))))
+
     # ---- entry points and privacy ----------------------------------------------------------------------------------
     def test_cli_and_agent_operations(self):
         folder = self.pkg().write(); root = self.target()

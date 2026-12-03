@@ -39,6 +39,8 @@ Both take `package=<folder>` (see `AGENT-ACTIONS.md`).
 - **Refused paths.** A path with `..`, a drive, a backslash or an absolute form is refused. So is a link (symbolic link, junction or hard link).
 - **Limits.** Each file is read once, with a size limit.
 - **No extra fields.** Unknown fields are refused, so that nothing is ignored silently.
+- **No repeated keys.** A JSON file that gives one key twice is refused, because two readers could take two different values.
+- **Hashes.** Every SHA-256 is written in upper case.
 
 ### `IMPORT_PACKAGE.json` (schema `SANDWICH_IMPORT_PACKAGE/v1`)
 
@@ -63,7 +65,7 @@ The state may refer to files in only two ways:
 - to the artwork, as `assets/art/<SHA256>.<ext>`;
 - to package files, under the path they will have in the project: `pages/<PAGE>/imported/<SHA256><ext>`.
 
-The same rule applies to the `path`/`sha256` bindings inside JSON records among the page files.
+The same rule applies to every `path`/`sha256` binding inside the page files that are JSON, whatever their file name, and inside the dialogue binding. A record is read by its binding, not by its extension.
 
 A binding to any other place is refused: an absolute path, a path into another folder or worktree, or a file the package does not hold. A live path never survives an import.
 
@@ -98,7 +100,14 @@ Whatever the convention, the file is stored byte for byte, and the record names 
 - **Roles.** `role` keeps several concurrent authorities apart, for example an `IDENTITY` master and a `DESIGN` master of one character.
 - **Shared subjects.** One entry may name several subjects, for example a design authority shared by two characters.
 - **Conflicting claims.** Two entries that both claim to be current for the same subject, kind and role are refused. The exception is when every one of them is marked `CONFLICTING`; they then stay open questions.
-- **Versions.** A version history may branch and run in parallel, but a cycle is refused.
+- **Versions.** Each ordering relation is read as one step from the older entry to the newer one:
+  - `PREDECESSOR_OF` and `SUPERSEDED_BY` point from the older entry;
+  - `SUCCESSOR_OF` and `SUPERSEDES` point from the newer entry.
+
+  A version history may branch and run in parallel, but a cycle is refused.
+- **A superseded entry is not current.** An entry that claims to be current while another entry supersedes it is refused, unless it is marked `CONFLICTING`.
+- **The CRLF exception is never enough for a current entry.** A current entry may not rest only on evidence bound by the historical CRLF convention.
+- **Recorded paths stay relative.** A `recorded_path` is kept as information. It must be relative and may not begin with a user or home folder.
 
 ### Record conversions
 
@@ -119,7 +128,7 @@ Whatever the convention, the file is stored byte for byte, and the record names 
    - With a `reference`, the lettering SVG must be byte-identical; otherwise the import is refused.
    - A different `scene_sha256` (the canonical scene without its timings) does not refuse the import. It is recorded as an open question, because the drawing can match while the diagnostics differ.
 5. **It writes the record and adds the page.** The record goes to `sources/imports/<IMPORT_ID>/IMPORT_RECORD.json`, with the package manifest and the evidence files beside it. Only then is the page added to the project.
-6. **A failure leaves the project as it was.** If any step fails, the page folder, the record folder and the page's font check are removed. The content-addressed artwork copy may remain, as with `art import`.
+6. **A failure leaves the project as it was.** If any step fails, the page folder, the record folder and the page's font check are removed. The content-addressed artwork copy and its line in `assets/IMPORTS.jsonl` may remain, as with `art import`.
 
 The import record (`IMPORT_RECORD/v1`) is deterministic: the same package gives the same record, with no timestamps. It contains:
 
@@ -132,6 +141,13 @@ The import record (`IMPORT_RECORD/v1`) is deterministic: the same package gives 
 - `open_questions`: unresolved authority, unverified, conflicting or missing evidence, the historical CRLF convention, a different scene, and the absence of a reference.
 
 The page state and the project file get no new fields.
+
+## Limits of this version
+
+- **`page import-check` does not run the editor's validation.** It checks everything else. Its answer says `editor_validation: NOT_RUN_BY_THIS_CHECK`; `page import-existing` runs the validation and refuses a page that fails it.
+- **Long imports while a Studio is open.** With a Studio open on the project, the import runs inside that Studio. The agent command waits up to 300 seconds, while face qualification and validation together may take longer on a slow computer. If the answer is `OUTCOME_UNKNOWN`, look at `project.status` before trying again.
+- **One research record schema is converted.** Any other research schema must already be in a Studio schema in the package.
+- **One page at a time.** The import does not bring in history as native Studio history, manuscripts, CANON or masters; it records them as evidence for later packages.
 
 ## Privacy
 

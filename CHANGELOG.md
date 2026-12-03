@@ -18,7 +18,7 @@ were private beta candidates/pre-releases kept for historical provenance.
   - History (earlier approvals, selections, FINAL records, appointments, versions) is recorded as evidence, with its
     roles, relations and evidence quality, and never becomes a Studio decision. Missing or conflicting evidence stays
     an open question.
-  - A failed import leaves the project as it was.
+  - A failed import leaves the project as it was, apart from the content-addressed artwork copy.
   - The feedback check treats import packages as comic material.
 
 ## 0.5.0-beta.3 (public pre-release)
