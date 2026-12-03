@@ -318,6 +318,21 @@ def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogu
     return r
 
 
+@op('page.import_check', READ, 'Check an import package for an existing lettering page against this project (reads only; see docs/IMPORT-CONTRACT.md).', package='text*')
+def _imp_check(c, package):
+    from . import import_contract
+    return import_contract.report(import_contract.validate(plain_path(package, 'package'), c.w))
+
+
+@op('page.import_existing', IMPORT, 'Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence.', package='text*')
+def _imp(c, package):
+    from . import authoring, import_contract
+    with authoring.held(c.w.root): r = import_contract.import_page(c.w.root, plain_path(package, 'package'))
+    try: c.reload()
+    except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
+    return r
+
+
 # ---- story, masters, artwork ------------------------------------------------------------------------------------------------
 @op('story.show', READ, 'The story source, proposals with differences and consequences, history.', ['Story', 'Before/after', 'Version history'])
 def _story(c): return c.w.story()

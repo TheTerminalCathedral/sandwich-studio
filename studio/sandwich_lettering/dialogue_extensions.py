@@ -98,6 +98,23 @@ def decorate(state, result, root):
     return result
 
 
+RESEARCH_EXTENSION = 'PAGE_LOCAL_DIALOGUE_EXTENSION/v1.0'
+
+
+def convert_research_extension(obj, base_binding_sha256):
+    """A research-format page-local extension record (one entry) as the `DIALOGUE_EXTENSION/v1` record that replaced it:
+    the same meaning, nothing added or completed. The import contract recomputes this from the original record that the
+    package keeps beside the converted one, and refuses any difference. Pure: reads and writes nothing."""
+    need(isinstance(obj, dict) and obj.get('schema') == RESEARCH_EXTENSION, 'RESEARCH_EXTENSION_SCHEMA')
+    need(obj.get('source_script_rewritten') is False, 'RESEARCH_EXTENSION_REWRITES_SCRIPT')
+    need(obj.get('original_dialogue_binding_sha256') == base_binding_sha256, 'RESEARCH_EXTENSION_BASE_IS_NOT_THE_PAGE_BINDING')
+    e = obj.get('entry'); need(isinstance(e, dict) and set(e) == ENTRY_KEYS, 'RESEARCH_EXTENSION_ENTRY_SHAPE')
+    for k in ('human_order', 'source_sha256'): need(k in obj, 'RESEARCH_EXTENSION_INCOMPLETE')
+    return {'schema': EXTENSION, 'source_script_rewritten': False, 'base_dialogue_binding_sha256': obj['original_dialogue_binding_sha256'],
+            'authorization': obj['human_order'], 'entries': [e], 'source_sha256': obj['source_sha256'],
+            'migrated_from': {'schema': RESEARCH_EXTENSION, 'scope': obj.get('scope'), 'artwork_changed': obj.get('artwork_changed')}}
+
+
 def corpus(root, page_dir):
     """Texts a page can show: its bound script plus the entries of the extension its initial state appoints (used for
     face qualification, so an authorized extension line is qualified like any script line)."""
