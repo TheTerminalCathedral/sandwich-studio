@@ -278,7 +278,7 @@ def _flipped(text):
 
 
 MARKUP = re.compile(r'<!--.*?(?:-->|$)|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});?'
-                    r'|(?<=[^\W_])[*`~]{1,3}(?=[^\W_])'  # emphasis, code or strikethrough marks between two letters: Otti**lie** (an _ inside a word is no emphasis)
+                    r'|(?<=[^\W_])[*`~]{1,3}(?=[^\W_])'  # emphasis, code or strike-out marks between two letters: Otti**lie** (an _ inside a word is no emphasis)
                     r'|(?<=\])\((?:[^()\n]|\([^()\n]*\))*\)|(?<=\])\[[^\[\]\n]*\]|!?\[|\]', re.S)  # links and images keep only their text: Otti[lie](x), Otti![](x)lie, Otti[lie][1]
 BIDI_MARKUP = re.compile(r'(?i)<\s*bdo\b|<[^<>]*\sdir\s*=')  # HTML that sets a direction can show letters in another order
 
