@@ -295,7 +295,7 @@ class ImportContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'IMPORT_JSON_INVALID'): ic.validate(k.write())
         k = self.pkg('dup txt record'); rec2 = dict(rec); raw = jb(rec2).replace(b'"source_script_rewritten": false', b'"source_script_rewritten": false, "source_script_rewritten": false')
         k.state['panel_dialogue_extension'] = k.page_file('EXTENSION.txt', raw)
-        with self.assertRaisesRegex(ValueError, 'IMPORT_JSON_INVALID|IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k.write())
+        with self.assertRaisesRegex(ValueError, 'IMPORT_JSON_INVALID'): ic.validate(k.write())
         k = self.pkg('bracket text'); k.page_file('ORDER.txt', b'[TEST] HUMAN adds a line.\n'); k.page_file('NOTE.md', b'{draft} notes\n'); ic.validate(k.write())  # text, not a record
         k = self.pkg('binding ref'); bd = json.loads(k.binding); bd['source'] = {'path': '../outside.json', 'sha256': 'B' * 64}; k.binding = jb(bd)
         with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k.write())

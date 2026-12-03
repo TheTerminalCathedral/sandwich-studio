@@ -195,7 +195,7 @@ def extension_of(name):
 def validate(folder, project=None):
     """Read and check a package. With `project` (a Workspace), also what the project must match. Returns the plan."""
     try: plan = _validate(folder)
-    except (TypeError, AttributeError, KeyError, IndexError):  # a value of the wrong shape somewhere in the package
+    except (TypeError, AttributeError, KeyError, IndexError, RecursionError):  # a value of the wrong shape (or nested too deep) in the package
         raise ImportContractError('IMPORT_MANIFEST_INVALID: a value in the package has the wrong form (see docs/IMPORT-CONTRACT.md)') from None
     if project is not None:  # the project's side: its own errors are never blamed on the package
         pid, state = plan['page'], plan['state']
