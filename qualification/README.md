@@ -157,7 +157,8 @@ drills are in the development pull request that added this folder. In short:
 * Issue #9: under load, the lettering edit parity test of `test_agent_parity` failed at RESIZE because a HUMAN edit in the
   open editor must finish within 3 seconds (an agent edit within 30) and most of that time went to checking the same font
   files again for every line tried. Faces are now checked once per edit (`test_lettering_time_limit`); an edit still has
-  a wall-clock limit, so a machine roughly ten times slower than the development machine could still see it.
+  a wall-clock limit (that also counts waiting for another edit), so a much slower or busier machine could still see it;
+  the margin on the development machine is about ten times (an estimate from one measurement, not a tested limit).
 * A test that fails, then passes in a later attempt, makes the verdict `QUALIFIED AFTER RETRY`, never `QUALIFIED`. A new
   state folder gives a new run of everything, not a clean history (see "Release gate").
 * The runner checks the program folder before and after, not during, the run. Do not change it while a run is going.

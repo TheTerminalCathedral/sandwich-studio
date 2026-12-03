@@ -66,9 +66,9 @@ def state():
 
 
 def commit(s, q, provenance, h):
-    if FACES_CHECKED.get() is not None: FACES_CHECKED.get().clear()  # the faces are checked again just before the write
     if s.get('bubble_connections'): e.bubble_features.refresh(s, scene_for(s), e)  # Phase 2B: as the original writer
     scene_for(s)  # Fit/render failures must reject before writing a new head.
+    if FACES_CHECKED.get() is not None: FACES_CHECKED.get().clear()  # after the layout: the faces are checked again just before the write
     e.validate_state(s); e.xp.validate(s); digest = e.digest(s)
     e.wrap_search.check_budget()  # Deadline failure must happen before any snapshot/head write.
     draft_store.snapshot(H / 'draft', digest, e.canonical(s))
@@ -155,6 +155,7 @@ def checked_once(face):
         if done is None: return face(family, style, allow_fixture)
         if key not in done: done[key] = face(family, style, allow_fixture)  # a refusal is not kept: the next call checks again
         return done[key]
+    once.original = face
     return once
 
 
@@ -384,7 +385,7 @@ def bind(project_root, page_id, port, node=None):
     global H, PORT, NODE
     root = project_config.resolve_root(project_root)
     e.load(root, page_id, port)
-    H = e.HERE; PORT = e.EDITOR_PORT; NODE = find_node(node); e.bubble_features.NODE = NODE; e.xp.face = checked_once(e.xp.face)
+    H = e.HERE; PORT = e.EDITOR_PORT; NODE = find_node(node); e.bubble_features.NODE = NODE; e.xp.face = checked_once(getattr(e.xp.face, 'original', e.xp.face))
     initial()
 
 

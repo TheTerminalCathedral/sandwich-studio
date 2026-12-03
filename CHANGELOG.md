@@ -10,7 +10,7 @@ were private beta candidates/pre-releases kept for historical provenance.
   line the wrap search tried (about 300 times for one resize, slower when the disk and processor were busy), so a resize
   could be refused with `REFLOW_TIME_LIMIT` while the same edit through Codex (30 seconds) succeeded. Each font face is now
   checked once per edit and again just before the edit is saved; a changed font, licence or qualification file is still
-  refused. The time limits and what the editor saves are unchanged; the drawing engine and its font qualification receipts
+  refused. The time limits are unchanged, and so is what the editor saves; the drawing engine and its font qualification receipts
   are untouched, so no comic needs to renew a receipt.
 
 ## 0.5.0-beta.2 (public pre-release)

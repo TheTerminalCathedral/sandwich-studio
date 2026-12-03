@@ -36,6 +36,13 @@ elif task['do'] == 'stale_licence':
     out['edits'] = [edit('MOVE', 'HUMAN_UI')]
     r = xp.face(xp.default_family(), 'REGULAR'); f = e.P(r['license_path']); f.write_bytes(f.read_bytes() + b' ')  # the face's licence changes on disk
     out['edits'].append(edit('RESIZE', 'HUMAN_UI'))
+elif task['do'] == 'changed_during_edit':
+    r = xp.face(xp.default_family(), 'REGULAR'); f = e.P(r['license_path']); calls = [0]; real_check = w.check_budget
+    def check_budget(partition=False):  # the licence changes while the wrap search of the edit is running
+        calls[0] += 1
+        if calls[0] == task['at']: f.write_bytes(f.read_bytes() + b' ')
+        return real_check(partition)
+    w.check_budget = check_budget; out['edits'] = [edit('RESIZE', 'HUMAN_UI')]; out['calls'] = calls[0]
 elif task['do'] == 'concurrent':
     base = s.head(); results = []; go = threading.Barrier(2)
     def one(op): go.wait(); results.append(edit(op, 'HUMAN_UI', base))
@@ -87,6 +94,11 @@ class TimeLimit(unittest.TestCase):
     def test_a_changed_face_licence_is_found_in_the_next_edit(self):
         move, resize = self.run_task('stale licence', do='stale_licence', cost=0.0)['edits']
         self.assertIsNone(move['error']); self.assertIn('STALE_FONT_PROVENANCE', resize['error'] or '', resize); self.assertEqual(resize['revision'], 1, 'the refused edit saved nothing')
+
+    def test_a_face_file_changed_during_the_edit_is_found_before_the_write(self):
+        out = self.run_task('changed during edit', do='changed_during_edit', cost=0.0, at=5); resize, = out['edits']
+        self.assertGreaterEqual(out['calls'], 5, 'the licence changed during the edit, before the write')
+        self.assertIn('STALE_FONT_PROVENANCE', resize['error'] or '', resize); self.assertEqual(resize['revision'], 0, 'nothing was saved')
 
     def test_two_edits_from_the_same_state_at_once_one_wins_and_the_other_is_a_conflict(self):
         out = self.run_task('concurrent', do='concurrent', cost=0.01); a, b = out['edits']
