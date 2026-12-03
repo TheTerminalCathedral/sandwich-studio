@@ -134,10 +134,11 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    project file, a handoff's or a backup's manifest, also inside a ZIP, `sources\story`, `sources\masters` or
    `work-orders`), a link, an archive the check cannot look into (7z, rar, tar, a ZIP inside a ZIP), a file or folder
    that cannot be read, or more than 20000 entries. A ZIP or an archive under another name (`story.dat`, a `.zip.part`
-   download, a file with no extension) is found by its first six bytes, which are only compared, never shown; a
-   document that is a ZIP inside (`.docx`, `.epub`) counts as a ZIP and is not blocked unless its list of names shows
-   Sandwich Studio material or an archive. An uncompressed tar file under another name, and a ZIP renamed inside
-   another ZIP, are not found that way. Anything else in such a home folder (a hidden folder left by a stopped restore,
+   download, a file with no extension) is found by its first ten bytes, which are only compared, never shown; a
+   document that is a ZIP inside (`.docx`, `.epub`, `.kra`) counts as a ZIP and is not blocked unless its list of
+   names shows Sandwich Studio material or an archive, or it is larger than 256 MB. A file that cannot be opened, or
+   that is not an ordinary file, fails closed. Not found that way: an uncompressed tar file under another name, a ZIP
+   behind a program (a self-extracting archive), rarer formats (lz4, lzip, ISO) and a ZIP renamed inside another ZIP. Anything else in such a home folder (a hidden folder left by a stopped restore,
    a backup, a folder or file not given with `--source`, a link) still fails closed, and so does a folder that looks
    like a comic without its project file unless it is given with `--source`. With `--home`, the permission is read in
    that home folder.
@@ -155,13 +156,17 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
    - **Names are compared in Unicode NFC form**, so a decomposed name (often from a Mac) and the composed one are the
      same. Case and accents do not matter, in any script. Two letters of a script without case (two Chinese
      characters) are enough for a name.
-   - **Invisible characters do not hide a name.** Before names, tokens, keys, paths and e-mail addresses are compared,
-     the check leaves out the characters a reader does not see as a letter: soft hyphens, zero-width spaces, joiners
-     and non-joiners, word joiners, byte order marks, direction marks and controls, and Unicode's other format and
-     default-ignorable characters. This is only for the comparison: the draft itself is never changed. A private name
-     found only that way (`Star` + soft hyphen + `litSaga`) is listed as a name with invisible characters inside it,
-     which never allows `"human_may_allow"`: write the report without it. Ordinary text in any language, emoji and a
-     Persian or Indic word written with a joiner do not block a report.
+   - **Invisible characters.** Before names, tokens, keys, paths and e-mail addresses are compared, the check also
+     leaves out the characters a reader does not see: Unicode's format characters (soft hyphens, zero-width spaces,
+     joiners and non-joiners, word joiners, byte order marks, direction marks, tag characters), its other
+     default-ignorable characters (also the reserved ones a renderer draws as nothing), and control characters other
+     than line break and tab. Tag characters are also read as the letters they spell. This is only for the comparison:
+     the draft itself is never changed. A private name found only that way (`Star` + soft hyphen + `litSaga`) is listed
+     as a name with invisible characters inside it, which never allows `"human_may_allow"`: write the report without
+     it. A direction override, embedding or isolate (U+202A to U+202E, U+2066 to U+2069) can show letters in another
+     order than they are written, so a title or draft with one is never ready nor allowable: remove it. Ordinary text in
+     any language, Hebrew and Arabic with direction marks, emoji (also a flag) and a Persian or Indic word written with
+     a joiner do not block a report.
    - **Not on their own:** numbers (versions, dates, times), words of one or two letters (two letters of a script without
      case do count), and a fixed list of generic
      folder and product words (for example migration, evidence, notes, backup, legacy, old, copy, comic, page,

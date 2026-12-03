@@ -364,8 +364,8 @@ class CreatorHome(unittest.TestCase):
         for name in ('Invented Migration Notes', 'invented-migration_notes', 'INVENTED MIGRATION NOTES', 'Invented%20Migration%20Notes',
                      'InventedMigrationNotes', 'Invénted Migratión Notes', 'Invented​Migration­Notes', 'Invented\nMigration Notes'):
             with self.subTest(name=name):
-                out = self.go('--source', self.notes, text=self.BODY + f'See {name}.\n'); self.closed(out)
-                self.assertIn('name of a comic or the person', [x['kind'] for x in out['problems']])
+                out = self.go('--source', self.notes, text=self.BODY + f'See {name}.\n'); self.closed(out, may=chr(0x200B) not in name)  # invisible characters in it: rewrite it
+                self.assertTrue({'name of a comic or the person', feedback.HIDDEN} & {x['kind'] for x in out['problems']}, out)
         out = self.go('--source', self.notes, title='Bug: Invented Migration Notes block the check'); self.closed(out)
 
     def test_the_checksum_file_and_the_zip_count_only_by_name_and_form(self):
@@ -591,7 +591,8 @@ class Rules(unittest.TestCase):
             with self.subTest(char=label):
                 self.assertEqual((len(x), ord(x), unicodedata.name(x)), (1, cp, label), 'the real code point')
                 for word in ('Star' + x + 'litSaga', 'Starli' + x + 't', 'Sa' + x + 'ga', 'Zo' + x + 'ne42', 'Otti' + x + 'lié', 'Æ' + x + 'røbåd', 'Звез' + x + 'дан'):
-                    self.assertEqual(set(self.kinds(f'It concerns {word}.', self.NAMES)), {feedback.HIDDEN}, (label, ascii(word)))
+                    want = {feedback.HIDDEN} | ({feedback.REORDER} if x in feedback.DIRECTION else set())  # a direction control also blocks on its own
+                    self.assertEqual(set(self.kinds(f'It concerns {word}.', self.NAMES)), want, (label, ascii(word)))
         s, z, w = chr(0xAD), chr(0x200B), chr(0x2060)
         for text in ('S' + s + 't' + z + 'a' + w + 'r' + s + 'l' + z + 'it broke.',  # many in one word
                      'Starli' + s + 't' + s + ' broke.', 'Sta' + s + 'rlit broke.',  # middle and end
@@ -624,6 +625,21 @@ class Rules(unittest.TestCase):
                      'Emoji in the report: 👩' + zwj + '💻 and ❤' + vs16 + '.', 'A soft' + chr(0xAD) + 'hyphenated sentence about the cafe' + chr(0x301) + ' page.'):
             with self.subTest(text=ascii(text)): self.assertEqual(self.kinds(text, self.NAMES), [], ascii(text))
         self.assertEqual(self.kinds('An old sa' + chr(0xAD) + 'ga.', ['Saga']), [feedback.HIDDEN], 'a private word stays private with invisible characters')
+        rlm = chr(0x200F)
+        for text in ('הדף ' + rlm + 'לא נטען (Windows 11).', 'لا تظهر' + chr(0x061C) + ' الصفحة.', 'England ' + chr(0x1F3F4) + ''.join(chr(0xE0000 + ord(c)) for c in 'gbeng') + chr(0xE007F) + ' flag.'):
+            with self.subTest(text=ascii(text)): self.assertEqual(self.kinds(text, self.NAMES), [], 'direction marks and an emoji flag do not block')
+
+    def test_reserved_ignorable_controls_tags_and_reordering_do_not_hide_a_name(self):
+        for cp in (0x2065, 0xFFF0, 0xFFF8, 0xE0000, 0xE0002, 0xE0080, 0xE01F0, 0xE0FFF, 0x0000, 0x001B, 0x007F, 0x009B):
+            with self.subTest(cp=hex(cp)):
+                self.assertEqual(self.kinds('It concerns Sta' + chr(cp) + 'rlitSaga.', self.NAMES), [feedback.HIDDEN])
+        rlo, pdf = chr(0x202E), chr(0x202C)
+        got = self.kinds('It concerns ' + rlo + 'agaStilratS' + pdf + '.', self.NAMES)  # shown as StarlitSaga
+        self.assertEqual(got, [feedback.REORDER]); self.assertFalse(got[0].startswith(feedback.NAMES_ONLY), 'never allowable')
+        self.assertIn(feedback.HIDDEN, self.kinds('It concerns Starlit' + chr(0x2062) + 'Saga.', self.NAMES), 'not hidden behind Starlit and Saga as written')
+        tags = ''.join(chr(0xE0000 + ord(c)) for c in 'StarlitSaga')
+        self.assertEqual(self.kinds('Look at the flag ' + chr(0x1F3F4) + tags + chr(0xE007F) + '.', self.NAMES), [feedback.HIDDEN], 'a name spelled in tag characters')
+        self.assertEqual(self.kinds('It concerns Starlit' + chr(0x2062) + '.', self.NAMES), ['name of a comic or the person'], 'beside, not inside')
 
     def test_paths(self):
         for s in (r'~\Desktop\Tax Return\x.txt', r'$env:USERPROFILE\Documents', '$HOME/Documents/Private', r'..\..\Jane Personal\notes.txt',

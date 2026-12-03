@@ -23,12 +23,13 @@ ZIP SHA-256 `4def2d29601b49197e9092ce04364fb619c046fb1f178246acc3d261b8caa94d`. 
   or product word counts on its own and with its neighbours ("StarlitSaga migration evidence" also blocks `Starlit`),
   a word with digits counts as written (`Zone42`), and so do the parts of a comic's folder, name and titles. Names are
   compared in Unicode NFC form, so a decomposed name from a Mac matches.
-- Invisible characters do not hide a name, a token, a key, a path or an e-mail address: they are left out when the
-  check compares (soft hyphens, zero-width spaces, joiners, word joiners, byte order marks, direction controls and
-  Unicode's other format and default-ignorable characters), also inside a single word (`Star` + soft hyphen +
-  `litSaga`). The draft is not changed. A name found only that way must be rewritten; the HUMAN cannot allow it.
+- Invisible characters no longer hide a name, a token, a key, a path or an e-mail address, also inside a single word
+  (`Star` + soft hyphen + `litSaga`): for the comparison only, the check leaves out Unicode's format and
+  default-ignorable characters and control characters, and reads tag characters as the letters they spell. The draft
+  is not changed. A name found only that way must be rewritten; the HUMAN cannot allow it. A direction override,
+  embedding or isolate, which can show letters in another order than they are written, makes a draft not ready either.
 - A ZIP or archive under another name inside a `--source` (`story.dat`, a `.zip.part` download) is found by its first
-  six bytes and fails closed like one with its usual name.
+  bytes and fails closed like one with its usual name; so does a file that cannot be opened or is not an ordinary file.
 - The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
 - **Lettering editor: a resize in the editor is no longer refused on a busy machine** (issue #9). Each edit in the open
   editor must finish within 3 seconds. Before, most of that time went to checking the same font files again for every
