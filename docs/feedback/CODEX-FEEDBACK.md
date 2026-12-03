@@ -165,7 +165,7 @@ Something in Sandwich Studio did not work. Check it, and report it as described 
      as a name with invisible characters inside it, which never allows `"human_may_allow"`: write the report without
      it. Names are also compared as GitHub shows the draft's markup: HTML comments and tags left out, character
      references (`&shy;`, `&#8203;`, also `&shy` without its semicolon) read as their character, and emphasis, code or
-     strikethrough marks between two letters left out and a link read as its text, so `Star<!-- -->litSaga` and `Otti**lie**` are found too.
+     strikethrough marks between two letters left out and a link or image read as its text (also a reference link), so `Star<!-- -->litSaga` and `Otti**lie**` are found too.
    - **Text shown in another order.** A direction override, embedding or isolate (U+202A to U+202E, U+2066 to U+2069),
      HTML that sets a direction (`<bdo>`, `dir=`), and a direction mark between letters of the other direction (a
      right-to-left mark between two Latin words, a left-to-right mark between two Hebrew words) can show letters in

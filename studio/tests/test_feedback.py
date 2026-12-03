@@ -666,9 +666,10 @@ class Rules(unittest.TestCase):
         rlo = chr(0x202E)
         for text in ('x <a ' + rlo + 'agaStilratS>', '<b ' + rlo + '>agaStilratS', 'x <!-- ' + rlo + 'agaStilratS'):  # markup GitHub shows literally
             with self.subTest(text=ascii(text)): self.assertIn(feedback.REORDER, self.kinds(text, ['StarlitSaga']), ascii(text))
-        for text in ('<div>Star&shylitSaga</div>', 'Otti**lie** broke', 'Otti*lie* broke', 'Otti`lie` broke', 'Otti~~lie~~ broke', 'Otti[lie](x) broke', 'Otti[lie]() broke'):
+        for text in ('<div>Star&shylitSaga</div>', 'Otti**lie** broke', 'Otti*lie* broke', 'Otti`lie` broke', 'Otti~~lie~~ broke', 'Otti[lie](x) broke', 'Otti[lie]() broke',
+                     'Otti![](x)lie broke', 'Otti![lie](x) broke', 'Otti[lie][1] broke', 'Otti[lie] broke', 'Otti[l[i]e](x) broke', 'Otti[lie](a(b)c) broke'):
             with self.subTest(text=text): self.assertIn(feedback.HIDDEN, self.kinds(text, ['Ottilie', 'StarlitSaga']), text)
-        for text in ('Use **bold** and `code` in snake_case_names and 2*3*4, see [the guide](docs/x.md).', 'The *Studio* page and the `feedback check` command.'):
+        for text in ('Use **bold** and `code` in snake_case_names and 2*3*4, see [the guide](docs/x.md), ![img](x.png), [1] and a [b] (c) d.', 'The *Studio* page and the `feedback check` command.'):
             with self.subTest(text=text): self.assertEqual(self.kinds(text, self.NAMES), [], 'ordinary markdown blocks nothing')
 
     def test_paths(self):
