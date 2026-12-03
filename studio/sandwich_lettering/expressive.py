@@ -5,11 +5,9 @@ tail source are read from explicit project/product paths; long-dialogue bounded 
 of the Phase 1 proof and failed closed; Phase 2A restores it for wrap search; Phase 2B wires the
 expressive style mutations into the service (HUMAN browser channel only) and binds product-owned
 face qualification receipts to page, corpus, geometry engine and qualification script as well."""
-import copy,hashlib,itertools,math,io,time,ast,contextvars
-from contextlib import contextmanager
+import copy,hashlib,itertools,math,io,time,ast
 from functools import lru_cache
 E=None;CATALOG={};FACE_CACHE={};SOURCE_BINDING_HASH=None
-_CHECKED=contextvars.ContextVar('faces_checked_in_this_command',default=None)
 GLYPH_CACHE={};FIT_CACHE={}
 STYLES=('REGULAR','BOLD','ITALIC','BOLD_ITALIC');BODY_STYLES=('NORMAL','JAGGED','WHISPER')
 def text_hash(t):return hashlib.sha256(t.encode()).hexdigest().upper()
@@ -57,22 +55,12 @@ def resolve(state,b,prop):
  for key in ('balloon:'+b['id'],'panel:'+b['panel'],'page','project'):
   if key in table:return table[key],key
  return (default_family() if prop=='font_family' else round(E.SIZE*1e6)),'project_default'
-@contextmanager
-def faces_checked_once():
- """Within one editor command, check the files of each face once, not once for every line the wrap search tries
- (issue #9: hundreds of path resolutions and file hashes ate the interactive time limit and slowed under load)."""
- token=_CHECKED.set(set())
- try:yield
- finally:_CHECKED.reset(token)
 def face(family,style,allow_fixture=False):
  r=CATALOG.get(family,{}).get('faces',{}).get(style)
  if not r or r['qualification']!='QUALIFIED_FOR_TEST_USE' and not allow_fixture:raise ValueError('FONT_STYLE_FACE_UNAVAILABLE: '+style)
- checked=_CHECKED.get();key=(family,style)
- if checked is not None and key in checked:return r
  if E.sha(E.P(r['path']))!=r['sha256']:raise ValueError('STALE_FONT_FACE')
  if E.sha(E.P(r['license_path']))!=r['license_sha256'] or E.sha(E.P(r['provenance_path']))!=r['provenance_sha256']:raise ValueError('STALE_FONT_PROVENANCE')
  if r.get('qualification_receipt') and E.sha(E.P(r['qualification_receipt']))!=r['qualification_evidence_sha256']:raise ValueError('STALE_FACE_QUALIFICATION')
- if checked is not None:checked.add(key)
  return r
 def normalize(text,spans,start,end,style):
  if type(start)!=int or type(end)!=int or not 0<=start<end<=len(text):raise ValueError('TEXT_STYLE_RANGE_INVALID')

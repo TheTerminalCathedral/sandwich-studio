@@ -43,11 +43,10 @@ elif task['do'] == 'concurrent':
     out['edits'] = sorted(results, key=lambda r: r['error'] or '')
 elif task['do'] == 'scope':
     fam = xp.default_family(); CHECKS[0] = 0; xp.face(fam, 'REGULAR'); xp.face(fam, 'REGULAR'); out['outside'] = CHECKS[0]
-    seen = []
-    with xp.faces_checked_once():
-        CHECKS[0] = 0; xp.face(fam, 'REGULAR'); xp.face(fam, 'REGULAR'); out['inside'] = CHECKS[0]
-        th = threading.Thread(target=lambda: seen.append(xp._CHECKED.get())); th.start(); th.join()
-    out['other_thread'] = seen[0]; out['after'] = xp._CHECKED.get()
+    seen = []; token = s.FACES_CHECKED.set({})  # as command() does
+    CHECKS[0] = 0; xp.face(fam, 'REGULAR'); xp.face(fam, 'REGULAR'); out['inside'] = CHECKS[0]
+    th = threading.Thread(target=lambda: seen.append(s.FACES_CHECKED.get())); th.start(); th.join()
+    s.FACES_CHECKED.reset(token); out['other_thread'] = seen[0]; out['after'] = s.FACES_CHECKED.get()
 st = s.state(); [b.pop('protected_properties', None) for b in st['balloons']]
 out['state'] = st; out['revision'] = s.head()['revision']
 print(json.dumps(out))
@@ -66,7 +65,7 @@ class TimeLimit(unittest.TestCase):
         r = subprocess.run([PY, '-c', DRIVER, str(p), str(PRODUCT), json.dumps(task)], capture_output=True, text=True, encoding='utf-8', timeout=600, cwd=str(PRODUCT))
         self.assertEqual(r.returncode, 0, r.stderr[-3000:]); return json.loads(r.stdout)
 
-    def test_a_ui_resize_checks_each_face_file_once_and_stays_inside_the_limit_on_a_slow_disk(self):
+    def test_a_ui_resize_does_not_check_files_again_for_every_line_and_stays_inside_the_limit_on_a_slow_disk(self):
         out = self.run_task('slow ui', do='edits', origin='HUMAN_UI', cost=0.01)
         move, resize = out['edits']
         for e in (move, resize): self.assertIsNone(e['error'], e); self.assertGreater(e['face_files'], 0, 'the font files are still checked in every edit')
