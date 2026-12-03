@@ -5,8 +5,9 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## 0.5.0-beta.3 (candidate, not published)
 
-Identity `619cac98988b3cbfee2a9ee6e55ed4dc51be5cdda887a4e7f0ab49666e7c6ede` (308 files), candidate with the issue #9 fix from main;
-ZIP SHA-256 `4def2d29601b49197e9092ce04364fb619c046fb1f178246acc3d261b8caa94d`. Qualified, not published.
+Identity `d565da46fec175d70539d2e1107ebda8c1cdbb06511e7139c57b2af6405aba54` (308 files), candidate with the issue #9 fix and the
+invisible-character hardening of `feedback check`;
+ZIP SHA-256 `adc19fe18aaf670e9aa3c0443dfafddaa327f4acf71fb982f4b75e6493148445`. Qualified, not published.
 
 - **Feedback without a comic, after an upgrade.** `feedback check` could not say ready for a generic report in a home
   folder without a Sandwich Studio comic as soon as the folder held the checksum file of a second version or the
