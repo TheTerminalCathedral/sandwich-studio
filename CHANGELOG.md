@@ -1,13 +1,15 @@
 # Changelog and status
 
-Sandwich Studio **`0.5.0-beta.2`** is published as a public GitHub pre-release; `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
+Sandwich Studio **`0.5.0-beta.3`** is published as a public GitHub pre-release; `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
-## 0.5.0-beta.3 (candidate, not published)
+## 0.5.0-beta.3 (public pre-release)
 
-Identity `d565da46fec175d70539d2e1107ebda8c1cdbb06511e7139c57b2af6405aba54` (308 files), candidate with the issue #9 fix and the
-invisible-character hardening of `feedback check`;
-ZIP SHA-256 `adc19fe18aaf670e9aa3c0443dfafddaa327f4acf71fb982f4b75e6493148445`. Qualified, not published.
+Identity `d565da46fec175d70539d2e1107ebda8c1cdbb06511e7139c57b2af6405aba54` (308 files).
+ZIP SHA-256 `adc19fe18aaf670e9aa3c0443dfafddaa327f4acf71fb982f4b75e6493148445`.
+
+Tested automatically on Windows 11 x64 with simulated people and a stand-in for Codex (the full qualification twice, 417
+tests). Installing, upgrading and feedback with a real person and real Codex are not yet verified.
 
 - **Feedback without a comic, after an upgrade.** `feedback check` could not say ready for a generic report in a home
   folder without a Sandwich Studio comic as soon as the folder held the checksum file of a second version or the
@@ -44,7 +46,7 @@ ZIP SHA-256 `adc19fe18aaf670e9aa3c0443dfafddaa327f4acf71fb982f4b75e6493148445`. 
   receipts are untouched, so no comic needs to renew a receipt.
 - The comic format is the same as in 0.5.0-beta.2.
 
-## 0.5.0-beta.2 (public pre-release)
+## 0.5.0-beta.2 (public pre-release, earlier)
 
 Identity `31544f182c2f4d0a3fba22fdd960a293436e402e624f7822e8792d42b4dad7c0` (307 files).
 ZIP SHA-256 `43ae333be8cd138603bab996d84ff1191ab54272b6290e859938564086fdb723`.
