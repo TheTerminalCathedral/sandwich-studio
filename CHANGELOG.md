@@ -22,7 +22,8 @@ Candidate with the issue #9 fix from main; its identity and ZIP SHA-256 are reco
   or product word counts on its own and with its neighbours ("StarlitSaga migration evidence" also blocks `Starlit`),
   a word with digits counts as written (`Zone42`), and so do the parts of a comic's folder, name and titles. Names are
   compared in Unicode NFC form, so a decomposed name from a Mac matches.
-- Names also match across soft hyphens and zero-width spaces.
+- Names also match when a soft hyphen or zero-width space stands between their words; one inside a single word is
+  not yet recognised.
 - The upgrade prompt and `UPGRADE.md` keep an earlier `SHA256SUMS.txt` and save the new one as `SHA256SUMS-<version>.txt`.
 - **Lettering editor: a resize in the editor is no longer refused on a busy machine** (issue #9). Each edit in the open
   editor must finish within 3 seconds. Before, most of that time went to checking the same font files again for every

@@ -157,8 +157,9 @@ After renewing with a new version, the old version asks for its own renewal if y
 **What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
 and changes guides, nothing inside a comic. Going back is a program switch only.
 
-**What 0.5.0-beta.2 can read after 0.5.0-beta.3.** The same project format: 0.5.0-beta.3 only changes what `feedback
-check` accepts in a home folder without a comic, and guides. Going back is a program switch only.
+**What 0.5.0-beta.2 can read after 0.5.0-beta.3.** The same project format: 0.5.0-beta.3 changes what `feedback check`
+accepts, the lettering editor's checks of font files during an edit, and guides, nothing inside a comic.
+Going back is a program switch only.
 
 **JPEG artwork.** 0.1.0 and 0.2.0 drew pages with JPEG artwork without the drawing in saved previews, review versions
 and therefore SELECTED and FINAL copies (the editor itself showed it). 0.3.0 draws it. Nothing saved is changed for you:
