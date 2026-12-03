@@ -12,7 +12,7 @@ import json, sys, threading
 sys.path.insert(0, sys.argv[2])
 from sandwich_lettering import server as s, engine as e, wrap_search as w, expressive as xp
 s.bind(sys.argv[1], 'PAGE_001', 8896)
-task = json.loads(sys.argv[3]); CLOCK = [0.0]; CHECKS = [0]; FILES = {}; real_sha = e.sha
+task = json.loads(sys.argv[3]); CLOCK = [0.0]; CHECKS = [0]; FILES = {}; IN_EDIT = [False]; real_sha = e.sha
 FACE_FILES = {str(e.P(r[k])) for f in xp.CATALOG.values() for r in f['faces'].values() for k in ('path', 'license_path', 'provenance_path', 'qualification_receipt') if r.get(k)}
 def sha(p):  # every file check costs task['cost'] seconds of the virtual clock: a slow or busy disk, made exact
     CHECKS[0] += 1; CLOCK[0] += task['cost']; FILES[str(p)] = FILES.get(str(p), 0) + 1; return real_sha(p)
@@ -25,8 +25,9 @@ def edit(op, origin, base=None):
         if origin == 'HUMAN_UI': s.command({'operation': 'GET_STATE'}, 'HUMAN_UI'); q['dialogue_hash'] = b0['expressive']['text_sha256']  # what the open editor shows first
         else: q = s.agent_request(dict(q, instruction='SYNTHETIC TEST INSTRUCTION'))
         CHECKS[0] = 0; FILES.clear(); start = CLOCK[0]
-        s.command(q, origin); error = None
+        IN_EDIT[0] = True; s.command(q, origin); error = None
     except Exception as ex: error = str(ex)
+    finally: IN_EDIT[0] = False
     face = [n for f, n in FILES.items() if f in FACE_FILES]
     return {'op': op, 'error': error, 'checks': CHECKS[0], 'face_files': len(face), 'revision': s.head()['revision']}
 out = {}
@@ -39,8 +40,8 @@ elif task['do'] == 'stale_licence':
 elif task['do'] == 'changed_during_edit':
     r = xp.face(xp.default_family(), 'REGULAR'); f = e.P(r['license_path']); calls = [0]; real_check = w.check_budget
     def check_budget(partition=False):  # the licence changes while the wrap search of the edit is running
-        calls[0] += 1
-        if calls[0] == task['at']: f.write_bytes(f.read_bytes() + b' ')
+        calls[0] += IN_EDIT[0]  # only inside the edit itself
+        if IN_EDIT[0] and calls[0] == task['at']: f.write_bytes(f.read_bytes() + b' ')
         return real_check(partition)
     w.check_budget = check_budget; out['edits'] = [edit('RESIZE', 'HUMAN_UI')]; out['calls'] = calls[0]
 elif task['do'] == 'concurrent':
@@ -96,9 +97,10 @@ class TimeLimit(unittest.TestCase):
         self.assertIsNone(move['error']); self.assertIn('STALE_FONT_PROVENANCE', resize['error'] or '', resize); self.assertEqual(resize['revision'], 1, 'the refused edit saved nothing')
 
     def test_a_face_file_changed_during_the_edit_is_found_before_the_write(self):
-        out = self.run_task('changed during edit', do='changed_during_edit', cost=0.0, at=5); resize, = out['edits']
-        self.assertGreaterEqual(out['calls'], 5, 'the licence changed during the edit, before the write')
-        self.assertIn('STALE_FONT_PROVENANCE', resize['error'] or '', resize); self.assertEqual(resize['revision'], 0, 'nothing was saved')
+        for at in (5, 150):  # early in the wrap search, and late in it (the layout of a RESIZE makes about 190 calls)
+            out = self.run_task(f'changed during edit {at}', do='changed_during_edit', cost=0.0, at=at); resize, = out['edits']
+            self.assertGreaterEqual(out['calls'], at, 'the licence changed inside the edit, before the write')
+            self.assertIn('STALE_FONT_PROVENANCE', resize['error'] or '', (at, resize)); self.assertEqual(resize['revision'], 0, 'nothing was saved')
 
     def test_two_edits_from_the_same_state_at_once_one_wins_and_the_other_is_a_conflict(self):
         out = self.run_task('concurrent', do='concurrent', cost=0.01); a, b = out['edits']
