@@ -260,7 +260,7 @@ class ImportContract(unittest.TestCase):
         case('wrong art', lambda k: k.state['registration'].update(source={'path': 'assets/art/other.png', 'sha256': 'B' * 64}), 'IMPORT_STATE_ARTWORK_NOT_THE_PACKAGE_ARTWORK')
         case('stale registration', lambda k: k.state.update(registration_hash='C' * 64), 'IMPORT_STATE_REGISTRATION_HASH_STALE')
         case('unknown field', lambda k: k.extra.update(approve=True), 'IMPORT_MANIFEST_UNKNOWN_FIELD')
-        case('path source', lambda k: k.extra.update(source={'label': 'C:\\Users\\someone\\comic', 'tool': 'x'}), 'IMPORT_SOURCE_LABEL_IS_A_PATH')
+        case('path source', lambda k: k.extra.update(source={'label': 'X:\\library\\comic', 'tool': 'x'}), 'IMPORT_SOURCE_LABEL_IS_A_PATH')
         case('full refusal', lambda k: setattr(k, 'reference', {'svg_sha256': 'D' * 64}), 'IMPORT_RENDER_DIFFERS_FROM_REFERENCE', full=True)
         k = self.pkg('typography'); k.state['font'] = {'path': 'assets/fonts/other.ttf', 'sha256': 'E' * 64}
         with self.assertRaisesRegex(ValueError, 'IMPORT_TYPOGRAPHY_NOT_THE_PROJECT_TYPOGRAPHY'): ic.validate(k.write(), ws.Workspace(self.target()))
