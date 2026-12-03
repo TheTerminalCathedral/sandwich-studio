@@ -499,6 +499,48 @@ class CreatorHome(unittest.TestCase):
                 out = self.go('--source', self.notes, '--source', s); self.assertEqual((out['permission'], out['ready']), (state, state == 'on'), out)
         self.closed(self.go('--source', s, '--source', self.notes, text=self.BODY + 'Starlit\n'))
 
+    def test_a_private_name_with_invisible_characters_is_not_ready_and_needs_a_rewrite(self):
+        s = self.home / 'StarlitSaga migration evidence'; (s / 'pages').mkdir(parents=True)
+        odd = self.home / ('Quil' + chr(0x200B) + 'lon Harbor notes'); odd.mkdir()  # a --source whose own name holds one
+        G = self.BODY + 'Det virker ikke med æøå, Größe or 日本語 in the text.\n'
+        out = self.go('--source', self.notes, '--source', s, '--source', odd, text=G); self.assertEqual((out['ready'], out['problems']), (True, []), out)
+        for line in ('Star' + chr(0xAD) + 'litSaga', 'Sa' + chr(0x2060) + 'ga', 'Quillon' + chr(0xFEFF), 'Quil' + chr(0x200C) + 'lon'):
+            with self.subTest(line=ascii(line)):
+                out = self.go('--source', self.notes, '--source', s, '--source', odd, text=G + f'It concerns {line}.\n'); self.closed(out, may=line.endswith(chr(0xFEFF)))
+                self.assertTrue({x['kind'] for x in out['problems']} <= {feedback.HIDDEN, 'name of a comic or the person'}, out)
+                self.assertEqual(self.box.joinpath('draft.md').read_text(encoding='utf-8'), G + f'It concerns {line}.\n', 'the draft is not changed')
+        out = self.go('--source', self.notes, '--source', s, text=G, title='Bug: import of Star' + chr(0xAD) + 'lit stops'); self.closed(out, may=False)
+
+    def test_a_zip_or_archive_under_another_name_is_still_found(self):
+        import io, zipfile
+        from unittest import mock
+        def z(*names):
+            b = io.BytesIO()
+            with zipfile.ZipFile(b, 'w') as w:
+                for n in names: w.writestr(n, 'synthetic')
+            return b.getvalue()
+        comic = z('Quiet Comic/sandwich-project.json')
+        cases = {'story.dat': (comic, 'Sandwich Studio comic'), 'Quiet Comic backup.zip.part': (z('Quiet Comic/sandwich-backup.json'), 'Sandwich Studio comic'),
+                 'Quiet Comic backup': (comic, 'Sandwich Studio comic'), '.handoff-0a1b2c.incomplete': (z('handoff-manifest.json'), 'Sandwich Studio comic'),
+                 'backup.zip.crdownload': (comic[:40], 'could not be read'), 'outer.dat': (z('inner.zip'), 'archive inside a ZIP'),
+                 'notes.bin': (b"7z\xbc\xaf'\x1c" + bytes(32), 'cannot look into'), 'notes.dat': (b'Rar!\x1a\x07\x01\x00' + bytes(32), 'cannot look into'),
+                 'notes.txt': (b'\x1f\x8b\x08\x00' + bytes(32), 'cannot look into')}
+        for name, (data, why) in cases.items():
+            with self.subTest(name=name):
+                d = self.tmp / ('src ' + name.strip('.')); d.mkdir(); (d / name).write_bytes(data)
+                self.assertIn(why, feedback.studio_inside(d) or ''); self.assertIn(why, feedback.studio_inside(d / name) or '')
+                out = self.go('--source', self.notes, '--source', d); self.closed(out)
+        ok = self.tmp / 'src ok'; ok.mkdir()
+        (ok / 'Letter.docx').write_bytes(z('[Content_Types].xml', 'word/document.xml', 'word/media/image1.png'))
+        (ok / 'notes.md').write_text('synthetic', encoding='utf-8'); (ok / 'cover.png').write_bytes(b'\x89PNG\r\n\x1a\n' + bytes(16)); (ok / 'empty').write_bytes(b'')
+        self.assertIsNone(feedback.studio_inside(ok), 'a document that is a ZIP inside, notes, artwork and an empty file hold no comic')
+        self.assertTrue(self.go('--source', self.notes, '--source', ok)['ready'])
+        real = open
+        def locked(f, *a, **k):
+            if str(f).endswith('notes.md'): raise PermissionError(13, 'in use')
+            return real(f, *a, **k)
+        with mock.patch('builtins.open', locked): self.assertEqual(feedback.studio_inside(ok), 'it holds a file that could not be read')
+
     def test_unreadable_and_too_large_sources_fail_closed(self):
         from unittest import mock
         def walk(top, onerror=None, **k):
@@ -531,6 +573,57 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.kinds('Paste it into <my comic>.', ['my comic']), []); self.assertTrue(self.kinds('Paste it into my comic.', ['my comic']))
         self.assertEqual(self.kinds('Doctor output\nBug: x\nSandwich Studio and Codex', ['Doctor', 'Bug', 'Sandwich Studio', 'Codex']), [], 'the forms and the product never block')
         self.assertTrue(self.kinds('The Doctor arrived.', ['Doctor']))
+
+    # Invisible characters (issue #12 hardening). The fixtures are the real code points, built with chr() so that this
+    # source file holds no invisible or bidirectional character itself; each test checks that the character is there.
+    INVISIBLE = {'SOFT HYPHEN': 0x00AD, 'ZERO WIDTH SPACE': 0x200B, 'ZERO WIDTH NON-JOINER': 0x200C, 'ZERO WIDTH JOINER': 0x200D,
+                 'WORD JOINER': 0x2060, 'ZERO WIDTH NO-BREAK SPACE': 0xFEFF, 'LEFT-TO-RIGHT MARK': 0x200E, 'RIGHT-TO-LEFT MARK': 0x200F,
+                 'LEFT-TO-RIGHT OVERRIDE': 0x202D, 'POP DIRECTIONAL FORMATTING': 0x202C, 'RIGHT-TO-LEFT ISOLATE': 0x2067,
+                 'POP DIRECTIONAL ISOLATE': 0x2069, 'ARABIC LETTER MARK': 0x061C, 'COMBINING GRAPHEME JOINER': 0x034F,
+                 'VARIATION SELECTOR-16': 0xFE0F, 'MONGOLIAN VOWEL SEPARATOR': 0x180E, 'TAG LATIN CAPITAL LETTER A': 0xE0041,
+                 'INVISIBLE SEPARATOR': 0x2063, 'HANGUL FILLER': 0x3164}
+    NAMES = ['StarlitSaga migration evidence', 'Starlit Saga', 'Starlit', 'Saga', 'Zone42', 'Ottilié', 'Ærøbåd', 'Звездан']
+
+    def test_invisible_characters_inside_a_private_name_are_found(self):
+        import unicodedata
+        for label, cp in self.INVISIBLE.items():
+            x = chr(cp)
+            with self.subTest(char=label):
+                self.assertEqual((len(x), ord(x), unicodedata.name(x)), (1, cp, label), 'the real code point')
+                for word in ('Star' + x + 'litSaga', 'Starli' + x + 't', 'Sa' + x + 'ga', 'Zo' + x + 'ne42', 'Otti' + x + 'lié', 'Æ' + x + 'røbåd', 'Звез' + x + 'дан'):
+                    self.assertEqual(set(self.kinds(f'It concerns {word}.', self.NAMES)), {feedback.HIDDEN}, (label, ascii(word)))
+        s, z, w = chr(0xAD), chr(0x200B), chr(0x2060)
+        for text in ('S' + s + 't' + z + 'a' + w + 'r' + s + 'l' + z + 'it broke.',  # many in one word
+                     'Starli' + s + 't' + s + ' broke.', 'Sta' + s + 'rlit broke.',  # middle and end
+                     'sTaR' + s + 'LiT broke.', 'STAR' + z + 'LITSAGA broke.',  # case
+                     unicodedata.normalize('NFD', 'Otti' + s + 'lié') + ' broke.',  # NFD
+                     'Star' + s + 'lit-' + z + 'Saga broke.', 'Star' + z + 'lit' + s + '.' + w + 'Saga broke.',  # punctuation between the words too
+                     'Starl' + chr(0xFE0F) + 'itSaga broke.'):
+            with self.subTest(text=ascii(text)):
+                got = self.kinds(text, self.NAMES); self.assertIn(feedback.HIDDEN, got, ascii(text))
+                self.assertLessEqual(set(got), {feedback.HIDDEN, 'name of a comic or the person'}, ascii(text))
+        self.assertEqual(self.kinds('Ottilie' + s + chr(0x301) + ' broke.', self.NAMES), ['name of a comic or the person'], 'an accent kept apart by a soft hyphen')
+        self.assertEqual(self.kinds(s + 'Starlit' + s + ' broke.', self.NAMES), ['name of a comic or the person'], 'beside a name, not inside it: as before')
+        self.assertEqual(self.kinds('It concerns Saga.', ['S' + s + 'aga']), ['name of a comic or the person'], 'a name with its own invisible character')
+        self.assertEqual(self.kinds('It concerns Sa' + z + 'ga.', ['S' + s + 'aga']), [feedback.HIDDEN])
+
+    def test_invisible_characters_hide_no_token_path_or_address(self):
+        s = chr(0xAD)
+        self.assertIn('token', self.kinds('it printed ' + GHP[:12] + s + GHP[12:]))
+        self.assertIn('e-mail address', self.kinds('write to someone.pri' + chr(0x200B) + 'vate' + '@' + 'example.org'))
+        self.assertIn('user folder', self.kinds('C:' + '\\Us' + s + 'ers\\Someone Private\\x.txt'))
+        self.assertTrue(self.kinds('the code was ' + CODE[:6] + chr(0x2060) + CODE[6:]))
+        self.assertEqual(self.kinds('the line\n  with ' + s + 'nothing private\nand ' + GHP[:5] + chr(0x200B) + GHP[5:])[-1:], ['token'])
+        p = feedback.problems('ok\nand ' + GHP[:5] + chr(0x200B) + GHP[5:]); self.assertEqual((p[0]['line'], p[0]['column']), (2, 5), 'the place in the draft as written')
+
+    def test_generic_feedback_in_other_languages_and_with_emoji_is_not_blocked(self):
+        zwnj, zwj, vs16 = chr(0x200C), chr(0x200D), chr(0xFE0F)
+        for text in ('Det virker ikke, når jeg trykker på «Gem» i Sandwich Studio på Windows 11.',
+                     'Die Vorschau bleibt leer, obwohl die Größe stimmt.', 'プレビューが表示されません。', 'Превью не показывается.',
+                     'پیش' + zwnj + 'نمایش نشان داده نمی' + zwnj + 'شود.', 'मैंने क्ष' + zwj + 'त्रिय लिखा।',
+                     'Emoji in the report: 👩' + zwj + '💻 and ❤' + vs16 + '.', 'A soft' + chr(0xAD) + 'hyphenated sentence about the cafe' + chr(0x301) + ' page.'):
+            with self.subTest(text=ascii(text)): self.assertEqual(self.kinds(text, self.NAMES), [], ascii(text))
+        self.assertEqual(self.kinds('An old sa' + chr(0xAD) + 'ga.', ['Saga']), [feedback.HIDDEN], 'a private word stays private with invisible characters')
 
     def test_paths(self):
         for s in (r'~\Desktop\Tax Return\x.txt', r'$env:USERPROFILE\Documents', '$HOME/Documents/Private', r'..\..\Jane Personal\notes.txt',

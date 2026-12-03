@@ -6,7 +6,8 @@ never decides that a report should be made; it only says whether a checked title
 `ready` is true only when the creator's one-time permission is ON, the title (for an issue) has the form's prefix, and
 the title and body contain nothing that this check recognizes as private: paths, the user's folder name, the names, ids,
 folders and story titles of the comics, their character, scene and page names, connection codes, tokens, keys and e-mail
-addresses. Names match across spaces, line breaks, - _ . + and %20, without accents and case; the forms' own headings,
+addresses. Names match across spaces, line breaks, - _ . + and %20, without accents and case, and with invisible
+characters (soft hyphens, zero-width and format characters) left out for the comparison only; the forms' own headings,
 the title prefixes and the product's names never block. When any of those names cannot be read, or a folder in the home
 folder looks like a comic but has none of its project file, it is not ready (it fails closed). A home folder that holds
 no comic and nothing but the program, its ZIP and `Sandwich feedback` (a new creator, or an import that failed) does not
@@ -105,7 +106,7 @@ def name_parts(name):
     STARLITSAGA) cannot be split: only all of it counts. "StarlitSaga migration evidence 2026-11-30" gives Starlit Saga,
     Starlit and Saga."""
     out, run, words = set(), [], []
-    for w in re.findall(r'[^\W_]+', unicodedata.normalize('NFC', name.replace('%20', ' '))):
+    for w in re.findall(r'[^\W_]+', unicodedata.normalize('NFC', bare(name).replace('%20', ' '))):  # without invisible characters
         for piece in _camel(w):
             if any(c.isdigit() for c in piece) and not piece.isdigit() and _private(piece): out.add(piece)
             words += re.findall(r'\d+|[^\W\d_]+', piece)
@@ -153,6 +154,27 @@ def fold(s):
     return ''.join((unicodedata.normalize('NFKD', c)[:1] or c).casefold()[:1] or c for c in s)
 
 
+# Characters a reader does not see as a letter: Unicode's format characters (category Cf: soft hyphen, zero-width space,
+# joiners, word joiner, BOM, direction marks and controls, tag characters) and the other default-ignorable ones (combining
+# grapheme joiner, variation selectors, Hangul and Khmer fillers, Mongolian selectors). They are removed only to COMPARE
+# names and private patterns with the draft, never from the draft itself: "Star<U+00AD>litSaga" reads as StarlitSaga.
+DEFAULT_IGNORABLE = frozenset(map(chr, (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0, *range(0x180B, 0x1810),
+                                        *range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))))
+HIDDEN = 'a name of a comic or the person with invisible characters inside it'  # never human_may_allow: rewrite it
+
+
+def invisible(c): return c in DEFAULT_IGNORABLE or unicodedata.category(c) == 'Cf'
+
+
+def visible(s):
+    """s without invisible characters (for comparison only), and for each character kept its position in s."""
+    keep = [i for i, c in enumerate(s) if not invisible(c)]
+    return ''.join(s[i] for i in keep), keep
+
+
+def bare(s): return visible(s)[0]
+
+
 def _story_names(m, out, people, titled=None):
     if not isinstance(m, dict): return
     for k in ('project_title', 'draft_id'): out.append(m.get(k))
@@ -196,12 +218,12 @@ def terms(project):
     names = set()
     for t in out:
         if not isinstance(t, str) or '[removed ' in t or t == NOT_RECORDED: continue
-        t = ' '.join(unicodedata.normalize('NFC', t).split())
+        t = ' '.join(bare(unicodedata.normalize('NFC', t)).split())
         for x in (t, ARTICLE.sub('', t)): names.add(x)
     for t in titled:  # the comic's folder, name and titles also count by their private-looking parts
         if isinstance(t, str) and '[removed ' not in t and t != NOT_RECORDED: names.update(name_parts(t))
     for c in [x for x in people if isinstance(x, str) and '[removed ' not in x and x != NOT_RECORDED]:  # each word of a character's name: "Ottilie" of "Ottilie Brask"
-        names.update(w for w in re.findall(r'[^\W\d_]{3,}', c) if w.casefold() not in {'the', 'and'})
+        names.update(w for w in re.findall(r'[^\W\d_]{3,}', bare(c)) if w.casefold() not in {'the', 'and'})
     return sorted((t for t in names if long_enough(t)), key=str.casefold), sorted(set(unread))
 
 
@@ -228,12 +250,31 @@ def problems(text, avoid=()):
                 found.append({'kind': kind, 'line': n, 'column': m.start() + 1})
         for rx, kind in ((EMAIL, 'e-mail address'), (HOME_PATH, 'user folder'), (OTHER_PATHS, 'path')):
             for m in rx.finditer(line): found.append({'kind': kind, 'line': n, 'column': m.start() + 1})
-    for t in avoid:
-        rx = r'(?<![^\W_])' + SEP.join(re.escape(w) for w in fold(unicodedata.normalize('NFC', t)).split()) + r'(?![^\W_])'
+    rxs = [r'(?<![^\W_])' + SEP.join(re.escape(w) for w in fold(bare(unicodedata.normalize('NFC', t))).split()) + r'(?![^\W_])'
+           for t in avoid if bare(t).split()]  # a name is compared without its own invisible characters
+    named = set()
+    for rx in rxs:
         for m in re.finditer(rx, folded):
             if text[m.start() - 1:m.start()] == '<' and text[m.end():m.end() + 1] == '>': continue  # the placeholder <my comic>
             if any(a <= m.start() and m.end() <= b for a, b in allowed): continue
-            ln, col = at(m.start()); found.append({'kind': 'name of a comic or the person', 'line': ln, 'column': col})
+            named.add(m.start()); ln, col = at(m.start()); found.append({'kind': 'name of a comic or the person', 'line': ln, 'column': col})
+    sk, pos = visible(text)
+    if len(sk) < len(text):  # invisible characters in the draft: compare once more without them; the draft itself is not changed
+        pos.append(len(text)); skf = fold(sk); start = 0
+        for n, line in enumerate(sk.split('\n'), 1):  # a token, key, path or e-mail address with invisible characters inside it
+            for rx, kind in RULES:
+                for m in rx.finditer(line):
+                    if kind == 'path' and _path_ok(line, m): continue
+                    ln, col = at(pos[start + m.start()]); found.append({'kind': kind, 'line': ln, 'column': col})
+            for rx, kind in ((EMAIL, 'e-mail address'), (HOME_PATH, 'user folder'), (OTHER_PATHS, 'path')):
+                for m in rx.finditer(line): ln, col = at(pos[start + m.start()]); found.append({'kind': kind, 'line': ln, 'column': col})
+            start += len(line) + 1
+        allowed = [(m.start(), m.end()) for a in ALLOWED for m in re.finditer(re.escape(fold(a)), skf)]
+        for rx in rxs:
+            for m in re.finditer(rx, skf):
+                if sk[m.start() - 1:m.start()] == '<' and sk[m.end():m.end() + 1] == '>': continue
+                if any(a <= m.start() and m.end() <= b for a, b in allowed) or pos[m.start()] in named: continue
+                ln, col = at(pos[m.start()]); found.append({'kind': HIDDEN, 'line': ln, 'column': col})
     seen, out = set(), []
     for x in sorted(found, key=lambda x: (x['line'], x['column'], x['kind'])):
         if (x['kind'], x['line'], x['column']) not in seen: seen.add((x['kind'], x['line'], x['column'])); out.append(x)
@@ -298,13 +339,33 @@ def _zip_inside(p):
     return None
 
 
+# The first bytes of the archive formats: a ZIP or archive whose NAME does not show it (story.dat, a .zip.part download,
+# a handoff's .incomplete staging file) is still found. Only these few bytes are read, never shown and never kept.
+ZIP_MAGIC = (b'PK\x03\x04', b'PK\x05\x06', b'PK\x07\x08')
+ARCHIVE_MAGIC = (b"7z\xbc\xaf'\x1c", b'Rar!\x1a\x07', b'\x1f\x8b', b'BZh', b'\xfd7zXZ\x00', b'\x28\xb5\x2f\xfd', b'MSCF')
+
+
+def _archive(q, c, it):
+    """Why the file q (its name folded: c) cannot count as holding no Sandwich Studio material because it is a ZIP or an
+    archive, by its name or its first bytes, or None. A file that cannot be opened fails closed."""
+    if c.endswith(ARCHIVES): return f'{it} an archive this check cannot look into'
+    if not c.endswith(ZIPS):
+        try:
+            with open(q, 'rb') as f: head = f.read(6)
+        except OSError: return f'{it} a file that could not be read'
+        if head.startswith(ARCHIVE_MAGIC): return f'{it} an archive this check cannot look into'
+        if not head.startswith(ZIP_MAGIC): return None
+    return _zip_inside(q)
+
+
 def studio_inside(s):
     """Why a folder or file given with --source cannot count as 'not Sandwich Studio material', or None. Looks only at
-    names, at most MAX_SCAN of them, and at the name lists of ZIP files, never at what a file holds: a comic's project
+    names, at most MAX_SCAN of them, the first six bytes of each file (is it a ZIP or an archive under another name?) and
+    the name lists of ZIP files, never at what a file holds: a comic's project
     file, a handoff's or a backup's manifest anywhere inside it, also inside a ZIP (a copied comic, a snapshot, a
     backup, a handoff package, unpacked or not), a comic's sources/story, sources/masters or work-orders, a link (it could
     lead to a comic), an archive it cannot look into (7z, rar, tar, a ZIP inside a ZIP), a file or folder that cannot be
-    read, or more than can be looked through. Only those hold a comic's names in a form this check could read; a folder
+    read (also a file whose first bytes cannot be read), or more than can be looked through. Only those hold a comic's names in a form this check could read; a folder
     without them (pages, artwork, notes) holds none. A --source that is not there has no inside."""
     try:
         p = Path(s)
@@ -312,8 +373,8 @@ def studio_inside(s):
         if not p.exists(): return None
         if p.is_file():
             n = p.name.casefold()
-            return (_zip_inside(p) if n.endswith(ZIPS) else 'it is an archive this check cannot look into' if n.endswith(ARCHIVES)
-                    else 'it is a Sandwich Studio comic, backup or handoff file' if _studio_name(n) else None)
+            if _studio_name(n): return 'it is a Sandwich Studio comic, backup or handoff file'
+            return _archive(p, n, 'it is')
         seen, failed = 0, []
         for root, dirs, files in os.walk(p, onerror=failed.append):
             for n in dirs + files:
@@ -322,9 +383,8 @@ def studio_inside(s):
                 if is_link(q): return 'it holds a link'
                 if _studio_name(c) or (n in dirs and (c == 'work-orders' or c in ('story', 'masters') and Path(root).name.casefold() == 'sources')):
                     return 'it holds a Sandwich Studio comic, backup or handoff'
-                if n in files and c.endswith(ARCHIVES): return 'it holds an archive this check cannot look into'
-                if n in files and c.endswith(ZIPS):
-                    why = _zip_inside(q)
+                if n in files:
+                    why = _archive(q, c, 'it holds')
                     if why: return why
         return 'a folder in it could not be read' if failed else None
     except OSError: return 'it could not be read'
@@ -406,7 +466,7 @@ def check(draft, project=None, home=None, title=None, comment=False, source=()):
         if why: unread.append(f'--source "{Path(s).name}": {why}')
         if Path(s).resolve().is_dir() and d.resolve().is_relative_to(Path(s).resolve()):
             found.append({'kind': 'the draft is inside the folder given with --source; keep it outside', 'line': 0, 'column': 0})
-    for nm in (unicodedata.normalize('NFC', t) for t in own if isinstance(t, str)):
+    for nm in (bare(unicodedata.normalize('NFC', t)) for t in own if isinstance(t, str)):
         t = ' '.join(re.sub(r'[_.+-]+|(?<=[a-z])(?=[A-Z])', ' ', nm).split())  # lantern_of_quiet-brass, NightHarbor
         names.update(x for x in (t, ARTICLE.sub('', t), *name_parts(nm)) if long_enough(x))  # and its private-looking parts
     for c in every:
