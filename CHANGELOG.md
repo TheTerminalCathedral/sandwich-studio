@@ -25,6 +25,10 @@ were private beta candidates/pre-releases kept for historical provenance.
     `NODE_REQUIRED_FOR_CONNECTED_BALLOONS`); a dialogue
     binding written by an older editor may leave out its page id; a binding to the artwork is its path and hash, so a
     record that also gives the artwork's dimensions is no longer refused.
+  - Provenance references: a historical reference kept inside the byte-for-byte dialogue binding (its source script, a
+    closure, a predecessor) is declared in the package under `provenance_references`, recorded as inactive and never
+    followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
+    every other undeclared reference is still refused.
 
 ## 0.5.0-beta.3 (public pre-release)
 

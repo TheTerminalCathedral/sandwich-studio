@@ -22,6 +22,9 @@ What the contract guarantees:
   approval, selection, FINAL record, appointment or decision, never makes anything current, and never accepts a
   migration: the imported page is a TEST_ONLY draft in WORKING state until the HUMAN decides in the Studio.
 - Missing, conflicting or unverified evidence stays visible as such (open questions in the import record).
+- A historical reference kept inside the byte-for-byte dialogue binding (its source script, closure, predecessor) is
+  provenance, not a binding: the package declares it, the record lists it as inactive, and nothing ever follows it.
+  Only the parts of the binding that the Studio reads (`entries`, `story_source`) can never hold one.
 
 The import record `sources/imports/<IMPORT_ID>/IMPORT_RECORD.json` (schema IMPORT_RECORD/v1) is deterministic: the same
 package gives the same record. It adds no field to the page state and no field to the project file."""
@@ -54,6 +57,9 @@ EXTENSION_CONVERTER = 'PAGE_LOCAL_DIALOGUE_EXTENSION/v1.0->DIALOGUE_EXTENSION/v1
 CONVERTERS = (EXTENSION_CONVERTER,)
 NOT_A_DECISION = 'Historical evidence recorded as the package states it. It is not a Studio approval, selection, FINAL record, appointment or decision.'
 ACCEPTANCE = 'NOT_ACCEPTED: an import never makes a project or page authoritative; the HUMAN decides in the Studio.'
+PROVENANCE_RECORDS = ('dialogue_binding',)  # kept byte for byte and read by the Studio only for the parts below
+ACTIVE_BINDING_PARTS = ('.entries', '.story_source')  # what the Studio reads from a dialogue binding: never provenance
+NOT_FOLLOWED = 'A historical reference kept inside a byte-for-byte record. The Studio never follows it; it is not a file of this project.'
 
 
 class ImportContractError(ValueError):
@@ -81,6 +87,14 @@ def keys(o, required, optional=(), what='manifest'):
 
 
 def is_hash(v): return ws.is_hash(v)
+
+
+def relative_record_path(v, what):
+    """A path kept only as information: relative, inside its source, never a drive, a user or home folder."""
+    text(v, what, 240); rp = PurePosixPath(v)
+    need(not rp.is_absolute() and '\\' not in v and ':' not in v and '..' not in rp.parts and not (rp.parts and rp.parts[0].casefold() in ('users', 'home')),
+         f'IMPORT_RECORDED_PATH_NOT_RELATIVE: {what} (a recorded path is kept as information and must not name a folder outside its source)')
+    return v
 
 
 # ---- hash conventions (HIS-014) -----------------------------------------------------------------------------------
@@ -207,7 +221,7 @@ def validate(folder, project=None):
 
 def _validate(folder):
     pkg = Package(folder); m = pkg.manifest
-    keys(m, ('schema', 'page', 'artwork', 'state', 'dialogue_binding', 'source'), ('page_files', 'conversions', 'reference', 'evidence', 'history'))
+    keys(m, ('schema', 'page', 'artwork', 'state', 'dialogue_binding', 'source'), ('page_files', 'conversions', 'reference', 'evidence', 'history', 'provenance_references'))
     need(m['schema'] == PACKAGE_SCHEMA, 'IMPORT_PACKAGE_SCHEMA_UNSUPPORTED')
     pg = keys(m['page'], ('id', 'title'), ('lettering_options',), 'page'); pid = pg['id']
     need(isinstance(pid, str) and ws.PAGE_ID.match(pid) is not None, 'IMPORT_PAGE_ID_INVALID'); text(pg['title'], 'page.title', 120)
@@ -240,18 +254,37 @@ def _validate(folder):
         rel = page_file_path(pid, f['sha256'], extension_of(f['file']))
         need(rel not in page_files, f'IMPORT_PAGE_FILE_DUPLICATE: {f["file"][:80]}'); page_files[rel] = {'file': f['file'], 'sha256': f['sha256'], 'bytes': b}
 
-    def resolve(ref, where):
+    provenance = {}  # where -> declaration: historical references kept inside a byte-for-byte record (never followed)
+    for i, d in enumerate(m.get('provenance_references') or []):
+        keys(d, ('where', 'path', 'sha256'), ('evidence', 'note'), f'provenance_references[{i}]')
+        need(isinstance(d['where'], str) and d['where'] not in provenance, f'IMPORT_PROVENANCE_REFERENCE_INVALID_OR_DUPLICATE: provenance_references[{i}]')
+        record, _, part = d['where'].partition('.')
+        need(record in PROVENANCE_RECORDS and part, f'IMPORT_PROVENANCE_REFERENCE_NOT_ALLOWED_HERE: provenance_references[{i}] (only the dialogue binding keeps historical references in this version)')
+        need(not any(('.' + part + '.').startswith(a + '.') or ('.' + part).startswith(a + '[') for a in ACTIVE_BINDING_PARTS),
+             f'IMPORT_PROVENANCE_REFERENCE_IN_AN_ACTIVE_PART: provenance_references[{i}] (the Studio reads entries and story_source; a reference there is a binding)')
+        relative_record_path(d['path'], f'provenance_references[{i}].path'); need(is_hash(d['sha256']), f'IMPORT_HASH_INVALID: provenance_references[{i}]')
+        if 'evidence' in d: need(isinstance(d['evidence'], str) and ID.match(d['evidence']) is not None, f'IMPORT_EVIDENCE_ID_INVALID_OR_DUPLICATE: provenance_references[{i}].evidence')
+        if 'note' in d: text(d['note'], f'provenance_references[{i}].note', MAX_TEXT)
+        provenance[d['where']] = dict(d, used=False)
+
+    def resolve(ref, where, kept=False):
         need(isinstance(ref.get('path'), str) and is_hash(ref.get('sha256')), f'IMPORT_BINDING_INVALID: {where[:120]}')
         p = ref['path']
         if p == art['path'] and ref['sha256'] == art['sha256']: return  # the binding is its path and hash; other fields (dimensions, ...) are information
-        need(p in page_files, f'IMPORT_BINDING_NOT_IN_PACKAGE: {where[:120]} names a file the package does not contain under {page_file_path(pid, "<SHA256>", "<ext>")}')
-        need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}')
+        if p in page_files:
+            need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}'); return
+        d = provenance.get(where) if kept else None
+        need(d is not None, f'IMPORT_BINDING_NOT_IN_PACKAGE: {where[:120]} names a file the package does not contain under {page_file_path(pid, "<SHA256>", "<ext>")}'
+                            + (' (a historical reference the Studio does not follow is declared under provenance_references)' if kept else ''))
+        need((d['path'], d['sha256']) == (p, ref['sha256']), f'IMPORT_PROVENANCE_REFERENCE_DIFFERS: {where[:120]} does not hold the declared path and hash')
+        d['used'] = True
     for where, r in refs({k: v for k, v in state.items() if k not in ('style', 'font')}, []): resolve(r, 'state' + where)
     for rel, f in page_files.items():  # records inside the package may only point to package files too, whatever their name
         inner = maybe_json(f['bytes'], f['file'])
         need(inner is not BROKEN_JSON, f'IMPORT_JSON_INVALID: {f["file"][:80]} looks like JSON but is not (or gives a key twice)')
         for where, r in refs(inner, []) if inner is not None else []: resolve(r, f['file'] + where)
-    for where, r in refs(binding, []): resolve(r, 'dialogue_binding' + where)
+    for where, r in refs(binding, []): resolve(r, 'dialogue_binding' + where, kept=not any(where == a or where.startswith((a + '.', a + '[')) for a in ACTIVE_BINDING_PARTS))
+    for w_, d in sorted(provenance.items()): need(d['used'], f'IMPORT_PROVENANCE_REFERENCE_NOT_FOUND: {w_[:120]} holds no such reference')
 
     conversions = []
     for i, c in enumerate(m.get('conversions') or []):
@@ -273,19 +306,22 @@ def _validate(folder):
         keys(e, ('id', 'file', 'sha256', 'hash_convention'), ('historical', 'recorded_path'), f'evidence[{i}]')
         need(isinstance(e['id'], str) and ID.match(e['id']) is not None and e['id'] not in evidence, f'IMPORT_EVIDENCE_ID_INVALID_OR_DUPLICATE: evidence[{i}]')
         need(is_hash(e['sha256']), f'IMPORT_HASH_INVALID: evidence[{i}]'); need(e.get('historical', False) is True or e.get('historical', False) is False, 'IMPORT_MANIFEST_INVALID: historical is true or false')
-        if 'recorded_path' in e:
-            text(e['recorded_path'], f'evidence[{i}].recorded_path', 240); rp = PurePosixPath(e['recorded_path'])
-            need(not rp.is_absolute() and '\\' not in e['recorded_path'] and ':' not in e['recorded_path'] and '..' not in rp.parts and not (rp.parts and rp.parts[0].casefold() in ('users', 'home')), f'IMPORT_RECORDED_PATH_NOT_RELATIVE: evidence[{i}] (a recorded path is kept as information and must not name a folder outside its source)')
+        if 'recorded_path' in e: relative_record_path(e['recorded_path'], f'evidence[{i}].recorded_path')
         b = pkg.read(e['file']); how = matched_convention(b, e['sha256'], e['hash_convention'], e.get('historical', False))
         evidence[e['id']] = {'id': e['id'], 'declared_sha256': e['sha256'], 'hash_convention': e['hash_convention'], 'matched_convention': how, 'historical': e.get('historical', False),
                              'recorded_path': e.get('recorded_path'), 'raw_sha256': sha(b), 'ext': extension_of(e['file']), 'bytes': b}
 
     history = check_history(m.get('history') or [], evidence)
+    for w_, d in provenance.items():
+        if 'evidence' in d:
+            e = evidence.get(d['evidence']); need(e is not None, f'IMPORT_PROVENANCE_EVIDENCE_UNKNOWN: {w_[:120]}')
+            need(d['sha256'] in (e['declared_sha256'], e['raw_sha256']), f'IMPORT_PROVENANCE_EVIDENCE_DIFFERS: {w_[:120]} names evidence with another hash')
+    provenance = [{k: v for k, v in d.items() if k != 'used'} for _, d in sorted(provenance.items())]
 
     import_id = 'IMP_' + sha(pkg.manifest_bytes)[:24]
     return {'package': pkg, 'manifest': m, 'import_id': import_id, 'page': pid, 'title': pg['title'], 'options': opts, 'source': src, 'art': art, 'art_bytes': data, 'art_format': fmt,
             'art_size': list(size), 'state': state, 'state_bytes': state_bytes, 'binding_bytes': binding_bytes, 'page_files': page_files, 'conversions': conversions,
-            'reference': reference, 'evidence': evidence, 'history': history}
+            'reference': reference, 'evidence': evidence, 'history': history, 'provenance': provenance}
 
 
 def check_history(entries, evidence):
@@ -349,7 +385,7 @@ def check_history(entries, evidence):
 def report(plan):
     """What a valid package would bring in (no bytes, no paths outside the package)."""
     return {'valid': True, 'import_id': plan['import_id'], 'page': plan['page'], 'artwork': plan['art'], 'balloons': len(plan['state']['balloons']),
-            'page_files': sorted(plan['page_files']), 'conversions': plan['conversions'], 'evidence': len(plan['evidence']), 'history': len(plan['history']),
+            'page_files': sorted(plan['page_files']), 'conversions': plan['conversions'], 'evidence': len(plan['evidence']), 'history': len(plan['history']), 'provenance_references': len(plan['provenance']),
             'open_questions': open_questions(plan, None), 'creates_studio_decisions': False, 'editor_validation': 'NOT_RUN_BY_THIS_CHECK: the import runs it and refuses a page that fails',
             'note': 'Valid is not accepted. Import creates a TEST_ONLY draft; historical records are kept as evidence only.'}
 
@@ -361,6 +397,8 @@ def open_questions(plan, check):
         if h['evidence_status'] in ('UNVERIFIED', 'CONFLICTING', 'MISSING'): q.append({'history': h['id'], 'question': 'EVIDENCE_' + h['evidence_status']})
     for e in plan['evidence'].values():
         if e['matched_convention'] == 'LEGACY_RAW_CRLF_UTF8_V0': q.append({'evidence': e['id'], 'question': 'BOUND_ONLY_BY_THE_HISTORICAL_CRLF_CONVENTION'})
+    for d in plan['provenance']:
+        if 'evidence' not in d: q.append({'provenance': d['where'], 'question': 'PROVENANCE_TARGET_NOT_IN_PACKAGE: a historical reference whose file the package does not hold as evidence'})
     if check and check.get('reference', {}).get('scene') == 'DIFFERENT':
         q.append({'page': plan['page'], 'question': 'REFERENCE_SCENE_DIAGNOSTICS_DIFFER: the drawing matches but the scene diagnostics differ from the reference; explain before accepting'})
     if plan['reference'] is None: q.append({'page': plan['page'], 'question': 'NO_REFERENCE_RENDER: the package gave no reference to compare the render with'})
@@ -451,6 +489,8 @@ def make_record(plan, chk, ev_rel):
                           'matched_convention': e['matched_convention'], 'historical': e['historical'], 'recorded_path': e['recorded_path']} for e in sorted(plan['evidence'].values(), key=lambda e: e['id'])],
             'same_content': {k: sorted(v) for k, v in sorted(content.items()) if len(v) > 1},
             'history': [dict(h, meaning=NOT_A_DECISION) for h in plan['history']],
+            'provenance_references': [dict({k: v for k, v in d.items() if k != 'evidence'}, active=False, target=({'evidence': d['evidence'], 'path': ev_rel[d['evidence']]} if 'evidence' in d else 'NOT_IN_PROJECT'), meaning=NOT_FOLLOWED)
+                                      for d in plan['provenance']],
             'open_questions': open_questions(plan, chk)}
 
 
