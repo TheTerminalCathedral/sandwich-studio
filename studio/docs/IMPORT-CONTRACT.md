@@ -57,6 +57,7 @@ Both take `package=<folder>` (see `AGENT-ACTIONS.md`).
 | `reference` | no | `{svg_sha256, scene_sha256?}`: how the page drew in its source, for the comparison. |
 | `evidence` | no | `[{id, file, sha256, hash_convention, historical?, recorded_path?}]`: evidence files. |
 | `history` | no | `[...]`: history entries (see below). |
+| `provenance_references` | no | `[{where, path, sha256, evidence?, note?}]`: historical references kept inside the dialogue binding (see below). |
 
 ### Bindings inside the state
 
@@ -109,6 +110,16 @@ Whatever the convention, the file is stored byte for byte, and the record names 
 - **The CRLF exception is never enough for a current entry.** A current entry may not rest only on evidence bound by the historical CRLF convention.
 - **Recorded paths stay relative.** A `recorded_path` is kept as information. It must be relative and may not begin with a user or home folder.
 
+### Provenance references
+
+A dialogue binding written by an older editor may name the files it came from: its source script, a closure record, a predecessor binding. The binding is kept byte for byte (an extension binds it by hash), so these references cannot be re-addressed, and the files they name are usually not part of the page. Such a reference is **provenance**, not a binding: it says where the dialogue came from, and nothing in the Studio ever opens it.
+
+- **Declared one by one.** Each one is declared under `provenance_references` with `where` (its place, for example `dialogue_binding.source` or `dialogue_binding.closure`), the `path` and the `sha256` it holds. The import refuses a declaration that does not match the binding exactly, one that is declared twice, and one whose place holds no such reference.
+- **Only where the Studio does not read.** A provenance reference may only be in the dialogue binding, and never inside `entries` or `story_source`, the parts the Studio reads. A reference in the state or in a page file is a binding and must be a file of the package. An undeclared reference is still refused.
+- **Never a live path.** The path must be relative, like a `recorded_path`: no drive, no absolute or network path, no backslash, no `..`, and no user or home folder. Nothing is made at that path in the project.
+- **Its file, when the package holds it.** `evidence` may name an evidence entry with the same hash; the record then points to that stored copy. Without it, the record says `NOT_IN_PROJECT` and the reference is an open question.
+- **In the record.** Each reference is listed under `provenance_references` with `active: false`, its target and the sentence that it is never followed.
+
 ### Record conversions
 
 | Converter | Original | Converted |
@@ -138,7 +149,8 @@ The import record (`IMPORT_RECORD/v1`) is deterministic: the same package gives 
 - the evidence and the convention each file matched;
 - `same_content`;
 - the history entries;
-- `open_questions`: unresolved authority, unverified, conflicting or missing evidence, the historical CRLF convention, a different scene, and the absence of a reference.
+- the provenance references, each marked inactive;
+- `open_questions`: unresolved authority, unverified, conflicting or missing evidence, the historical CRLF convention, a provenance reference whose file the package does not hold, a different scene, and the absence of a reference.
 
 The page state and the project file get no new fields.
 
@@ -147,7 +159,7 @@ The page state and the project file get no new fields.
 - **`page import-check` does not run the editor's validation.** It checks everything else. Its answer says `editor_validation: NOT_RUN_BY_THIS_CHECK`; `page import-existing` runs the validation and refuses a page that fails it.
 - **Long imports while a Studio is open.** With a Studio open on the project, the import runs inside that Studio. The agent command waits up to 300 seconds, while face qualification and validation together may take longer on a slow computer. If the answer is `OUTCOME_UNKNOWN`, look at `project.status` before trying again.
 - **One research record schema is converted.** Any other research schema must already be in a Studio schema in the package.
-- **Source pointers inside a kept binding.** A dialogue binding is kept byte for byte, so its bindings cannot be re-addressed. One that names its source script (or any other file) by a path the package does not hold is refused, like every other binding. Such a page cannot be imported by this version.
+- **Provenance only in the dialogue binding.** A page file that names a file outside the package (other than in the dialogue binding, see Provenance references) is still refused. A binding whose historical reference is an absolute path cannot be imported.
 - **One page at a time.** The import does not bring in history as native Studio history, manuscripts, CANON or masters; it records them as evidence for later packages.
 
 ## Privacy

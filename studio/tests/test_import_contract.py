@@ -182,6 +182,60 @@ class ImportContract(unittest.TestCase):
         k3.state['panel_dialogue_extension'] = k3.page_file('EXTENSION.json', jb(rec))
         with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k3.write())
 
+    # ---- provenance references: historical paths kept inside the byte-for-byte dialogue binding ------------------
+    def legacy_binding(self, k, **refs):
+        b = json.loads(k.binding); b.update(refs); k.binding = jb(b); return k
+
+    def test_a_historical_reference_in_the_kept_binding_is_provenance_never_followed(self):
+        script = b'SYNTHETIC SCRIPT v1 (not in the package).\n'; src = {'path': 'LEGACY/SCRIPTS/SCRIPT_v1.md', 'sha256': H(script)}
+        k = self.legacy_binding(self.pkg('undeclared'), source=src)
+        with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE: dialogue_binding.source .*provenance_references'): ic.validate(k.write())
+        k = self.legacy_binding(self.pkg('declared'), source=src); k.extra['provenance_references'] = [dict(src, where='dialogue_binding.source')]
+        root = self.target(); before = tree(root); r = ic.import_page(root, k.write())
+        self.assertEqual((root / 'pages' / P / 'DIALOGUE_BINDING.json').read_bytes(), k.binding, 'the binding is kept byte for byte')
+        rec = json.loads((root / r['record']).read_text(encoding='utf-8'))
+        self.assertEqual(rec['provenance_references'], [{'where': 'dialogue_binding.source', 'path': src['path'], 'sha256': src['sha256'], 'active': False, 'target': 'NOT_IN_PROJECT', 'meaning': ic.NOT_FOLLOWED}])
+        self.assertIn({'provenance': 'dialogue_binding.source', 'question': 'PROVENANCE_TARGET_NOT_IN_PACKAGE: a historical reference whose file the package does not hold as evidence'}, r['open_questions'])
+        self.assertFalse((root / src['path']).exists(), 'nothing was made at the historical path'); self.assertFalse(any(k_.startswith('LEGACY/') for k_ in tree(root)))
+        self.assertEqual(approvals.Approvals(ws.Workspace(root)).head(P)['status'], 'NO_DECISIONS')
+        sv = Service(root).start()  # the editor opens the page without the historical file: it is not a dependency
+        try: self.assertEqual(sv.state()['state']['page'], P)
+        finally: sv.stop()
+
+    def test_a_provenance_reference_may_name_its_evidence_copy(self):
+        script = b'SYNTHETIC SCRIPT v2.\n'; src = {'path': 'LEGACY/SCRIPTS/SCRIPT_v2.md', 'sha256': H(script)}
+        k = self.legacy_binding(self.pkg('with evidence'), source=src); k.put('files/evidence/script.md', script)
+        k.evidence.append({'id': 'SCRIPT_V2', 'file': 'files/evidence/script.md', 'sha256': src['sha256'], 'hash_convention': 'RAW_BYTES', 'historical': True, 'recorded_path': src['path']})
+        k.extra['provenance_references'] = [dict(src, where='dialogue_binding.source', evidence='SCRIPT_V2', note='the script the page was lettered from')]
+        root = self.target(); r = ic.import_page(root, k.write()); rec = json.loads((root / r['record']).read_text(encoding='utf-8'))
+        ref = rec['provenance_references'][0]; self.assertEqual((ref['active'], ref['target']['evidence']), (False, 'SCRIPT_V2'))
+        self.assertEqual((root / ref['target']['path']).read_bytes(), script); self.assertFalse(any('provenance' in q for q in r['open_questions']))
+        k2 = self.legacy_binding(self.pkg('evidence of another file'), source=src); k2.put('files/evidence/other.md', b'other\n')
+        k2.evidence.append({'id': 'OTHER', 'file': 'files/evidence/other.md', 'sha256': H(b'other\n'), 'hash_convention': 'RAW_BYTES'})
+        k2.extra['provenance_references'] = [dict(src, where='dialogue_binding.source', evidence='OTHER')]
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_EVIDENCE_DIFFERS'): ic.validate(k2.write())
+        k3 = self.legacy_binding(self.pkg('unknown evidence'), source=src); k3.extra['provenance_references'] = [dict(src, where='dialogue_binding.source', evidence='NOPE')]
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_EVIDENCE_UNKNOWN'): ic.validate(k3.write())
+
+    def test_provenance_references_are_refused_where_they_would_be_bindings_or_live_paths(self):
+        src = {'path': 'LEGACY/SCRIPT.md', 'sha256': 'D' * 64}
+        def case(name, decl, **binding):
+            k = self.legacy_binding(self.pkg(name), **binding); k.extra['provenance_references'] = decl; return k.write()
+        for bad_path in ('C:/legacy/SCRIPT.md', '/legacy/SCRIPT.md', '../SCRIPT.md', 'Users/someone/SCRIPT.md', 'legacy\\SCRIPT.md', '//server/share/SCRIPT.md'):
+            with self.subTest(path=bad_path), self.assertRaisesRegex(ValueError, 'IMPORT_RECORDED_PATH_NOT_RELATIVE'):
+                ic.validate(case('path ' + str(len(bad_path)) + bad_path[:2].replace('/', 'x').replace(':', 'y').replace('.', 'z').replace('\\', 'w'), [dict(src, path=bad_path, where='dialogue_binding.source')], source=dict(src, path=bad_path)))
+        b = json.loads(self.pkg('entries').binding); b['entries'][0]['source'] = src
+        k = self.pkg('in entries'); k.binding = jb(b); k.extra['provenance_references'] = [dict(src, where='dialogue_binding.entries[0].source')]
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_IN_AN_ACTIVE_PART'): ic.validate(k.write())
+        k = self.pkg('in entries undeclared'); k.binding = jb(b)
+        with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE: dialogue_binding.entries'): ic.validate(k.write())
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_IN_AN_ACTIVE_PART'): ic.validate(case('story', [dict(src, where='dialogue_binding.story_source')], story_source=src))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_NOT_ALLOWED_HERE'): ic.validate(case('in state', [dict(src, where='state.panel_dialogue_extension')], source=src))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_NOT_FOUND'): ic.validate(case('absent', [dict(src, where='dialogue_binding.closure')]))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_DIFFERS'): ic.validate(case('other hash', [dict(src, sha256='E' * 64, where='dialogue_binding.source')], source=src))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_INVALID_OR_DUPLICATE'): ic.validate(case('twice', [dict(src, where='dialogue_binding.source')] * 2, source=src))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_MANIFEST_UNKNOWN_FIELD'): ic.validate(case('extra field', [dict(src, where='dialogue_binding.source', active=True)], source=src))
+
     def test_research_features_extension_border_layer_and_converted_record(self):
         k = self.pkg(); st = k.state
         order = k.page_file('HUMAN_ORDER.txt', b'TEST ACTION (synthetic): HUMAN adds one line to panel 2.\n')
