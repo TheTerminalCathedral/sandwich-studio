@@ -33,7 +33,8 @@ were private beta candidates/pre-releases kept for historical provenance.
 - **Finding review in the lettering editor** (`studio/docs/FINDING-REVIEW.md`): the HUMAN can keep a warning on
   purpose and reopen it. The decision is part of the draft (history, undo, redo), goes stale when the finding or its
   balloons change, accepts no page and waives no check. An agent cannot review; `lettering.show` gives each finding's id
-  and review state. Review decisions recorded by an earlier checker are kept and listed.
+  and review state. A decision counts only when the draft's own history shows the HUMAN made it; decisions that came
+  with a page or from an earlier checker are carried unchanged and listed.
 - **Masters with roles** (`studio/docs/MASTERS.md`): several files per character, each with a role (for example
   IDENTITY, DESIGN), a status (CANDIDATE, SELECTED, APPROVED) and where that status came from; all are shown, none is
   chosen. The masters catalog is extended, never replaced; a shared file is stored once. An agent adds only candidates

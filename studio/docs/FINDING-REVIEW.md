@@ -8,8 +8,9 @@ reach that far. **Finding review** lets the HUMAN say so for one warning, and ta
 
 - **Keep on purpose** next to a warning marks it as intended. It is then shown as *kept on purpose (accepts nothing)*.
 - **Reopen** shows it as an open finding again.
-- When the finding changes, or any balloon it names changes (position, size, text, style, locks), the decision is
-  *kept earlier, changed since: look again*. Reopen it and keep it again if it is still intended.
+- When the finding changes, a balloon it names changes (position, size, text, style, locks), or anything on the page
+  that is not another balloon changes (regions, artwork, page style and typography, connections, layers), the
+  decision is *kept earlier, changed since: look again*. Reopen it and keep it again if it is still intended.
 - Each decision is saved as a new revision of the working draft, with the draft's history, undo and redo.
 
 ## What a decision is not
@@ -17,6 +18,10 @@ reach that far. **Finding review** lets the HUMAN say so for one warning, and ta
 A kept finding **accepts no page and waives no check**. Its counts, the page status and the approval rules stay exactly
 as they are, and the approval still asks the HUMAN to confirm the findings were checked. A review only records which
 warnings the HUMAN has looked at and meant.
+
+The review state is shown in the editor and in the agent's view. It is not part of an exported preview's `scene.json`
+or of a review version's checks. A decision is part of the draft, though, so keeping or reopening a finding after a
+review version was prepared makes a new revision, and a new review version is needed.
 
 ## The record
 
@@ -27,15 +32,21 @@ Decisions are kept in the draft state, under `lettering_review_decisions`:
                   "page_acceptance": false, "validator_waiver": false}}
 ```
 
-- The **finding id** is a digest of the finding's code, panel and the balloons it names, so the same finding keeps its
-  id while its wording or measurements change.
-- The **fingerprint** is a digest of the finding as it is now and of the balloons it names. A different fingerprint
-  makes the decision stale.
-- Decisions recorded by an earlier checker, for example carried by an imported page, match no finding of this check.
-  They are kept unchanged and counted under *match no finding of this check*; the HUMAN can reopen (remove) them.
+- The **finding id** is a digest of the finding's code, panel, the balloons it names, the region it is about, and its
+  place among findings that share all of these. The same finding keeps its id while its wording or measurements
+  change. When an earlier finding of the same kind goes away, the later ones get new ids, and their decisions are
+  carried or shown as stale until the HUMAN looks at them again; none is shown as kept.
+- The **fingerprint** is a digest of the finding as it is now, of the balloons it names and of the rest of the page
+  except other balloons. A different fingerprint makes the decision stale.
+- A decision counts only when **this draft's history** shows the HUMAN made it in the editor, with that id and
+  fingerprint. Any other entry is **carried**: one that came with an imported page, was recorded by an earlier checker,
+  or was written by hand. Carried entries are kept unchanged, listed in the editor and never shown as kept. The HUMAN
+  can reopen (remove) them, and keep the finding again here.
+- A review record of another form is never replaced; keeping a finding on such a page is refused.
 
 ## Agents
 
 Only the HUMAN reviews, in the Studio. An editor command from an agent is refused with
-`FINDING_REVIEW_IS_A_HUMAN_DECISION`, and there is no agent operation for it. An agent reads each finding's
+`FINDING_REVIEW_IS_A_HUMAN_DECISION`, and there is no agent operation for it. An agent's undo or redo that would keep or
+reopen a finding is refused the same way. An agent reads each finding's
 `finding_id` and `review` state, and the page's `review` summary, in `lettering.show`.
