@@ -73,7 +73,7 @@ class Inventory(unittest.TestCase):
         js = (PRODUCT / 'sandwich_studio/web/studio.js').read_text(encoding='utf-8')
         known = {'/human/art-candidate': 'artwork.import', '/human/artwork-preview': 'artwork.preview_replacement', '/human/replace-artwork': 'artwork.replace', '/human/open-lettering': 'editor.open', '/human/restart-lettering': 'editor.restart', '/human/close-lettering': 'editor.close',
                  '/human/page-review': 'page.prepare_review', '/human/story': 'decision.request', '/human/work-order': 'workorder.prepare', '/human/decision': None, '/human/review': 'page.prepare_review', '/human/connect': None, '/human/disconnect': None, '/human/close-studio': None,
-                 '/human/new-ai-chats': None, '/human/handoff-preview': 'handoff.prepare', '/human/handoff-create': None, '/human/backup': None, '/human/other-comic': None}
+                 '/human/new-ai-chats': None, '/human/handoff-preview': 'handoff.prepare', '/human/document-version': 'document.add_version', '/human/document-appoint-request': 'decision.request', '/human/handoff-create': None, '/human/backup': None, '/human/other-comic': None}
         self.assertEqual(set(re.findall(r"'(/human/[a-z-]+)", js)), set(known)); [self.assertIn(v, actions.OPS) for v in known.values() if v]
         srv = (PRODUCT / 'sandwich_studio/server.py').read_text(encoding='utf-8'); self.assertEqual(set(re.findall(r"'(/human/[a-z-]+)", srv)), set(known))
         ed = {'MOVE': 'move', 'RESIZE': 'resize', 'BODY_SCALE': 'body_scale', 'TAIL_TIP': 'tail_tip', 'TAIL_ATTACHMENT': 'tail_attachment', 'SET_LOCK': 'lock', 'SET_TEXT_STYLE': 'text_style', 'SET_BALLOON_STYLE': 'balloon_style', 'SET_FONT_SIZE': 'font_size', 'SET_FONT_FAMILY': 'font_family',
@@ -82,7 +82,7 @@ class Inventory(unittest.TestCase):
         served = set(re.findall(r"'([A-Z_]+)'", re.search(r'GEOMETRY = \(([^)]*)', ls).group(1) + re.search(r'EXPRESSIVE = \{([^}]*)', ls).group(1) + re.search(r'OPS\s*=\s*frozenset\(\[([^\]]*)', bf).group(1)))
         self.assertEqual(served | {'SET_LOCK', 'UNDO', 'REDO', 'EXPORT', 'GET_STATE', 'PREVIEW_COMPACT_BALLOON', 'APPLY_COMPACT_BALLOON'}, set(ed)); [self.assertIn('lettering.' + v, actions.OPS) for v in ed.values()]
         web = ''.join(p.read_text(encoding='utf-8') for p in (PRODUCT / 'sandwich_lettering/web').glob('*.js')); self.assertLessEqual(set(re.findall(r"act\('([A-Z_]+)'", web)), set(ed))
-        views = set(re.findall(r'data-view="(\w+)"', (PRODUCT / 'sandwich_studio/web/studio.html').read_text(encoding='utf-8'))); self.assertEqual(views, {'start', 'pages', 'story', 'masters', 'history', 'orders', 'decisions'})
+        views = set(re.findall(r'data-view="(\w+)"', (PRODUCT / 'sandwich_studio/web/studio.html').read_text(encoding='utf-8'))); self.assertEqual(views, {'start', 'pages', 'story', 'documents', 'masters', 'history', 'orders', 'decisions'})
 
     def test_every_operation_is_documented_and_no_operation_decides(self):
         doc = (PRODUCT / 'AGENT-ACTIONS.md').read_text(encoding='utf-8'); matrix = doc.split('## Every Studio action')[1]

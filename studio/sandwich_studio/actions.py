@@ -357,6 +357,70 @@ def _hist_imp(c, package):
     with authoring.held(c.w.root): return history.import_history(c.w.root, plain_path(package, 'package'))
 
 
+def docs(c):
+    from . import documents
+    return documents.Store(c.w.root)
+
+
+@op('document.list', READ, 'The documents of this project (scripts, story bible, outline, scene and page maps, notes, CANON) and their CURRENT versions.', ['Documents'])
+def _doc_list(c): return docs(c).list()
+
+
+@op('document.show', READ, 'One document: every version with its label and source, and which one is CURRENT (and by what).', ['Documents', 'Versions'], document='text*')
+def _doc_show(c, document): return docs(c).show(document)
+
+
+@op('document.read', READ, 'The text of one version of a document (the CURRENT one when no version_id is given).', ['Read version'], document='text*', version_id='text')
+def _doc_read(c, document, version_id=None): return docs(c).read(document, version_id)
+
+
+@op('document.diff', READ, 'The line differences between two versions of a document.', ['Compare'], document='text*', from_version='text*', to_version='text*')
+def _doc_diff(c, document, from_version, to_version): return docs(c).diff(document, from_version, to_version)
+
+
+@op('document.page_map', READ, 'The pages of a page map document: page, scene, panels, script version and status per page.', ['Page map'], document='text*', version_id='text')
+def _doc_map(c, document, version_id=None):
+    from . import documents
+    return documents.page_map(docs(c).read(document, version_id)['text'])
+
+
+@op('document.consequences', READ, 'Which linked pages would no longer match their dialogue if this version were appointed.', ['Appoint version'], document='text*', version_id='text*')
+def _doc_cons(c, document, version_id):
+    from . import documents
+    return documents.consequences(c.w.root, document, version_id)
+
+
+@op('document.import_check', READ, 'Check a document package (reads only; see docs/DOCUMENTS.md).', package='text*')
+def _doc_icheck(c, package):
+    from . import documents
+    return documents.report(documents.validate(plain_path(package, 'package')))
+
+
+@op('document.import', IMPORT, 'Import existing document versions byte for byte. An imported CURRENT label is recorded as an imported label; nothing is appointed by the HUMAN.', package='text*')
+def _doc_import(c, package):
+    from . import authoring, documents
+    with authoring.held(c.w.root): return documents.import_documents(c.w.root, plain_path(package, 'package'))
+
+
+@op('document.create', IMPORT, 'Create a new, empty document of a type (then document.add_version).', document='text*', type='text*', title='text*', language='text')
+def _doc_create(c, document, type, title, language=None):
+    from . import authoring
+    with authoring.held(c.w.root): return docs(c).create(document, type, title, language)
+
+
+@op('document.add_version', IMPORT, 'Add a new version of a document from a text file (never in place; appoints nothing; then decision.request kind=DOCUMENT_APPOINT).', document='text*', file='text*', label='text*', base_version='text')
+def _doc_add(c, document, file, label, base_version=None):
+    from . import authoring
+    p = plain_path(file, 'file'); need(p.is_file() and p.stat().st_size <= 2 * 1024 * 1024, 'DOCUMENT_FILE_NOT_FOUND_OR_TOO_LARGE')
+    with authoring.held(c.w.root): return docs(c).add_version(document, p.read_bytes(), label, 'AGENT', base_version=base_version, source={'kind': 'AGENT_PROPOSAL', 'file_name': p.name}, file_name=p.name)
+
+
+@op('document.link_page', EDIT, 'Record which scene-script version a page\'s dialogue came from (every dialogue line must be in it), so script changes show which pages they affect.', page='text*', document='text*', version_id='text*')
+def _doc_link(c, page, document, version_id):
+    from . import authoring, documents
+    with authoring.held(c.w.root): return documents.link_page(c.w.root, page, document, version_id)
+
+
 # ---- story, masters, artwork ------------------------------------------------------------------------------------------------
 @op('story.show', READ, 'The story source, proposals with differences and consequences, history.', ['Story', 'Before/after', 'Version history'])
 def _story(c): return c.w.story()
@@ -568,11 +632,11 @@ def dec(c):
 
 
 @op('decision.kinds', READ, 'What can be asked, and the arguments each kind needs.')
-def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component']}
+def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id']}
 
 
 @op('decision.request', REQUEST, 'Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop.',
-    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', note='text')
+    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', note='text')
 def _dr(c, kind, note=None, **args):
     s = dec(c).create(kind, args, 'AGENT', note); r = s['request']
     return {'id': r['id'], 'state': s['state'], 'question': r['question'], 'about': r['facts'], 'link': c.studio.url() + '#decision=' + r['id'] if c.studio else None,

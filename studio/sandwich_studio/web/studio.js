@@ -61,9 +61,9 @@ const short = h => h ? h.slice(0, 12) + '…' : '—';
 let current = null, editorUrl = null, looking = null, closed = false;
 
 function show(view) {
-  for (const v of ['start', 'pages', 'story', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
+  for (const v of ['start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  if (view === 'story') story(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
+  if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
 $('#connect-codex').onclick = () => connect();
@@ -109,6 +109,7 @@ async function project() {
     el('div', {}, el('span', {class: 'state', 'data-state': pg.review_state}, words(pg.review_state)), pg.decisions && pg.decisions.newer_working_version ? ' newer draft waiting' : ''),
     rec[pg.id] ? el('div', {class: 'recorded-states'}, 'Recorded: ', ...rec[pg.id].states.map(s => el('span', {class: 'state'}, s))) : '',
     pg.story_source && pg.story_source.state !== 'NOT_FROM_STORY' ? el('div', {class: pg.story_source.state === 'CURRENT' ? 'muted' : 'bad', 'data-story-state': pg.story_source.state}, pg.story_source.state === 'CURRENT' ? 'Story is up to date' : 'The story changed after this page was made') : '',
+    pg.script && pg.script.state === 'SCRIPT_CHANGED' ? el('div', {class: 'bad', 'data-script-state': pg.script.state}, `The appointed script no longer holds ${pg.script.entries_not_in_script.length} of this page's lines (${pg.script.document}). The lettering is not changed.`) : '',
     pg.problem ? el('div', {class: 'bad', 'data-problem': pg.id}, 'This page could not be read. Your other pages are not affected. ' + pg.problem) : pg.artwork.current ? '' : el('div', {class: 'bad'}, 'The artwork file has changed since it was added to this page'),
     pg.incomplete_previews ? el('div', {class: 'tag'}, 'An interrupted preview is kept but not used') : '')));
   return p;
@@ -394,6 +395,29 @@ async function story() {
       el('td', {}, ...p.dialogue.map(d => el('div', {}, el('b', {}, d.speaker + ': '), d.text)))))));
 }
 
+let docOpen = null;
+async function documentsView(open) {  // versioned documents: read, compare, save an edit as a NEW version, ask to appoint
+  if (open !== undefined) docOpen = open;
+  const box = $('#view-documents'), list = await get('/api/documents');
+  const rows = list.map(d => el('tr', {'data-document': d.id, class: d.id === docOpen ? 'sel' : ''}, el('td', {class: 'mono'}, d.id), el('td', {}, d.title || d.problem || ''), el('td', {}, d.type || ''),
+    el('td', {}, d.current ? `${d.current_label}${d.current_by === 'IMPORTED_LABEL' ? ' (imported label)' : ''}` : 'none appointed'), el('td', {}, String(d.versions ?? '')), el('td', {}, el('button', {onclick: () => documentsView(d.id)}, 'Open'))));
+  box.replaceChildren(el('h2', {}, 'Documents — scripts, story bible, maps, notes, CANON'), el('p', {class: 'muted'}, 'Every version is kept. Saving an edit makes a new version; only you appoint one as CURRENT, under Decisions.'),
+    list.length ? el('table', {id: 'documents'}, el('tr', {}, ...['Id', 'Title', 'Type', 'Current', 'Versions', ''].map(h => el('th', {}, h))), ...rows) : el('p', {class: 'muted'}, 'No documents yet. Your assistant can import or create them.'));
+  if (!docOpen) return;
+  const d = await get('/api/document?id=' + encodeURIComponent(docOpen)), msg = el('div', {class: 'bad'}), text = el('pre', {class: 'document-text'}), diff = el('pre', {class: 'document-diff'});
+  const cur = d.current && d.current.version_id;
+  const readVersion = async v => { const t = await get(`/api/document/text?id=${encodeURIComponent(d.id)}&version=${v.version_id}`); text.textContent = t.text; edit.value = t.text; base = v; label.value = '';
+    diff.textContent = cur && cur !== v.version_id ? (await get(`/api/document/diff?id=${encodeURIComponent(d.id)}&from=${cur}&to=${v.version_id}`)).diff.join('\n') : ''; };
+  let base = null; const edit = el('textarea', {class: 'document-edit', rows: '14', 'aria-label': 'edited text'}), label = el('input', {placeholder: 'label of the new version, for example v0.20', 'aria-label': 'version label'});
+  const save = el('button', {onclick: async () => { msg.textContent = ''; try { const r = await human('/human/document-version', {id: d.id, base_version: base && base.version_id, label: label.value, text: edit.value}); msg.textContent = `Saved as ${r.label} (not appointed).`; documentsView(); } catch (e) { msg.textContent = e.message; } }}, 'Save as a new version');
+  const versions = d.versions.map(v => el('tr', {'data-version': v.version_id}, el('td', {}, v.label), el('td', {}, v.current ? 'CURRENT' : ''), el('td', {}, v.author), el('td', {}, (v.source || {}).kind || ''), el('td', {}, v.historical_label || ''),
+    el('td', {}, el('button', {onclick: () => readVersion(v)}, 'Read')), el('td', {}, v.current && d.current.by === 'HUMAN_DECISION' ? '' : el('button', {onclick: async () => { msg.textContent = ''; try { const r = await human('/human/document-appoint-request', {id: d.id, version_id: v.version_id}); location.hash = 'decision=' + r.id; show('decisions'); } catch (e) { msg.textContent = e.message; } }}, v.current ? 'Confirm…' : 'Appoint…'))));
+  box.append(el('section', {class: 'card', 'data-document-open': d.id}, el('h3', {}, `${d.title} (${d.type})`),
+    el('div', {class: 'muted'}, d.current ? `CURRENT: ${(d.versions.find(v => v.current) || {}).label}${d.current.by === 'IMPORTED_LABEL' ? ' — an imported label, not a Studio decision' + (d.current.decision_ref ? ` (${d.current.decision_ref})` : '') : ''}` : 'No version is appointed.'),
+    el('table', {}, el('tr', {}, ...['Version', '', 'Author', 'Source', 'Historical label', '', ''].map(h => el('th', {}, h))), ...versions),
+    el('h4', {}, 'Text'), text, el('h4', {}, 'Changes from CURRENT'), diff, more('Edit into a new version', el('div', {}, edit, el('div', {class: 'row'}, label, save))), msg));
+}
+
 async function historyView() {  // read only: evidence of earlier decisions, never a Studio decision
   const h = await get('/api/history');
   const rel = e => (e.relations || []).map(r => `${r.type} ${r.target}`).join(', ');
@@ -562,6 +586,12 @@ async function decisionCard(d, focused) {
     if (r.kind === 'PAGE_FINAL') { looked = null; kids.push(el('p', {class: 'muted'}, 'FINAL is a separate decision. It copies the page you approved, unchanged, and does not say that it is ready for print.'), more('Add references (optional)', el('p', {class: 'muted'}, 'They are recorded as you enter them; the product does not check them. What you leave empty is recorded as not given.'), el('div', {class: 'row'}, field('approver', 'Approver name'), field('layout_reference', 'Layout approval reference'), field('final_qa_reference', 'Final QA reference')))); } }
   else if (r.kind === 'STORY_APPOINT') { const s = await get('/api/story'), p = s.versioned && s.versioned.proposals.find(x => x.proposal_id === f.proposal_id);
     kids.push(el('div', {class: 'mono'}, `${f.title} · draft ${f.draft.join(' v')} · ${f.proposal_id}`), ...(p ? [diffView(p.diff), el('details', {}, el('summary', {}, 'Read the proposed story'), ...storyBody(p.manifest, p.proposal_id))] : []), ...f.consequences.filter(c => c.currentness_after !== 'CURRENT').map(c => el('div', {class: 'bad'}, `${c.page}: would become ${c.currentness_after}. Lettering and decisions are kept.`))); }
+  else if (r.kind === 'DOCUMENT_APPOINT') { const dd = await get(`/api/document/diff?id=${encodeURIComponent(f.document)}&from=${f.base_current || f.version_id}&to=${f.version_id}`).catch(() => null);
+    const tx = !f.base_current || f.confirms_imported_label ? await get(`/api/document/text?id=${encodeURIComponent(f.document)}&version=${f.version_id}`).catch(() => null) : null;
+    kids.push(el('div', {class: 'mono'}, `${f.title} (${f.type}) · version ${f.label} · ${f.version_id}`), el('p', {}, f.confirms_imported_label ? 'It confirms the imported label: this version becomes CURRENT by your decision.' : f.base_current ? 'It replaces the CURRENT version. Earlier versions are kept.' : 'No version of this document is appointed yet.'),
+      tx ? el('pre', {class: 'document-text'}, tx.text) : '', dd && dd.truncated ? el('p', {class: 'muted'}, 'The list of changes is shortened; read the whole version under Documents.') : '',
+      f.pages_that_would_change.length ? el('p', {class: 'bad'}, `Pages whose dialogue no longer matches this version: ${f.pages_that_would_change.join(', ')}. Their lettering is not changed.`) : '',
+      dd && f.base_current && !f.confirms_imported_label ? el('pre', {class: 'document-diff'}, dd.diff.join('\n')) : '', el('button', {onclick: () => documentsView(f.document).then(() => show('documents'))}, 'Read it under Documents')); }
   else if (r.kind === 'LETTERING_UNLOCK') kids.push(el('div', {}, `Page ${f.page}, balloon ${f.balloon_id}: “${f.text}”. Unlock: ${f.component}. Close the lettering editor first.`));
   else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []),
     ...Object.keys(f.result_files || {}).map(n => { const src = `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`; return /\.(png|jpe?g)$/i.test(n) ? el('img', {class: 'art', alt: n, style: 'max-height:420px', src}) : el('button', {onclick: async ev => { const x = await fetch(src); ev.target.replaceWith(el('pre', {}, await x.text())); }}, 'Show ' + n); }));
