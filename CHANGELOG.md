@@ -34,7 +34,8 @@ were private beta candidates/pre-releases kept for historical provenance.
   added to a page, a revised page dialogue, or a successor artwork, made from a document whose CURRENT version the HUMAN
   appointed, and checked with the lettering core's own validators (`extension.create`, `successor.create_dialogue`,
   `successor.create_artwork`, `authority.list`; 89 operations). The script is never rewritten, and no page appoints a
-  record. Every artwork replacement now writes an `ARTWORK_SUCCESSOR/v1` with its evidence and the regions it kept.
+  record. The appointed order must name the page and quote the lines, or name the artworks. A replacement of the artwork by
+  the HUMAN now writes an `ARTWORK_SUCCESSOR/v1` with its evidence and the regions it kept.
 - **Finding review in the lettering editor** (`studio/docs/FINDING-REVIEW.md`): the HUMAN can keep a warning on
   purpose and reopen it. The decision is part of the draft (history, undo, redo), goes stale when the finding or its
   balloons change, accepts no page and waives no check. An agent cannot review; `lettering.show` gives each finding's id

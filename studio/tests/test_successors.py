@@ -5,7 +5,7 @@ import hashlib, json, shutil, tempfile, unittest
 from pathlib import Path
 from test_agent_parity import agent, cli, PID, picture
 from test_documents import appoint
-from sandwich_studio import successors as su, workspace as ws, actions
+from sandwich_studio import successors as su, workspace as ws, actions, artwork, authoring
 from sandwich_lettering import dialogue_extensions as dx
 
 P = 'PAGE_001'
@@ -20,7 +20,7 @@ class Successors(unittest.TestCase):
 
     def tearDown(self): shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def order(self, text='The HUMAN orders: add the line "Wait for me!" to panel 1.\n', appointed=True):
+    def order(self, text='The HUMAN orders for PAGE_001: add the line "Wait for me!" to panel 1.\n', appointed=True):
         f = self.tmp / 'order.md'; f.write_bytes(text.encode('utf-8'))
         try: agent(self.proj, 'document.create', document='ORDER_1', type='NOTE', title='HUMAN order')
         except AssertionError: pass
@@ -37,6 +37,10 @@ class Successors(unittest.TestCase):
     def test_an_extension_needs_a_human_appointed_order_and_validates_with_the_core(self):
         self.order(appointed=False)
         self.assertIn('AUTHORIZATION_NOT_APPOINTED_BY_THE_HUMAN', agent(self.proj, 'extension.create', ok=False, page=P, file=self.entries(), authorization='ORDER_1'))
+        self.order('The HUMAN orders for PAGE_001: do NOT add any line.\n')
+        self.assertIn('AUTHORIZATION_DOES_NOT_NAME_IT', agent(self.proj, 'extension.create', ok=False, page=P, file=self.entries(), authorization='ORDER_1'), 'the order must quote the line')
+        self.order('The HUMAN orders: add the line "Wait for me!" to panel 1.\n')
+        self.assertIn('AUTHORIZATION_DOES_NOT_NAME_IT', agent(self.proj, 'extension.create', ok=False, page=P, file=self.entries(), authorization='ORDER_1'), 'and name the page')
         self.order(); r = agent(self.proj, 'extension.create', page=P, file=self.entries(), authorization='ORDER_1'); ref = r['record']
         rec = json.loads((self.proj / ref['path']).read_bytes()); self.assertEqual(H((self.proj / ref['path']).read_bytes()), ref['sha256'])
         self.assertEqual((rec['source_script_rewritten'], rec['base_dialogue_binding_sha256']), (False, H(self.binding)))
@@ -52,22 +56,31 @@ class Successors(unittest.TestCase):
         self.order(); ext = agent(self.proj, 'extension.create', page=P, file=self.entries(), authorization='ORDER_1')['record']
         old = ws.Workspace(self.proj).current_source(P)
         f = self.tmp / 'new.png'; f.write_bytes(picture()); c = agent(self.proj, 'artwork.import', file=f)['path']; v = agent(self.proj, 'artwork.preview_replacement', page=P, candidate=c)
-        r = agent(self.proj, 'artwork.replace', page=P, candidate=c, state_hash=v['head'], revision=v['revision'], preview_digest=v['preview_digest'])
+        other = self.tmp / 'Other'; shutil.copytree(self.proj, other)
+        ag = agent(other, 'artwork.replace', page=P, candidate=c, state_hash=v['head'], revision=v['revision'], preview_digest=v['preview_digest'])
+        self.assertNotIn('artwork_successor', ag, 'an agent replacement is no HUMAN acceptance: no successor is written')
+        self.assertFalse(any(x['kind'] == 'ARTWORK_SUCCESSOR' for x in agent(other, 'authority.list')['records']))
+        args = dict(candidate=c, expected_state_hash=v['head'], expected_revision=v['revision'], preview_digest=v['preview_digest'], confirmation=artwork.PHRASE)
+        with authoring.held(self.proj): r = artwork.apply(ws.Workspace(self.proj), P, args)  # SIMULATED HUMAN: the Studio's own apply, as after its button
         auto = json.loads((self.proj / r['artwork_successor']['path']).read_bytes())
         self.assertEqual((auto['parent_source_sha256'], auto['new_source']['sha256'], auto['retained_region_finding']['status']), (old['sha256'], H((self.proj / c).read_bytes()), 'RETAINED_FROM_PARENT_ARTWORK'))
         self.assertTrue(auto['retained_regions'] and auto['evidence'], 'the replacement names the regions it kept and its evidence')
-        acc = json.loads((self.proj / auto['human_acceptance']['path']).read_bytes()); self.assertEqual(acc['actor'], 'AGENT', 'an agent replacement is recorded as the agent\'s')
+        acc = json.loads((self.proj / auto['human_acceptance']['path']).read_bytes()); self.assertEqual(acc['actor'], 'HUMAN')
         dx.successor(self.state_with(art_rebind_authority=r['artwork_successor']), self.proj)  # the core validator accepts it
         with self.assertRaisesRegex(ValueError, 'DIALOGUE_EXTENSION_SOURCE_CHANGED'): dx.expected(self.state_with(panel_dialogue_extension=ext), self.proj, self.proj / f'pages/{P}', self.base)
         with self.assertRaisesRegex(ValueError, 'DIALOGUE_EXTENSION_SOURCE_CHANGED'): dx.expected(self.state_with(panel_dialogue_extension=ext, art_rebind_authority=r['artwork_successor']), self.proj, self.proj / f'pages/{P}', self.base)
         self.assertIn('PARENT_INVALID', agent(self.proj, 'successor.create_artwork', ok=False, page=P, parent_sha256=auto['new_source']['sha256'], authorization='ORDER_1'))
+        self.assertIn('AUTHORIZATION_DOES_NOT_NAME_IT', agent(self.proj, 'successor.create_artwork', ok=False, page=P, parent_sha256=old['sha256'], authorization='ORDER_1', extension=ext['path']), 'the order must name both artworks and the extension')
+        self.order(f"The HUMAN accepts for PAGE_001: artwork {auto['new_source']['sha256'][:12]} succeeds {old['sha256'][:12]}; keep extension {ext['sha256'][:12]}.\n")
         s = agent(self.proj, 'successor.create_artwork', page=P, parent_sha256=old['sha256'], authorization='ORDER_1', extension=ext['path'])['record']
         got = dx.expected(self.state_with(panel_dialogue_extension=ext, art_rebind_authority=s), self.proj, self.proj / f'pages/{P}', self.base)
         self.assertEqual(got[-1]['text'], 'Wait for me!', 'through the successor that names it, the extension is valid again')
         self.assertEqual(json.loads((self.proj / s['path']).read_bytes())['approves_lettering'], False)
+        recs = {x['path']: x for x in agent(self.proj, 'authority.list')['records']}
+        self.assertEqual((recs[ext['path']]['authorization_still_current'], recs[s['path']]['authorization_still_current']), (False, True), 'a later appointment is shown, not hidden')
 
     def test_a_dialogue_successor_records_a_revision_beside_the_script(self):
-        self.order('The HUMAN orders: the first line now reads "Hello again."\n')
+        self.order('The HUMAN orders for PAGE_001: the first line now reads "Hello again."\n')
         new = [dict(e) for e in self.base]; new[0]['text'] = 'Hello again.'; f = self.tmp / 'rev.json'; f.write_text(json.dumps(new), encoding='utf-8')
         r = agent(self.proj, 'successor.create_dialogue', page=P, file=f, authorization='ORDER_1')
         self.assertEqual(r['changes'], {'added': [], 'removed': [], 'changed': [self.base[0]['entry_id']]})

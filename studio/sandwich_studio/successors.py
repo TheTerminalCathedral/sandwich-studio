@@ -7,14 +7,16 @@ successor of an earlier one). This module creates those records, and a DIALOGUE_
 dialogue, from a HUMAN authorization document. It writes records only:
 
 - The authorization is a document of the project (docs/DOCUMENTS.md) whose CURRENT version the HUMAN appointed in the
-  Studio. The record binds that exact version's bytes. An agent can write a version; only the HUMAN appoints one.
+  Studio, and that names what it authorizes (the page, the lines word for word, the artworks). The record binds that
+  exact version's bytes. An agent can write a version; only the HUMAN appoints one.
 - Records are content-addressed and written once, under sources/authority/. A record is checked with the lettering
   core's own validator before it is written.
 - The script, the page's dialogue binding and every page state stay as they are: no script text is rewritten, and
   nothing is appointed on a page. An extension made against an earlier artwork works only through a successor that
   names it, as the validator requires.
-- `artwork.replace` writes an ARTWORK_SUCCESSOR/v1 for every replacement, with the check it was based on as evidence and
-  the regions it kept from the earlier artwork. It is a record of the replacement; the page does not appoint it."""
+- A replacement of the artwork by the HUMAN in the Studio writes an ARTWORK_SUCCESSOR/v1, with the check it was based on
+  as evidence and the regions it kept from the earlier artwork; the page does not appoint it. An agent's replacement is
+  no HUMAN acceptance and writes none."""
 import hashlib, json, re
 from pathlib import Path
 from sandwich_lettering import dialogue_extensions as dx, safe_files
@@ -41,23 +43,41 @@ def need(ok, why):
 def sha(b): return hashlib.sha256(b).hexdigest().upper()
 
 
-def put(w, kind, record):
-    """Write a record once, content-addressed; the same record again is the same file. Returns its reference."""
+def put(w, kind, record): return _put(w, kind, record)[0]
+
+
+def _put(w, kind, record):
+    """Write a record once, content-addressed; the same record again is the same file. Returns (its reference, whether
+    this call wrote it)."""
     data = (json.dumps(record, indent=1, sort_keys=True, ensure_ascii=False) + '\n').encode('utf-8'); h = sha(data)
     rel = f'{FOLDER}/{kind}_{h}.json'; p = w.root / rel; (w.root / FOLDER).mkdir(parents=True, exist_ok=True); w.within(w.root / FOLDER, 'authority records')
     need(not safe_files.is_link(p), 'AUTHORITY_RECORD_LINK_REFUSED')
-    if p.is_file(): need(sha(p.read_bytes()) == h, 'AUTHORITY_RECORD_CHANGED: ' + rel)
-    else: safe_files.put(p, data)
-    return {'path': rel, 'sha256': h}
+    if p.is_file(): need(sha(p.read_bytes()) == h, 'AUTHORITY_RECORD_CHANGED: ' + rel); return {'path': rel, 'sha256': h}, False
+    safe_files.put(p, data); return {'path': rel, 'sha256': h}, True
 
 
-def authorization(w, document):
-    """The HUMAN authorization document: the CURRENT version of a project document, appointed by the HUMAN in the Studio.
-    Returns (reference to its exact bytes, what it is)."""
+def _kept_if_valid(w, kind, record, check):
+    """Write the record, run the core validator on it, and remove it again only when this call wrote it and it fails."""
+    ref, created = _put(w, kind, record)
+    try: check(ref)
+    except ValueError as ex:
+        if created: (w.root / ref['path']).unlink()
+        raise SuccessorError(said(ex))
+    return ref
+
+
+def authorization(w, document, page, names=(), lines=()):
+    """The HUMAN authorization document: the CURRENT version of a project document, appointed by the HUMAN in the Studio,
+    that names exactly what it authorizes: the page, every given name (an artwork or record hash, its first 12
+    characters are enough) and every dialogue line, word for word. Returns (reference to its exact bytes, what it is)."""
     s = documents.Store(w.root); cur = s.current(document)
     need(cur is not None and cur.get('by') == 'HUMAN_DECISION', f'AUTHORIZATION_NOT_APPOINTED_BY_THE_HUMAN: {document} has no CURRENT version that the HUMAN appointed in the Studio (an imported label is not one; the HUMAN can confirm it)')
     v = s.version(document, cur['version_id']); rel = f"sources/documents/{document}/versions/{v['version_id']}/{v['file']}"
-    need(sha((w.root / rel).read_bytes()) == v['content_sha256'], 'AUTHORIZATION_DOCUMENT_CHANGED')
+    data = (w.root / rel).read_bytes(); need(sha(data) == v['content_sha256'], 'AUTHORIZATION_DOCUMENT_CHANGED'); text = documents.text_of(data, document)
+    need(page in text, f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name the page {page}')
+    for n in names: need(n[:12] in text.upper(), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name {n[:12]}')
+    gone = documents.missing_lines([{'entry_id': x['entry_id'], 'text': x['text']} for x in lines], text) if lines else []
+    need(not gone, f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not quote the line(s) ' + ', '.join(str(g) for g in gone)[:300])
     return {'path': rel, 'sha256': v['content_sha256']}, {'document': document, 'version_id': v['version_id'], 'decision_request': cur.get('decision_request')}
 
 
@@ -87,24 +107,22 @@ def _probe(art, **refs):
 
 def create_extension(w, page, entries, document):
     """A DIALOGUE_EXTENSION/v1: new lines after the page's bound script, authorized by a HUMAN document."""
-    d, base_sha, base, art = _page(w, page); auth, about = authorization(w, document)
+    d, base_sha, base, art = _page(w, page); new = _entries(entries, base); auth, about = authorization(w, document, page, lines=new)
     rec = {'schema': dx.EXTENSION, 'page': page, 'source_script_rewritten': False, 'base_dialogue_binding_sha256': base_sha, 'authorization': auth,
-           'authorization_document': about, 'entries': _entries(entries, base), 'source_sha256': art['sha256']}
-    ref = put(w, 'DIALOGUE_EXTENSION', rec)
-    try: dx.expected(_probe(art, panel_dialogue_extension=ref), w.root, d, base)  # the core's own validator
-    except ValueError as ex: (w.root / ref['path']).unlink(); raise SuccessorError(said(ex))
+           'authorization_document': about, 'entries': new, 'source_sha256': art['sha256']}
+    ref = _kept_if_valid(w, 'DIALOGUE_EXTENSION', rec, lambda r: dx.expected(_probe(art, panel_dialogue_extension=r), w.root, d, base))  # the core's own validator
     return {'record': ref, 'entries': len(rec['entries']), 'note': 'An extension record. The script is not rewritten and no page appoints it yet.'}
 
 
 def create_dialogue_successor(w, page, entries, document):
     """A DIALOGUE_SUCCESSOR/v1: the revised dialogue of a page, as a whole, beside its bound script (never replacing it)."""
-    d, base_sha, base, art = _page(w, page); auth, about = authorization(w, document); new = _entries(entries, base, whole=True)
-    old = {e['entry_id']: e for e in base}; now = {e['entry_id']: e for e in new}
+    d, base_sha, base, art = _page(w, page); new = _entries(entries, base, whole=True); old = {e['entry_id']: e for e in base}; now = {e['entry_id']: e for e in new}
     need(any(old.get(k) != v for k, v in now.items()) or set(old) != set(now), 'DIALOGUE_SUCCESSOR_CHANGES_NOTHING')
+    auth, about = authorization(w, document, page, lines=[v for k, v in now.items() if old.get(k) != v])
     rec = {'schema': DIALOGUE_SUCCESSOR, 'page': page, 'source_script_rewritten': False, 'base_dialogue_binding_sha256': base_sha, 'authorization': auth,
            'authorization_document': about, 'source_sha256': art['sha256'], 'entries': new,
            'changes': {'added': sorted(set(now) - set(old)), 'removed': sorted(set(old) - set(now)), 'changed': sorted(k for k in set(old) & set(now) if old[k] != now[k])}}
-    ref = put(w, 'DIALOGUE_SUCCESSOR', rec); check_dialogue_successor(w.root, ref, d)
+    ref = _kept_if_valid(w, 'DIALOGUE_SUCCESSOR', rec, lambda r: check_dialogue_successor(w.root, r, d))
     return {'record': ref, 'changes': rec['changes'], 'note': 'A dialogue successor record. The script and the page are unchanged.'}
 
 
@@ -123,10 +141,11 @@ def create_artwork_successor(w, page, parent_sha256, document, evidence=(), exte
     """An ARTWORK_SUCCESSOR/v1: the page's current artwork succeeds an earlier one (parent_sha256), accepted in a HUMAN
     document. It approves no dialogue, regions or lettering. `extension` names an extension made against the earlier
     artwork, which then stays valid only through this record."""
-    d, _, base, art = _page(w, page); auth, about = authorization(w, document)
+    d, _, base, art = _page(w, page)
     need(isinstance(parent_sha256, str) and SHA.match(parent_sha256) is not None and parent_sha256 != art['sha256'], 'ARTWORK_SUCCESSOR_PARENT_INVALID: the sha256 of the earlier artwork, not the current one')
     ev = [_bound(w, e, 'ARTWORK_SUCCESSOR_EVIDENCE') for e in evidence]
     ext = None if extension is None else _bound(w, extension, 'DIALOGUE_EXTENSION')
+    auth, about = authorization(w, document, page, names=[parent_sha256, art['sha256']] + ([ext['sha256']] if ext else []))
     rec = successor_record(art, parent_sha256, auth, ev, ext, retained or [], about)
     return _check_successor(w, d, base, art, rec)
 
@@ -138,11 +157,10 @@ def successor_record(art, parent, acceptance, evidence, extension, retained, abo
 
 
 def _check_successor(w, d, base, art, rec):
-    ref = put(w, 'ARTWORK_SUCCESSOR', rec)
-    try:
+    def check(ref):
         dx.successor(_probe(art, art_rebind_authority=ref), w.root)
         if rec['dialogue_extension']: dx.expected(_probe(art, art_rebind_authority=ref, panel_dialogue_extension=rec['dialogue_extension']), w.root, d, base)
-    except ValueError as ex: (w.root / ref['path']).unlink(); raise SuccessorError(said(ex))
+    ref = _kept_if_valid(w, 'ARTWORK_SUCCESSOR', rec, check)
     return {'record': ref, 'note': 'An artwork successor record. It approves no dialogue, regions or lettering; no page appoints it yet.'}
 
 
@@ -153,7 +171,10 @@ def _bound(w, ref, code):
 
 def for_replacement(w, page, previous, new_state, check, decision, provenance):
     """The ARTWORK_SUCCESSOR/v1 that artwork.replace writes: the replacement's acceptance and the check it was based on
-    as evidence; the regions kept from the earlier artwork are named. Called before the new draft revision is written."""
+    as evidence; the regions kept from the earlier artwork are named. Called before the new draft revision is written.
+    Only a replacement by the HUMAN in the Studio is an acceptance: an agent's replacement writes no successor (None); the
+    HUMAN can record one with successor.create_artwork."""
+    if provenance.get('actor') != 'HUMAN': return None
     d, _, base, _ = _page(w, page); art = new_state['registration']['source']
     acc = put(w, 'ARTWORK_ACCEPTANCE', {'schema': ACCEPTANCE, 'page': page, 'decision': decision, 'phrase': check['phrase'], 'from': previous, 'to': art,
                                         'actor': provenance.get('actor'), 'channel': provenance.get('channel'), 'preview_digest': check['preview_digest'],
@@ -173,6 +194,10 @@ def listing(w):
             try:
                 data = p.read_bytes(); ok = not safe_files.is_link(p) and sha(data) == h; r = json.loads(data) if ok else {}
             except (OSError, ValueError): ok, r = False, {}
-            out.append({'path': rel, 'kind': kind, 'intact': ok, **({k: r.get(k) for k in ('schema', 'page', 'parent_source_sha256', 'source_sha256', 'changes', 'retained_regions') if k in r}),
+            about = r.get('authorization_document') or r.get('acceptance_document'); still = None
+            if isinstance(about, dict):
+                try: cur = documents.Store(w.root).current(about.get('document')); still = bool(cur and cur.get('by') == 'HUMAN_DECISION' and cur.get('version_id') == about.get('version_id'))
+                except ValueError: still = False
+            out.append({'path': rel, 'kind': kind, 'intact': ok, **({'authorization_still_current': still} if still is not None else {}), **({k: r.get(k) for k in ('schema', 'page', 'parent_source_sha256', 'source_sha256', 'changes', 'retained_regions') if k in r}),
                         **({'entries': len(r['entries'])} if isinstance(r.get('entries'), list) else {}), **({'names_extension': r['dialogue_extension']['path']} if isinstance(r.get('dialogue_extension'), dict) else {})})
-    return {'records': out, 'note': 'Records only: none of them is appointed on a page by the Studio, and none approves anything.'}
+    return {'records': out, 'note': 'Records only: none of them is appointed on a page by the Studio, and none approves anything. A later appointment of the authorization document does not revoke a record; authorization_still_current says whether its version is still CURRENT.'}

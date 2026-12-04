@@ -12,6 +12,16 @@ only when its CURRENT version was **appointed by the HUMAN in the Studio** (`dec
 the HUMAN confirms). An imported label is not enough until the HUMAN confirms it. The record binds that version's exact
 bytes. An agent can write a version of the order; only the HUMAN appoints it.
 
+The appointed version must **name what it authorizes**, so that one order cannot stand for another:
+
+- the page id (for example `PAGE_004`);
+- for an extension, every new line, word for word; for a dialogue successor, every line that is new or changed;
+- for an artwork successor, the earlier and the new artwork (their sha256, the first 12 characters are enough) and the
+  extension it keeps, if any.
+
+A later appointment of the same document does not revoke a record already made: records are history. `authority.list`
+shows, for each record, whether its authorization version is still CURRENT (`authorization_still_current`).
+
 ## The records
 
 Records are written once, content-addressed, under `sources/authority/<KIND>_<SHA256>.json`. `authority.list` lists
@@ -34,10 +44,15 @@ An entry file for `extension.create` and `successor.create_dialogue` is a JSON l
   (`sandwich_lettering/dialogue_extensions.py`). A record it refuses is not kept.
 - **An extension made against an earlier artwork works only through a successor that names it.** After the artwork of a
   page changes, its extension is refused, unless an `ARTWORK_SUCCESSOR/v1` for that change names the extension.
-- **Every artwork replacement leaves a record.** `artwork.replace` (and *Replace artwork: use* in the Studio) writes an
-  `ARTWORK_SUCCESSOR/v1` before the new draft revision. Its acceptance record names who replaced it (the HUMAN, or an
-  agent with its claimed instruction). Its evidence is the check the replacement was based on, and it names the regions
-  kept from the earlier artwork. The page does not appoint it: the lettering and regions are unchanged, as before.
+- **A replacement by the HUMAN leaves a record.** *Replace artwork: use* in the Studio writes an `ARTWORK_SUCCESSOR/v1`
+  before the new draft revision. Its acceptance record is that replacement (the confirmation phrase, the preview it was
+  based on). Its evidence is the check the replacement was based on, and it names the regions kept from the earlier
+  artwork. The page does not appoint it: the lettering and regions are unchanged, as before.
+- **A replacement by an agent** (`artwork.replace`) is a draft edit on the agent's claimed instruction, not a HUMAN
+  acceptance, so it writes no successor. The HUMAN can record one with `successor.create_artwork` and an appointed order.
+- **Written once.** A record that exists is never changed or removed. A record whose check fails is removed only when
+  the same call wrote it. A replacement that fails after its records were written leaves them unused; they appoint
+  nothing.
 
 ## Limits of this version
 

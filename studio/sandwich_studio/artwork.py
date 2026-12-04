@@ -79,9 +79,9 @@ def apply(w, page_id, body, node=None, provenance=None):
         candidate_file(w, p['candidate']); prov = provenance or {'actor': 'HUMAN', 'property': 'registration.source', 'channel': 'HUMAN_LOCAL_BROWSER_SESSION'}
         from . import successors  # WP05: every replacement leaves an ARTWORK_SUCCESSOR/v1 record (evidence, retained regions); the page does not appoint it
         succ = successors.for_replacement(w, page_id, p['current'], state, p, decision, prov)
-        q = {'operation': 'REPLACE_ARTWORK', 'source': state['registration']['source'], 'previous_source': p['current'], 'base_hash': p['head'], 'revision': p['revision'], 'decision': decision, 'artwork_successor': succ}
+        q = {'operation': 'REPLACE_ARTWORK', 'source': state['registration']['source'], 'previous_source': p['current'], 'base_hash': p['head'], 'revision': p['revision'], 'decision': decision, **({'artwork_successor': succ} if succ else {})}
         nh = commit_state(w, page_id, p['head'], p['revision'], state, q, prov)
-    return {'page': page_id, 'new_head': nh['hash'], 'new_revision': nh['revision'], 'lettering_sha256': p['lettering_sha256'], 'balloons': p['balloons'], 'artwork_successor': succ,
+    return {'page': page_id, 'new_head': nh['hash'], 'new_revision': nh['revision'], 'lettering_sha256': p['lettering_sha256'], 'balloons': p['balloons'], **({'artwork_successor': succ} if succ else {}),
             'note': 'New working draft revision. Not approved; SELECTED and FINAL are unchanged. Undo in the lettering editor returns to the earlier artwork.'}
 
 
