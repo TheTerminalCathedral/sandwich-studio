@@ -235,6 +235,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Editor | Make compact, apply | `lettering.preview_compact`, `lettering.apply_compact` | both |
 | Editor | lock | `lettering.lock` | both |
 | Editor | unlock | `decision.request` | HUMAN decides; agent asks |
+| Editor | Keep on purpose, Reopen (a warning) | - | HUMAN only; `lettering.show` gives each finding's id and review state |
 | Editor | Undo, Redo | `lettering.undo`, `lettering.redo` | both |
 | Editor | Save checkpoint + preview | `lettering.save_preview` | both |
 | Editor | Reload, zoom, selection, read balloons and findings | `lettering.show` | both (what is on screen is not data) |

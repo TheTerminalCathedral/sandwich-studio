@@ -18,6 +18,7 @@ from . import engine as e
 from . import project as project_config
 from . import panel_borders
 from . import dialogue_extensions
+from . import finding_review
 from . import draft_store
 from . import safe_files
 from . import export_store
@@ -43,7 +44,8 @@ def scene_for(s):
 
 def payload(s, h, sc=None):
     sc = scene_for(s) if sc is None else sc
-    recent = draft_store.history(H / 'draft')[-10:]
+    whole = draft_store.history(H / 'draft'); recent = whole[-10:]
+    if 'findings' in sc: sc = finding_review.decorate(s, sc, whole)  # WP05: review state for the editor and the agent only, never exported
     return {'head': h, 'state': s, 'scene': sc, 'catalog': e.xp.CATALOG, 'provenance': recent, 'project_id': e.PROJECT.project_id,
             'capabilities': {'move': True, 'resize': True, 'undo_redo': True, 'locks': True, 'preview_export': True, 'bubble_layers_connections': True, 'expressive_styles': True, 'compact_balloon': True, 'tail_body_controls': True, 'shared_editor': 'SANDWICH_STUDIO_LETTERING/v0.1-PHASE1'}}
 
@@ -209,6 +211,7 @@ def bounded_command(q, origin='AGENT'):
             nh = copy.deepcopy(h); nh['hash'] = nh[key].pop(); nh[other].append(h['hash']); nh['revision'] += 1
             target = e.read(H / 'draft/snapshots' / f"{nh['hash']}.json"); e.validate_state(target); e.xp.validate(target)
             if agent and any(v and not next((t['locks'].get(k) for t in target['balloons'] if t['id'] == x['id']), False) for x in s['balloons'] for k, v in x['locks'].items()): raise ValueError('UNLOCKING_IS_A_HUMAN_DECISION')
+            if agent and target.get('lettering_review_decisions') != s.get('lettering_review_decisions'): raise ValueError('FINDING_REVIEW_IS_A_HUMAN_DECISION: this undo or redo would keep or reopen a finding; only the HUMAN does that')
             draft_store.advance(H / 'draft', nh, {'operation': op, 'actor': 'AGENT' if agent else 'HUMAN', **({'claimed_human_instruction': q['instruction'], 'instruction_verified': False} if agent else {}), 'base_hash': h['hash'], 'new_hash': nh['hash'], 'timestamp': time.time()})
             return payload(state(), nh)
         if op in EXPRESSIVE or op in e.bubble_features.OPS:  # Phase 2B: same HUMAN-only paths as the original runtime
@@ -222,6 +225,8 @@ def bounded_command(q, origin='AGENT'):
         if op == 'APPLY_COMPACT_BALLOON':  # Phase 2C: original apply path (HUMAN only, proposal hash must match a fresh preview)
             from . import compact_balloon
             provenance = recorded(compact_balloon.apply(s, q, e, e.xp, scene_for, 'HUMAN_UI' if allowed else origin)); nh = commit(s, q, provenance, h); return payload(state(), nh)
+        if op in finding_review.OPS:  # WP05: HUMAN only; changes no geometry, accepts nothing, waives nothing
+            provenance = finding_review.mutate(s, q, scene_for(s), origin); nh = commit(s, q, provenance, h); return payload(state(), nh)
         if op not in ('MOVE', 'RESIZE', 'SET_LOCK', 'TAIL_TIP', 'TAIL_ATTACHMENT', 'BODY_SCALE'): raise ValueError('OPERATION_NOT_ALLOWED')
         b = next((b for b in s['balloons'] if b['id'] == q.get('balloon_id')), None)
         if b is None: raise ValueError('BALLOON_NOT_FOUND')

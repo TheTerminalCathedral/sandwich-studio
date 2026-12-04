@@ -8,6 +8,7 @@ from test_studio import Studio, Editor
 from test_creator_tools import tree, content, picture
 from test_story_projects import cli, EXAMPLE
 from sandwich_studio import actions, artwork, connection, decisions, workspace as ws
+from sandwich_lettering import finding_review
 from sandwich_studio import story as st_mod
 
 PID = 'KETTLE_LIGHTHOUSE_DEMO'; SAY = 'Please do this (SYNTHETIC TEST INSTRUCTION)'
@@ -81,7 +82,8 @@ class Inventory(unittest.TestCase):
         ls = (PRODUCT / 'sandwich_lettering/server.py').read_text(encoding='utf-8'); bf = (PRODUCT / 'sandwich_lettering/bubble_features.py').read_text(encoding='utf-8')
         served = set(re.findall(r"'([A-Z_]+)'", re.search(r'GEOMETRY = \(([^)]*)', ls).group(1) + re.search(r'EXPRESSIVE = \{([^}]*)', ls).group(1) + re.search(r'OPS\s*=\s*frozenset\(\[([^\]]*)', bf).group(1)))
         self.assertEqual(served | {'SET_LOCK', 'UNDO', 'REDO', 'EXPORT', 'GET_STATE', 'PREVIEW_COMPACT_BALLOON', 'APPLY_COMPACT_BALLOON'}, set(ed)); [self.assertIn('lettering.' + v, actions.OPS) for v in ed.values()]
-        web = ''.join(p.read_text(encoding='utf-8') for p in (PRODUCT / 'sandwich_lettering/web').glob('*.js')); self.assertLessEqual(set(re.findall(r"act\('([A-Z_]+)'", web)), set(ed))
+        web = ''.join(p.read_text(encoding='utf-8') for p in (PRODUCT / 'sandwich_lettering/web').glob('*.js')); human_only = set(finding_review.OPS)  # finding review: no agent operation, by design
+        self.assertLessEqual(set(re.findall(r"act\('([A-Z_]+)'", web)), set(ed) | human_only); self.assertLessEqual(human_only, set(re.findall(r"act\('([A-Z_]+)'", web))); self.assertFalse(any(v.startswith('lettering.review') for v in actions.OPS))
         views = set(re.findall(r'data-view="(\w+)"', (PRODUCT / 'sandwich_studio/web/studio.html').read_text(encoding='utf-8'))); self.assertEqual(views, {'start', 'pages', 'story', 'documents', 'masters', 'history', 'orders', 'decisions'})
 
     def test_every_operation_is_documented_and_no_operation_decides(self):

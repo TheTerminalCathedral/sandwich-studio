@@ -12,7 +12,7 @@ def brief(p):
     def mid(b): return [[round(b['origin_micropt'][k] / 1e6 + (seg[0][k] + 3 * seg[1][k] + 3 * seg[2][k] + seg[3][k]) / 8, 1) for k in (0, 1)] for seg in items[b['id']].get('body_segments') or []]
     return {'head': {k: p['head'][k] for k in ('hash', 'revision')}, 'can_undo': bool(p['head']['undo']), 'can_redo': bool(p['head']['redo']),
             'hard_findings': sc['hard_findings'], 'warnings': sc['warnings'],
-            'findings': [{'level': f['level'], 'code': f['code'], 'objects': f.get('objects') or []} for f in sc['findings']],
+            'findings': [{'level': f['level'], 'code': f['code'], 'objects': f.get('objects') or [], **{k: f[k] for k in ('finding_id', 'review') if k in f}} for f in sc['findings']], 'review': sc.get('review'),
             'panels': {k: {'size_pt': v['dimensions_pt'], 'origin_pt': v['origin_bleed_pt']} for k, v in s['registration']['panels'].items()},
             'faces': {fid: {'family': f['family'], 'styles': sorted(k for k, r in f['faces'].items() if r.get('qualification') == 'QUALIFIED_FOR_TEST_USE')} for fid, f in p['catalog'].items()},
             'layer_order': (sc.get('bubble_features') or {}).get('order'), 'connections': (sc.get('bubble_features') or {}).get('connections'),
