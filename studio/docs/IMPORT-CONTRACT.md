@@ -108,15 +108,16 @@ Whatever the convention, the file is stored byte for byte, and the record names 
   A version history may branch and run in parallel, but a cycle is refused.
 - **A superseded entry is not current.** An entry that claims to be current while another entry supersedes it is refused, unless it is marked `CONFLICTING`.
 - **The CRLF exception is never enough for a current entry.** A current entry may not rest only on evidence bound by the historical CRLF convention.
-- **Recorded paths stay relative.** A `recorded_path` is kept as information. It must be relative and may not begin with a user or home folder.
+- **Recorded paths stay relative.** A `recorded_path` is kept as information. It follows the same rule as a provenance path (see Provenance references): relative, no drive, device, `~`, `$` or `%`, and no user or home folder.
 
 ### Provenance references
 
 A dialogue binding written by an older editor may name the files it came from: its source script, a closure record, a predecessor binding. The binding is kept byte for byte (an extension binds it by hash), so these references cannot be re-addressed, and the files they name are usually not part of the page. Such a reference is **provenance**, not a binding: it says where the dialogue came from, and nothing in the Studio ever opens it.
 
-- **Declared one by one.** Each one is declared under `provenance_references` with `where` (its place, for example `dialogue_binding.source` or `dialogue_binding.closure`), the `path` and the `sha256` it holds. The import refuses a declaration that does not match the binding exactly, one that is declared twice, and one whose place holds no such reference.
+- **Declared one by one.** Each one is declared under `provenance_references` with `where`, the `path` and the `sha256` it holds. `where` is its place in the binding: `dialogue_binding` followed by keys and list indexes, for example `dialogue_binding.source` or `dialogue_binding.history[2].closure` (keys of letters, digits, `_` and `-`). The import refuses a declaration that does not match the binding exactly, one that is declared twice, one whose place holds no such reference, one that names a file of the package (that is a binding), and a binding in which two references have the same place.
 - **Only where the Studio does not read.** A provenance reference may only be in the dialogue binding, and never inside `entries` or `story_source`, the parts the Studio reads. A reference in the state or in a page file is a binding and must be a file of the package. An undeclared reference is still refused.
-- **Never a live path.** The path must be relative, like a `recorded_path`: no drive, no absolute or network path, no backslash, no `..`, and no user or home folder. Nothing is made at that path in the project.
+- **Never a live path.** The path must be relative, like a `recorded_path`: no drive, no absolute or network path, no backslash, no empty, `.` or `..` part, no device name (`con`, `nul`, ...), no `~`, `$` or `%` (shell and environment forms), and no user or home folder as its first part. A folder may end in one `/`. Nothing is made at that path in the project.
+- **Text stays text.** Fields of the binding that are not `{path, sha256}` references are kept as they are, byte for byte, and never read as paths.
 - **Its file, when the package holds it.** `evidence` may name an evidence entry with the same hash; the record then points to that stored copy. Without it, the record says `NOT_IN_PROJECT` and the reference is an open question.
 - **In the record.** Each reference is listed under `provenance_references` with `active: false`, its target and the sentence that it is never followed.
 

@@ -45,6 +45,9 @@ MAX_FILES = 2000
 MAX_TOTAL = 512 * 1024 * 1024
 MAX_TEXT = 2000
 ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$')
+WHERE = re.compile(r'^dialogue_binding((\.[A-Za-z0-9_-]{1,80})|(\[[0-9]{1,6}\]))+$')  # a place in the dialogue binding: keys and list indexes
+HOME_PARTS = ('users', 'home', 'documents and settings')
+DEVICE_NAMES = {'con', 'prn', 'aux', 'nul'} | {f'{d}{n}' for d in ('com', 'lpt') for n in range(1, 10)}
 EXT = re.compile(r'^\.[a-z0-9]{1,8}$')
 CONVENTIONS = ('RAW_BYTES', 'CANONICAL_LF_UTF8_V1', 'LEGACY_RAW_CRLF_UTF8_V0')
 KINDS = ('APPROVAL_EVENT', 'SELECTION_RECORD', 'FINAL_RECORD', 'WITHDRAWAL_RECORD', 'MASTER_APPROVAL', 'MASTER_APPOINTMENT',
@@ -90,9 +93,12 @@ def is_hash(v): return ws.is_hash(v)
 
 
 def relative_record_path(v, what):
-    """A path kept only as information: relative, inside its source, never a drive, a user or home folder."""
-    text(v, what, 240); rp = PurePosixPath(v)
-    need(not rp.is_absolute() and '\\' not in v and ':' not in v and '..' not in rp.parts and not (rp.parts and rp.parts[0].casefold() in ('users', 'home')),
+    """A path kept only as information: relative, inside its source, never a drive, a device, a user or home folder,
+    nor a shell or environment form of one (~, $HOME, %USERPROFILE%)."""
+    import unicodedata
+    text(v, what, 240); rp = PurePosixPath(v); parts = [unicodedata.normalize('NFKC', x).casefold().rstrip('. ') for x in (v[:-1] if v.endswith('/') else v).split('/')]  # a folder may end in one /
+    need(not rp.is_absolute() and '\\' not in v and ':' not in v and not any(c in v for c in '~$%') and all(x not in ('', '.', '..') for x in parts)
+         and parts[0] not in HOME_PARTS and not any(x.split('.')[0] in DEVICE_NAMES for x in parts),
          f'IMPORT_RECORDED_PATH_NOT_RELATIVE: {what} (a recorded path is kept as information and must not name a folder outside its source)')
     return v
 
@@ -257,9 +263,10 @@ def _validate(folder):
     provenance = {}  # where -> declaration: historical references kept inside a byte-for-byte record (never followed)
     for i, d in enumerate(m.get('provenance_references') or []):
         keys(d, ('where', 'path', 'sha256'), ('evidence', 'note'), f'provenance_references[{i}]')
-        need(isinstance(d['where'], str) and d['where'] not in provenance, f'IMPORT_PROVENANCE_REFERENCE_INVALID_OR_DUPLICATE: provenance_references[{i}]')
+        need(isinstance(d['where'], str) and len(d['where']) <= 300 and d['where'] not in provenance, f'IMPORT_PROVENANCE_REFERENCE_INVALID_OR_DUPLICATE: provenance_references[{i}]')
         record, _, part = d['where'].partition('.')
         need(record in PROVENANCE_RECORDS and part, f'IMPORT_PROVENANCE_REFERENCE_NOT_ALLOWED_HERE: provenance_references[{i}] (only the dialogue binding keeps historical references in this version)')
+        need(WHERE.match(d['where']) is not None, f'IMPORT_PROVENANCE_REFERENCE_PLACE_INVALID: provenance_references[{i}] (give keys and list indexes, for example dialogue_binding.history[2].closure)')
         need(not any(('.' + part + '.').startswith(a + '.') or ('.' + part).startswith(a + '[') for a in ACTIVE_BINDING_PARTS),
              f'IMPORT_PROVENANCE_REFERENCE_IN_AN_ACTIVE_PART: provenance_references[{i}] (the Studio reads entries and story_source; a reference there is a binding)')
         relative_record_path(d['path'], f'provenance_references[{i}].path'); need(is_hash(d['sha256']), f'IMPORT_HASH_INVALID: provenance_references[{i}]')
@@ -269,11 +276,11 @@ def _validate(folder):
 
     def resolve(ref, where, kept=False):
         need(isinstance(ref.get('path'), str) and is_hash(ref.get('sha256')), f'IMPORT_BINDING_INVALID: {where[:120]}')
-        p = ref['path']
-        if p == art['path'] and ref['sha256'] == art['sha256']: return  # the binding is its path and hash; other fields (dimensions, ...) are information
-        if p in page_files:
-            need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}'); return
-        d = provenance.get(where) if kept else None
+        p = ref['path']; d = provenance.get(where) if kept else None
+        if (p == art['path'] and ref['sha256'] == art['sha256']) or p in page_files:  # a binding is its path and hash; other fields (dimensions, ...) are information
+            need(d is None, f'IMPORT_PROVENANCE_REFERENCE_IS_A_PACKAGE_FILE: {where[:120]} names a file of the package, so it is a binding, not provenance (leave out the declaration)')
+            if p in page_files: need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}')
+            return
         need(d is not None, f'IMPORT_BINDING_NOT_IN_PACKAGE: {where[:120]} names a file the package does not contain under {page_file_path(pid, "<SHA256>", "<ext>")}'
                             + (' (a historical reference the Studio does not follow is declared under provenance_references)' if kept else ''))
         need((d['path'], d['sha256']) == (p, ref['sha256']), f'IMPORT_PROVENANCE_REFERENCE_DIFFERS: {where[:120]} does not hold the declared path and hash')
@@ -283,7 +290,9 @@ def _validate(folder):
         inner = maybe_json(f['bytes'], f['file'])
         need(inner is not BROKEN_JSON, f'IMPORT_JSON_INVALID: {f["file"][:80]} looks like JSON but is not (or gives a key twice)')
         for where, r in refs(inner, []) if inner is not None else []: resolve(r, f['file'] + where)
-    for where, r in refs(binding, []): resolve(r, 'dialogue_binding' + where, kept=not any(where == a or where.startswith((a + '.', a + '[')) for a in ACTIVE_BINDING_PARTS))
+    kept_refs = refs(binding, [])
+    need(len({w_ for w_, _ in kept_refs}) == len(kept_refs), 'IMPORT_BINDING_PLACE_AMBIGUOUS: two references in the dialogue binding have the same place (a key holds a dot or brackets)')
+    for where, r in kept_refs: resolve(r, 'dialogue_binding' + where, kept=not any(where == a or where.startswith((a + '.', a + '[')) for a in ACTIVE_BINDING_PARTS))
     for w_, d in sorted(provenance.items()): need(d['used'], f'IMPORT_PROVENANCE_REFERENCE_NOT_FOUND: {w_[:120]} holds no such reference')
 
     conversions = []

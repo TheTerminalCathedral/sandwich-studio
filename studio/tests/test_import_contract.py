@@ -221,9 +221,18 @@ class ImportContract(unittest.TestCase):
         src = {'path': 'LEGACY/SCRIPT.md', 'sha256': 'D' * 64}
         def case(name, decl, **binding):
             k = self.legacy_binding(self.pkg(name), **binding); k.extra['provenance_references'] = decl; return k.write()
-        for bad_path in ('C:/legacy/SCRIPT.md', '/legacy/SCRIPT.md', '../SCRIPT.md', 'Users/someone/SCRIPT.md', 'legacy\\SCRIPT.md', '//server/share/SCRIPT.md'):
+        bad = ('C:/legacy/SCRIPT.md', '/legacy/SCRIPT.md', '../SCRIPT.md', 'Users/someone/SCRIPT.md', 'legacy\\SCRIPT.md', '//server/share/SCRIPT.md', 'C:legacy/SCRIPT.md',
+               '~/SCRIPT.md', '$HOME/SCRIPT.md', '%USERPROFILE%/SCRIPT.md', 'Users./someone/SCRIPT.md', 'Documents and Settings/someone/SCRIPT.md', 'home/someone/x.md',
+               'a/./SCRIPT.md', 'a//SCRIPT.md', '.', 'con', 'legacy/aux.md', 'ＵＳＥＲＳ/someone/x.md')
+        for n, bad_path in enumerate(bad):
             with self.subTest(path=bad_path), self.assertRaisesRegex(ValueError, 'IMPORT_RECORDED_PATH_NOT_RELATIVE'):
-                ic.validate(case('path ' + str(len(bad_path)) + bad_path[:2].replace('/', 'x').replace(':', 'y').replace('.', 'z').replace('\\', 'w'), [dict(src, path=bad_path, where='dialogue_binding.source')], source=dict(src, path=bad_path)))
+                ic.validate(case(f'path {n}', [dict(src, path=bad_path, where='dialogue_binding.source')], source=dict(src, path=bad_path)))
+        ok = dict(src, path='LEGACY/SCRIPTS/')  # a folder: one trailing slash
+        ic.validate(case('folder', [dict(ok, where='dialogue_binding.source')], source=ok))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_PLACE_INVALID'): ic.validate(case('place', [dict(src, where='dialogue_binding.a b')], **{'a b': src}))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_PLACE_AMBIGUOUS'): ic.validate(case('ambiguous', [dict(src, where='dialogue_binding.a.b')], **{'a.b': src, 'a': {'b': src}}))
+        k = self.pkg('package file'); ref = k.page_file('NOTE.txt', b'synthetic note\n'); k = self.legacy_binding(k, source=ref); k.extra['provenance_references'] = [dict(ref, where='dialogue_binding.source')]
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_IS_A_PACKAGE_FILE'): ic.validate(k.write())
         b = json.loads(self.pkg('entries').binding); b['entries'][0]['source'] = src
         k = self.pkg('in entries'); k.binding = jb(b); k.extra['provenance_references'] = [dict(src, where='dialogue_binding.entries[0].source')]
         with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_IN_AN_ACTIVE_PART'): ic.validate(k.write())
