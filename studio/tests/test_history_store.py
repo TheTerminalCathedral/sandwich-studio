@@ -170,7 +170,7 @@ class HistoryStore(unittest.TestCase):
         k = self.pkg('empty'); self.refused(k.write(), 'HISTORY_PACKAGE_EMPTY')
         k = self.pkg('unknown field'); k.chain('C', 'P1'); k.extra['approve'] = True; self.refused(k.write(), 'IMPORT_MANIFEST_UNKNOWN_FIELD')
         k = self.pkg('path'); k.chain('C', 'P1'); k.evidence[0]['file'] = '../outside.json'; self.refused(k.write(), 'IMPORT_PATH_OUTSIDE_PACKAGE')
-        k = self.pkg('recorded'); k.chain('C', 'P1'); k.evidence[0]['recorded_path'] = 'C:/Users/someone/e.json'; self.refused(k.write(), 'IMPORT_RECORDED_PATH_NOT_RELATIVE')
+        k = self.pkg('recorded'); k.chain('C', 'P1'); k.evidence[0]['recorded_path'] = 'X:/library/e.json'; self.refused(k.write(), 'IMPORT_RECORDED_PATH_NOT_RELATIVE')
         k = self.pkg('same id'); k.chain('C', 'P1'); k.history.append(entry('C', 'OTHER', [('PAGE', 'P1')], 'x')); self.refused(k.write(), 'HISTORY_ID_INVALID_OR_DUPLICATE')
         k = self.pkg('label path'); k.chain('C', 'P1'); folder = k.write(); m = json.loads((folder / history.MANIFEST).read_text(encoding='utf-8')); m['source']['label'] = 'X:/old/comic'
         (folder / history.MANIFEST).write_bytes(jb(m)); self.refused(folder, 'IMPORT_SOURCE_LABEL_IS_A_PATH')
