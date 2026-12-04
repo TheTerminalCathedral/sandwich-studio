@@ -12,7 +12,7 @@ SCHEMA = 'SANDWICH_DECISION_REQUEST/v1'
 ID = re.compile(r'^DR-[0-9]{4}-[0-9A-F]{8}$')
 KINDS = {'PAGE_SELECT': 'approve this exact page version as SELECTED', 'PAGE_WITHDRAW': 'withdraw the active SELECTED approval', 'PAGE_FINAL': 'appoint this exact SELECTED page as FINAL',
          'STORY_APPOINT': 'appoint this story proposal as the project story source', 'WORK_ORDER_AUTHORIZE': 'authorize this work order', 'WORK_ORDER_ACCEPT': 'accept this work order result as a candidate',
-         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property'}
+         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT'}
 ATTESTATION = 'CONFIRMED_IN_A_NATIVE_WINDOW_FOR_THIS_EXACT_DECISION; a safeguard, not proof of identity'
 MAX_OPEN = 20
 
@@ -59,6 +59,12 @@ class Decisions:
             need(p['state'] == 'PROPOSED_NOT_APPOINTED', 'STORY_PROPOSAL_NOT_APPOINTABLE: ' + p['state'])
             return {'proposal_id': p['proposal_id'], 'title': p['manifest']['project_title'], 'draft': [p['manifest']['draft_id'], p['manifest']['handoff_version']], 'base_version': v['current'] and v['current']['version_id'],
                     'diff_sha256': ws.digest(p['diff']), 'consequences': p['consequences']}
+        if kind == 'DOCUMENT_APPOINT':
+            from . import documents as doc_mod
+            S = doc_mod.Store(self.w.root); doc = args.get('document'); m = S.document(doc); v = S.version(doc, args.get('version_id')); cur = S.current(doc)
+            need(not (cur and cur['version_id'] == v['version_id']), 'DOCUMENT_VERSION_ALREADY_CURRENT')
+            return {'document': doc, 'title': m['title'], 'type': m['type'], 'version_id': v['version_id'], 'label': v['label'], 'content_sha256': v['content_sha256'],
+                    'base_current': cur and cur['version_id'], 'pages_that_would_change': doc_mod.consequences(self.w.root, doc, v['version_id'])['pages_that_would_change']}
         if kind.startswith('WORK_ORDER_'):
             O = wo_mod.Orders(self.w); s = O.show(args.get('id')); allowed = {'WORK_ORDER_AUTHORIZE': ('PREPARED', 'REVIEWED'), 'WORK_ORDER_ACCEPT': ('VALIDATED',), 'WORK_ORDER_REJECT': ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED')}[kind]
             need(s['state'] in allowed, f"WORK_ORDER_STATE_IS_{s['state']}"); need(kind == 'WORK_ORDER_REJECT' or s['currentness']['current'], 'STALE_WORK_ORDER_SOURCE')
@@ -139,6 +145,9 @@ class Decisions:
         """After an error: may the story or the work order have moved all the same? (Pages say it themselves.)"""
         try:
             if k == 'STORY_APPOINT': c = story_mod.Store(self.w.root).current(); return (c and c['version_id']) != f['base_version']
+            if k == 'DOCUMENT_APPOINT':
+                from . import documents as doc_mod
+                c = doc_mod.Store(self.w.root).current(f['document']); return (c and c['version_id']) != f['base_current']
             if k.startswith('WORK_ORDER_'): return wo_mod.Orders(self.w).show(f['id'])['state'] in {'WORK_ORDER_AUTHORIZE': ('AUTHORIZED', 'EXECUTING'), 'WORK_ORDER_ACCEPT': ('ACCEPTED',), 'WORK_ORDER_REJECT': ('REJECTED',)}[k]
         except (OSError, ValueError, KeyError, TypeError): return True
         return False
@@ -151,6 +160,9 @@ class Decisions:
                                                               **{x: body.get(x) for x in ('approver', 'layout_reference', 'final_qa_reference')}}, 'HUMAN_UI')
         elif k == 'STORY_APPOINT': result = story_mod.Store(self.w.root).confirm(f['proposal_id'], f['base_version'], True, 'HUMAN_LOCAL_BROWSER_SESSION')
         elif k == 'LETTERING_UNLOCK': need(unlock is not None, 'UNLOCK_NOT_AVAILABLE'); result = unlock(f, rid)
+        elif k == 'DOCUMENT_APPOINT':
+            from . import documents as doc_mod
+            result = doc_mod.Store(self.w.root).appoint(f['document'], f['version_id'], f['base_current'], 'HUMAN_LOCAL_BROWSER_SESSION', rid)
         else:
             O = wo_mod.Orders(self.w); b = {'id': f['id'], 'order_sha256': f['order_sha256']}
             if k == 'WORK_ORDER_AUTHORIZE':

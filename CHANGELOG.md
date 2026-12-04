@@ -30,6 +30,18 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **Documents** (`studio/docs/DOCUMENTS.md`): versioned scene scripts, story bible, outline, scene and page maps, project
+  documents, notes and CANON documents.
+  - Every version is kept byte for byte; an edit is a new version. Line differences between versions.
+  - Only the HUMAN appoints a version as CURRENT, under Decisions (new decision `DOCUMENT_APPOINT`); the Studio's
+    **Documents** view reads, compares, saves an edit as a new version and asks to appoint.
+  - Import of existing versions (`SANDWICH_DOCUMENT_PACKAGE/v1`, the import contract's package rules); an imported CURRENT
+    label is recorded as an imported label, never as a new decision, and never replaces an appointment.
+  - Page maps are read from their table; a page can be linked to the script version its dialogue came from, and an
+    appointment shows exactly the pages whose dialogue would no longer match.
+  - Agent operations `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`,
+    `document.consequences`, `document.import_check`, `document.import`, `document.create`, `document.add_version`,
+    `document.link_page` (83 operations); commands `document import-check`, `import`, `list`, `show`, `diff`, `page-map`.
 - **History store** (`studio/docs/HISTORY-STORE.md`): a comic's earlier history kept as evidence in the project.
   - New commands `history import-check`, `history import` and `history show`, agent operations `history.import_check`,
     `history.import` and `history.show` (72 operations), and a read-only **History** view in the Studio.

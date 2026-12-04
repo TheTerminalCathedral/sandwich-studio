@@ -82,7 +82,7 @@ class Inventory(unittest.TestCase):
         served = set(re.findall(r"'([A-Z_]+)'", re.search(r'GEOMETRY = \(([^)]*)', ls).group(1) + re.search(r'EXPRESSIVE = \{([^}]*)', ls).group(1) + re.search(r'OPS\s*=\s*frozenset\(\[([^\]]*)', bf).group(1)))
         self.assertEqual(served | {'SET_LOCK', 'UNDO', 'REDO', 'EXPORT', 'GET_STATE', 'PREVIEW_COMPACT_BALLOON', 'APPLY_COMPACT_BALLOON'}, set(ed)); [self.assertIn('lettering.' + v, actions.OPS) for v in ed.values()]
         web = ''.join(p.read_text(encoding='utf-8') for p in (PRODUCT / 'sandwich_lettering/web').glob('*.js')); self.assertLessEqual(set(re.findall(r"act\('([A-Z_]+)'", web)), set(ed))
-        views = set(re.findall(r'data-view="(\w+)"', (PRODUCT / 'sandwich_studio/web/studio.html').read_text(encoding='utf-8'))); self.assertEqual(views, {'start', 'pages', 'story', 'masters', 'history', 'orders', 'decisions'})
+        views = set(re.findall(r'data-view="(\w+)"', (PRODUCT / 'sandwich_studio/web/studio.html').read_text(encoding='utf-8'))); self.assertEqual(views, {'start', 'pages', 'story', 'documents', 'masters', 'history', 'orders', 'decisions'})
 
     def test_every_operation_is_documented_and_no_operation_decides(self):
         doc = (PRODUCT / 'AGENT-ACTIONS.md').read_text(encoding='utf-8'); matrix = doc.split('## Every Studio action')[1]

@@ -80,6 +80,13 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `agent.journal` | What agents did in this project (append-only, hash-chained). | - |
 | `artwork.candidates` | Artwork files a page could use. | page* |
 | `decision.kinds` | What can be asked, and the arguments each kind needs. | - |
+| `document.consequences` | Which linked pages would no longer match their dialogue if this version were appointed. | document*, version_id* |
+| `document.diff` | The line differences between two versions of a document. | document*, from_version*, to_version* |
+| `document.import_check` | Check a document package (reads only; see docs/DOCUMENTS.md). | package* |
+| `document.list` | The documents of this project (scripts, story bible, outline, scene and page maps, notes, CANON) and their CURRENT versions. | - |
+| `document.page_map` | The pages of a page map document: page, scene, panels, script version and status per page. | document*, version_id |
+| `document.read` | The text of one version of a document (the CURRENT one when no version_id is given). | document*, version_id |
+| `document.show` | One document: every version with its label and source, and which one is CURRENT (and by what). | document* |
 | `decision.list` | Decision requests and their answers. | - |
 | `decision.show` | One decision request and its answer. | id* |
 | `doctor.run` | Check the installation and this project. | - |
@@ -135,6 +142,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `lettering.font_family` | Font family id (lettering.show: faces) of one balloon; without it: the default. | page*, state_hash*, revision*, balloon*, family |
 | `lettering.font_size` | Text size of one balloon in points (6-24); without it: the page default. | page*, state_hash*, revision*, balloon*, size_pt |
 | `lettering.layer` | Stacking: to FRONT, BACK, FORWARD or BACKWARD. | page*, state_hash*, revision*, balloon*, to* |
+| `document.link_page` | Record which scene-script version a page's dialogue came from (every dialogue line must be in it), so script changes show which pages they affect. | page*, document*, version_id* |
 | `lettering.lock` | Lock position, width, tail_tip, tail_attachment or body_scale. (Unlocking is a HUMAN decision: decision.request kind=LETTERING_UNLOCK.) | page*, state_hash*, revision*, balloon*, component* |
 | `lettering.move` | Move a balloon (points inside its panel). | page*, state_hash*, revision*, balloon*, x_pt*, y_pt* |
 | `lettering.redo` | Forward again. | page*, state_hash*, revision* |
@@ -156,6 +164,9 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `character.from_story` | Add the appointed story's missing characters. | - |
 | `page.add` | New page from artwork and dialogue of the appointed story. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign |
 | `history.import` | Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing. | package* |
+| `document.add_version` | Add a new version of a document from a text file (never in place; appoints nothing; then decision.request kind=DOCUMENT_APPOINT). | document*, file*, label*, base_version |
+| `document.create` | Create a new, empty document of a type (then document.add_version). | document*, type*, title*, language |
+| `document.import` | Import existing document versions byte for byte. An imported CURRENT label is recorded as an imported label; nothing is appointed by the HUMAN. | package* |
 | `page.import_existing` | Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence. | package* |
 | `reference.add` | Copy a reference image for a character. | character*, file* |
 | `story.import` | Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT). | package* |
@@ -173,7 +184,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, note |
+| `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, note |
 
 
 ## Every Studio action and how Codex reaches it
@@ -200,6 +211,10 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Story | read, differences, scene text, history | `story.show`, `story.read_file`, `story.validate` | both |
 | Story | Appoint this proposal | `decision.request` | HUMAN decides; agent asks |
 | Masters | look | `masters.list` | both |
+| Documents | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
+| Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
+| Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |
+| Pages | link a page to the script version its dialogue came from | `document.link_page` | agent |
 | History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
 | Work orders | Prepare, with result language | `workorder.prepare` | both |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
@@ -223,6 +238,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | command line | import a story, characters, references, pages | `story.import`, `character.add`, `character.from_story`, `reference.add`, `page.add` | agent; HUMAN on the command line |
 | command line | import an existing lettering page from an import package (`docs/IMPORT-CONTRACT.md`) | `page.import_check`, `page.import_existing` | agent; HUMAN on the command line |
 | command line | keep a comic's earlier history as evidence (`docs/HISTORY-STORE.md`) | `history.import_check`, `history.import`, `history.show` | agent; HUMAN on the command line |
+| command line | import existing document versions, create documents (`docs/DOCUMENTS.md`) | `document.import_check`, `document.import`, `document.create` | agent; HUMAN on the command line |
 | command line | start, submit, validate a work order | `workorder.start`, `workorder.submit`, `workorder.validate` | agent |
 | command line | upgrade | `upgrade.preflight`, upgrade.verify; the rest: `UPGRADE.md` | HUMAN says yes |
 | engine | balloon style, text size, font, project language, journal | `lettering.balloon_style`, `lettering.font_size`, `lettering.font_family`, `project.set_language`, `agent.journal` | agent (no button yet) |
