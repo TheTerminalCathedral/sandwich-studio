@@ -65,6 +65,7 @@ def _validate(folder):
     src = ic.keys(m['source'], ('label', 'tool'), what='source'); ic.text(src['label'], 'source.label', 120); ic.text(src['tool'], 'source.tool', 120)
     need(not any(x in src['label'] + src['tool'] for x in ('/', '\\', ':')), 'IMPORT_SOURCE_LABEL_IS_A_PATH: name the source, not where it is')
     need(isinstance(m['characters'], list) and 0 < len(m['characters']) <= 500, 'MASTER_PACKAGE_INVALID: characters')
+    import_id = 'MAS_' + ic.sha(pkg.manifest_bytes)[:24]
     chars, seen = [], set()
     for i, c in enumerate(m['characters']):
         what = f'characters[{i}]'; ic.keys(c, ('id', 'name', 'files'), ('role', 'description'), what)
@@ -78,10 +79,11 @@ def _validate(folder):
             data = pkg.bound({'file': f['file'], 'sha256': f['sha256']}, fw); img, fmt, _ = authoring.read_image_bytes(data, MAX_IMAGE); authoring.upright(img)
             if 'recorded_path' in f: ic.relative_record_path(f['recorded_path'], f'{fw}.recorded_path')
             e = entry('assets/masters/' + ic.sha(img) + authoring.ART_TYPES[fmt], ic.sha(img), f['role'], f.get('label'), f.get('status'), f.get('authority'))
+            if 'authority' in e: e['authority'].update(import_id=import_id, package_source=f"{src['label']} ({src['tool']})")  # which import said so, not only what it said
             files.append({'entry': e, 'bytes': img, 'format': fmt, 'name': Path(f['file']).name, 'recorded_path': f.get('recorded_path')})
         need(len({json.dumps(x['entry'], sort_keys=True) for x in files}) == len(files), f'MASTER_FILE_DUPLICATE: {what}')
         chars.append({'id': c['id'], 'name': c['name'], 'role': c.get('role'), 'description': c.get('description'), 'files': files})
-    return {'package': pkg, 'source': src, 'characters': chars, 'import_id': 'MAS_' + ic.sha(pkg.manifest_bytes)[:24]}
+    return {'package': pkg, 'source': src, 'characters': chars, 'import_id': import_id}
 
 
 def report(plan):
@@ -94,6 +96,7 @@ def import_masters(root, folder):
     w = authoring.open_project(root); plan = validate(folder); _, m = authoring._masters(w); out = []
     for c in plan['characters']:
         new = c['id'] not in m['masters']
+        need(new or m['masters'][c['id']]['name'] == c['name'], f"MASTER_CHARACTER_DIFFERS: {c['id']} is {m['masters'][c['id']]['name'] if not new else ''} in this comic, not {c['name']}; nothing was imported")
         if new: m['masters'][c['id']] = {'name': c['name'], 'role': c['role'] or '', 'description': c['description'] or '', 'assets': []}
         added = 0
         for f in c['files']:

@@ -48,7 +48,8 @@ class Masters(unittest.TestCase):
                 self.assertEqual((got[role]['sha256'], got[role]['actual_sha256']), (H(data[(cid, role)]), H(data[(cid, role)])), 'byte for byte')
                 self.assertEqual(H((self.proj / got[role]['path']).read_bytes()), H(data[(cid, role)]))
             self.assertEqual(cat[cid]['roles'], [{'role': 'CANDIDATE', 'status': 'CANDIDATE', 'files': 1}, {'role': 'DESIGN', 'status': 'APPROVED', 'files': 1}, {'role': 'IDENTITY', 'status': 'APPROVED', 'files': 1}])
-            self.assertEqual(got['IDENTITY']['authority'], {'by': 'IMPORTED_LABEL', 'label_source': 'registry says APPROVED (synthetic)', 'decision_ref': 'D-4 (synthetic)'})
+            a = got['IDENTITY']['authority']; self.assertEqual({k: a[k] for k in ('by', 'label_source', 'decision_ref', 'import_id')}, {'by': 'IMPORTED_LABEL', 'label_source': 'registry says APPROVED (synthetic)', 'decision_ref': 'D-4 (synthetic)', 'import_id': r['import_id']})
+            self.assertEqual(a['package_source'], 'Synthetic older tool (test fixture)', 'which import said so is kept')
         after = json.loads((self.proj / 'sources/masters/MASTERS.json').read_text(encoding='utf-8'))
         for k, v in before['masters'].items(): self.assertEqual(after['masters'][k], v, 'existing characters are not changed')
         w = ws.Workspace(self.proj); self.assertEqual(decisions.Decisions(w, approvals.Approvals(w)).list(), [], 'no decision is made')
@@ -75,6 +76,9 @@ class Masters(unittest.TestCase):
         bad = package(self.tmp / 'bad', [('EVE', [('id', png('black'), {'role': 'IDENTITY', 'status': 'APPROVED'})])])
         self.assertIn('MASTER_STATUS_NEEDS_ITS_SOURCE', agent(self.proj, 'master.import_check', ok=False, package=str(bad)))
         bad = package(self.tmp / 'bad2', [('EVE', [('id', b'not an image', {'role': 'IDENTITY'})])]); self.assertIn('IMAGE', agent(self.proj, 'master.import_check', ok=False, package=str(bad)))
+        pk = package(self.tmp / 'other', [('DORA', [('id', png('black'), dict({'role': 'IDENTITY'}, **APPROVED))])]); man = json.loads((pk / mm.MANIFEST).read_text()); man['characters'][0]['name'] = 'Somebody Else'
+        (pk / mm.MANIFEST).write_text(json.dumps(man)); self.assertIn('MASTER_CHARACTER_DIFFERS', agent(self.proj, 'master.import', ok=False, project_id=PID, package=str(pk)))
+        self.assertEqual(sorted(a.get('role') or '' for a in next(m for m in self.catalog()['masters'] if m['id'] == 'DORA')['assets']), ['', 'DESIGN', 'LOOK'], 'nothing was added to Dora')
 
     def test_an_upgrade_still_accepts_the_extended_catalog(self):
         before = (self.proj / 'sources/masters/MASTERS.json').read_bytes()

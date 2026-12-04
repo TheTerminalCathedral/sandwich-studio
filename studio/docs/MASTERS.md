@@ -14,7 +14,7 @@ character's file may carry:
 | `role` | what the file is for, in capitals: for example `IDENTITY`, `DESIGN`, `GENERATION`, `LOOK`, `CANDIDATE` |
 | `label` | a name for it |
 | `status` | `CANDIDATE`, `SELECTED` or `APPROVED` |
-| `authority` | for `SELECTED` and `APPROVED`: `{by: IMPORTED_LABEL, label_source, decision_ref?}`, where that status came from |
+| `authority` | for `SELECTED` and `APPROVED`: `{by: IMPORTED_LABEL, label_source, decision_ref?, import_id, package_source}`: what the import said, and which import said it |
 
 A file without a role is a plain reference, as before.
 
@@ -43,7 +43,9 @@ A file without a role is a plain reference, as before.
 ```
 
 - Images are checked like every other image (format, size, upright) and stored byte for byte in `assets/masters/`.
-- A character that exists keeps its name and description; only new file entries are added. Importing again adds nothing.
+- A character that exists keeps its name and description; only new file entries are added, and a package that gives the
+  same id another name is refused. Importing again adds nothing.
+- The Masters view warns about a `SELECTED` or `APPROVED` entry without an imported label (one written by hand).
 - `status` is `CANDIDATE` by default; `SELECTED` or `APPROVED` needs `authority`.
 
 ## Limits of this version

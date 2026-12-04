@@ -213,7 +213,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Story | read, differences, scene text, history | `story.show`, `story.read_file`, `story.validate` | both |
 | Story | Appoint this proposal | `decision.request` | HUMAN decides; agent asks |
 | Masters | look | `masters.list` | both |
-| Masters | import characters and their files with roles; add a reference as a CANDIDATE for a role | `master.import`, `reference.add` | agent; SELECTED and APPROVED come only from an import, as imported labels |
+| Masters | import characters and their files with roles; add a reference as a CANDIDATE for a role | `master.import_check`, `master.import`, `reference.add` | agent; SELECTED and APPROVED come only from an import, as imported labels |
 | Documents | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
 | Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
 | Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |
