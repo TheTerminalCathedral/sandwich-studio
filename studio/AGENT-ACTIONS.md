@@ -79,6 +79,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 |---|---|---|
 | `agent.journal` | What agents did in this project (append-only, hash-chained). | - |
 | `artwork.candidates` | Artwork files a page could use. | page* |
+| `authority.list` | The dialogue extension, dialogue successor and artwork successor records of this project, and what they name. | - |
 | `decision.kinds` | What can be asked, and the arguments each kind needs. | - |
 | `decision.list` | Decision requests and their answers. | - |
 | `decision.show` | One decision request and its answer. | id* |
@@ -131,11 +132,12 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `artwork.replace` | Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. | page*, candidate*, state_hash*, revision*, preview_digest* |
+| `artwork.replace` | Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. Writes no artwork successor: only the HUMAN replacement in the Studio is an acceptance. | page*, candidate*, state_hash*, revision*, preview_digest* |
 | `document.link_page` | Record which scene-script version a page's dialogue came from (every dialogue line must be in it), so script changes show which pages they affect. | page*, document*, version_id* |
 | `editor.close` | Close the lettering editor (every edit is already saved). | - |
 | `editor.open` | Open the lettering editor for a page so the HUMAN can look and edit. | page* |
 | `editor.restart` | Restart the lettering editor this Studio started. | page* |
+| `extension.create` | Record new dialogue lines for a page after its script (DIALOGUE_EXTENSION/v1), authorized by a document whose CURRENT version the HUMAN appointed and that names the page and quotes each line. The script is never rewritten; no page appoints the record. | page*, file*, authorization* |
 | `lettering.apply_compact` | Apply exactly the previewed compact proposal. | page*, state_hash*, revision*, balloon*, proposal_hash* |
 | `lettering.balloon_style` | NORMAL, JAGGED or WHISPER. | page*, state_hash*, revision*, balloon*, style* |
 | `lettering.body_scale` | Set the body size (90-120 %). | page*, state_hash*, revision*, balloon*, percent* |
@@ -155,6 +157,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `lettering.undo` | Back to the previous revision. | page*, state_hash*, revision* |
 | `page.prepare_review` | Prepare an immutable review version of the current draft (needs a saved preview). Not an approval. | page*, state_hash*, revision* |
 | `project.set_language` | Set the content language of this project (a tag such as en, fr, pt-BR) for results people read. | language* |
+| `successor.create_artwork` | Record that the current artwork of a page succeeds an earlier one (ARTWORK_SUCCESSOR/v1), accepted in a document whose CURRENT version the HUMAN appointed and that names the page, both artworks and any kept extension. Approves no dialogue, regions or lettering; may name an extension made against the earlier artwork. | page*, parent_sha256*, authorization*, extension |
+| `successor.create_dialogue` | Record the revised dialogue of a page as a whole (DIALOGUE_SUCCESSOR/v1), authorized by a document whose CURRENT version the HUMAN appointed and that names the page, quotes each new or changed line and names each removed one. The script and the page stay as they are. | page*, file*, authorization* |
 
 **IMPORT_SOURCE**
 
@@ -218,6 +222,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
 | Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |
 | Pages | link a page to the script version its dialogue came from | `document.link_page` | agent |
+| Pages | records of added lines, a revised dialogue or a successor artwork, from a document the HUMAN appointed (`docs/SUCCESSORS.md`) | `extension.create`, `successor.create_dialogue`, `successor.create_artwork`, `authority.list` | agent; the authority is the HUMAN's appointed document; no page appoints a record |
 | History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
 | Work orders | Prepare, with result language | `workorder.prepare` | both |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
