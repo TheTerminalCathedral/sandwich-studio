@@ -37,7 +37,10 @@ Decisions are kept in the draft state, under `lettering_review_decisions`:
   change. When an earlier finding of the same kind goes away, the later ones get new ids, and their decisions are
   carried or shown as stale until the HUMAN looks at them again; none is shown as kept.
 - The **fingerprint** is a digest of the finding as it is now, of the balloons it names and of the rest of the page
-  except other balloons. A different fingerprint makes the decision stale.
+  except other balloons. A different fingerprint makes the decision stale. Font size and family overrides are kept for
+  the whole page in one place, so changing them for any balloon makes every decision of the page stale.
+- A decision of the HUMAN whose finding has gone away (the balloon was moved clear, for example) matches no finding
+  any more and is listed with the carried ones.
 - A decision counts only when **this draft's history** shows the HUMAN made it in the editor, with that id and
   fingerprint. Any other entry is **carried**: one that came with an imported page, was recorded by an earlier checker,
   or was written by hand. Carried entries are kept unchanged, listed in the editor and never shown as kept. The HUMAN
