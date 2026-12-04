@@ -40,18 +40,24 @@ class Runs(unittest.TestCase):
         agent(self.proj, 'workorder.submit', id=wid, result=out); agent(self.proj, 'workorder.validate', id=wid); return wid
 
     def test_attempts_are_added_beside_each_other_and_never_overwritten(self):
+        page_files = sorted(p.name for p in (self.proj / f'pages/{P}').iterdir())
         run = agent(self.proj, 'run.create', page=P, label='page 1 art', purpose='synthetic')['run_id']
         w1, w2 = self.order(), self.order()
         a1 = agent(self.proj, 'run.add_attempt', page=P, run=run, work_order=w1); a2 = agent(self.proj, 'run.add_attempt', page=P, run=run, work_order=w2, note='second try')
         self.assertEqual((a1['attempt'], a2['attempt']), (1, 2))
+        self.assertIn('WORK_ORDER_ALREADY_IN_THIS_RUN', agent(self.proj, 'run.add_attempt', ok=False, page=P, run=run, work_order=w1))
+        self.assertEqual(sorted(p.name for p in (self.proj / f'pages/{P}').iterdir()), page_files, 'archiving changes no page')
         s = agent(self.proj, 'run.show', page=P, run=run); self.assertEqual(s['problems'], []); self.assertEqual([a['n'] for a in s['attempts']], [1, 2])
         self.assertEqual(s['attempts'][1]['previous'], s['attempts'][0]['attempt_sha256'], 'each attempt names the one before it')
         roles = {f['role'] for f in s['attempts'][0]['files']}; self.assertEqual(roles, {'WORK_ORDER', 'RECEIPT', 'ART'})
+        ev = next(f for f in s['attempts'][0]['files'] if f['file'] == 'work-order/events/0001.json')
+        self.assertEqual(ev['sha256'], H((self.proj / 'reviews/work-orders' / w1 / 'events/0001.json').read_bytes()), 'the journal\'s own files, byte for byte')
+        p2 = self.proj / 'sources/runs' / P / run / 'attempts/0002/ATTEMPT.json'; good = p2.read_bytes(); a = json.loads(good); a['files'][0]['role'] = 'HUMAN_APPROVAL'; p2.write_text(json.dumps(a), encoding='utf-8')
+        self.assertTrue(any('ATTEMPT_DOES_NOT_FIT_ITS_RUN' in p for p in agent(self.proj, 'run.show', page=P, run=run)['problems']), 'a HUMAN approval put into a Studio attempt is found'); p2.write_bytes(good)
         art = next(f for f in s['attempts'][0]['files'] if f['role'] == 'ART'); d = self.proj / 'sources/runs' / P / run / 'attempts/0001/files'
         self.assertEqual(H((d / art['file']).read_bytes()), art['sha256'])
         (d / art['file']).write_bytes(b'changed'); self.assertTrue(any('ATTEMPT_FILE_CHANGED' in p for p in agent(self.proj, 'run.show', page=P, run=run)['problems']), 'a change is found')
-        self.assertIn('RUN_DAMAGED', agent(self.proj, 'run.add_attempt', ok=False, page=P, run=run, work_order=w1), 'nothing is added to a damaged run')
-        before = sorted(p.name for p in (self.proj / f'pages/{P}').iterdir()); self.assertEqual(sorted(p.name for p in (self.proj / f'pages/{P}').iterdir()), before)
+        self.assertIn('RUN_DAMAGED', agent(self.proj, 'run.add_attempt', ok=False, page=P, run=run, work_order=self.order()), 'nothing is added to a damaged run')
 
     def test_an_imported_run_keeps_its_hashes_and_is_read_only(self):
         art1, art2, qa, ok = picture(color=(10, 20, 30)), picture(color=(30, 20, 10)), b'QA: tail too long\n', b'HUMAN: approved try 2 (synthetic)\n'
@@ -64,7 +70,11 @@ class Runs(unittest.TestCase):
         self.assertIn('RUN_IS_IMPORTED_HISTORY', agent(self.proj, 'run.add_attempt', ok=False, page=P, run=rid, work_order=self.order()))
         self.assertEqual(agent(self.proj, 'run.import', package=pk)['runs'][0].get('skipped'), 'already imported')
         self.assertEqual(len(agent(self.proj, 'run.list', page=P)['runs']), 1)
+        self.assertEqual(s['run']['import']['imported_by'], 'AGENT', 'who imported it is kept')
         bad = package(self.tmp / 'bad', [('x', [[('VERDICT', 'a.png', art1)]])]); self.assertIn('ATTEMPT_ROLE_INVALID', agent(self.proj, 'run.import_check', ok=False, package=bad))
+        dup = package(self.tmp / 'dup', [('y', [[('ART', 'a.png', art1)]])]); m = json.loads((dup / rm.MANIFEST).read_text(encoding='utf-8'))
+        m['runs'][0]['attempts'][0]['files'].append(dict(m['runs'][0]['attempts'][0]['files'][0], name='a.png')); (dup / rm.MANIFEST).write_text(json.dumps(m), encoding='utf-8')
+        self.assertIn('ATTEMPT_FILE_NAME_INVALID', agent(self.proj, 'run.import_check', ok=False, package=dup), 'what would fail on import fails the check')
         w = ws.Workspace(self.proj); from sandwich_studio import decisions, approvals
         self.assertEqual(decisions.Decisions(w, approvals.Approvals(w)).list(), [], 'an imported HUMAN approval document is no Studio decision')
 
@@ -75,6 +85,8 @@ class Runs(unittest.TestCase):
         agent(self.proj, 'document.create', document='ORDER_2', type='NOTE', title='HUMAN order'); v = agent(self.proj, 'document.add_version', document='ORDER_2', file=o, label='order')['version_id']
         p = agent(self.proj, 'artwork.preview_replacement', page=P, candidate=c); args = dict(page=P, candidate=c, state_hash=p['head'], revision=p['revision'], preview_digest=p['preview_digest'])
         self.assertIn('AUTHORIZATION_NOT_APPOINTED_BY_THE_HUMAN', agent(self.proj, 'artwork.replace', ok=False, authorization='ORDER_2', **args), 'an authorization that does not hold refuses the replacement')
+        o.write_text(f'The HUMAN authorizes Codex to replace the artwork of {P}: {new[:12]} becomes {old["sha256"][:12]}.\n', encoding='utf-8'); rv = agent(self.proj, 'document.add_version', document='ORDER_2', file=o, label='reversed')['version_id']; appoint(self.proj, 'ORDER_2', rv)
+        self.assertIn('before the new one', agent(self.proj, 'artwork.replace', ok=False, authorization='ORDER_2', **args), 'an order for the other direction does not authorize this one')
         appoint(self.proj, 'ORDER_2', v); r = agent(self.proj, 'artwork.replace', authorization='ORDER_2', **args)
         rec = json.loads((self.proj / r['artwork_successor']['path']).read_bytes())
         self.assertEqual((rec['parent_source_sha256'], rec['new_source']['sha256'], rec['acceptance_document']['document']), (old['sha256'], new, 'ORDER_2'))

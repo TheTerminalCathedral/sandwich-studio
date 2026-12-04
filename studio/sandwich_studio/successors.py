@@ -80,17 +80,19 @@ def _quoted(line, text):
     return any(a + t + b in flat for a, b in QUOTES)
 
 
-def authorization(w, document, page, names=(), lines=(), ids=()):
+def authorization(w, document, page, names=(), lines=(), ids=(), ordered=False):
     """The HUMAN authorization document: the CURRENT version of a project document, appointed by the HUMAN in the Studio,
     that names exactly what it authorizes: the page, every given name (an artwork or record hash, its first 12
-    characters are enough), every entry id in `ids` (a removed line), and every dialogue line, word for word and in
-    quotes. Returns (reference to its exact bytes, what it is)."""
+    characters are enough; with `ordered`, the earlier artwork before the new one), every entry id in `ids` (a removed
+    line), and every dialogue line, word for word and in quotes. Returns (reference to its exact bytes, what it is)."""
     s = documents.Store(w.root); cur = s.current(document)
     need(cur is not None and cur.get('by') == 'HUMAN_DECISION', f'AUTHORIZATION_NOT_APPOINTED_BY_THE_HUMAN: {document} has no CURRENT version that the HUMAN appointed in the Studio (an imported label is not one; the HUMAN can confirm it)')
     v = s.version(document, cur['version_id']); rel = f"sources/documents/{document}/versions/{v['version_id']}/{v['file']}"
     data = (w.root / rel).read_bytes(); need(sha(data) == v['content_sha256'], 'AUTHORIZATION_DOCUMENT_CHANGED'); text = documents.text_of(data, document)
     need(_word(page, text), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name the page {page}')
     for n in names: need(_word(n[:12], text.upper()) or n.upper() in text.upper(), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name {n[:12]}')
+    if ordered and len(names) >= 2:
+        up = text.upper(); need(up.find(names[0][:12].upper()) < up.find(names[1][:12].upper()), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} must name the earlier artwork {names[0][:12]} before the new one {names[1][:12]}')
     for i in ids: need(_word(i, text), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name the removed line {i}')
     gone = [x['entry_id'] for x in lines if not _quoted(x['text'], text)]
     need(not gone, f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not quote the line(s) ' + ', '.join(gone)[:300])
@@ -169,7 +171,7 @@ def create_artwork_successor(w, page, parent_sha256, document, evidence=(), exte
     need(isinstance(parent_sha256, str) and SHA.match(parent_sha256) is not None and parent_sha256 != art['sha256'], 'ARTWORK_SUCCESSOR_PARENT_INVALID: the sha256 of the earlier artwork, not the current one')
     ev = [_bound(w, e, 'ARTWORK_SUCCESSOR_EVIDENCE') for e in evidence]
     ext = None if extension is None else _bound(w, extension, 'DIALOGUE_EXTENSION')
-    auth, about = authorization(w, document, page, names=[parent_sha256, art['sha256']] + ([ext['sha256']] if ext else []))
+    auth, about = authorization(w, document, page, names=[parent_sha256, art['sha256']] + ([ext['sha256']] if ext else []), ordered=True)
     rec = successor_record(art, parent_sha256, auth, ev, ext, retained or [], about)
     return _check_successor(w, d, base, art, rec)
 
@@ -204,7 +206,7 @@ def for_replacement(w, page, previous, new_state, check, decision, provenance):
     d, _, base, _ = _page(w, page); art = new_state['registration']['source']; auth = about = None
     if provenance.get('actor') != 'HUMAN':
         if not provenance.get('authorization'): return None
-        auth, about = authorization(w, provenance['authorization'], page, names=[previous['sha256'], art['sha256']])
+        auth, about = authorization(w, provenance['authorization'], page, names=[previous['sha256'], art['sha256']], ordered=True)
     acc = put(w, 'ARTWORK_ACCEPTANCE', {'schema': ACCEPTANCE, 'page': page, 'decision': decision, 'phrase': check['phrase'], 'from': previous, 'to': art,
                                         'actor': provenance.get('actor'), 'channel': provenance.get('channel'), 'preview_digest': check['preview_digest'],
                                         **({'carried_out_by': 'AGENT', 'authorization': auth, 'authorization_document': about} if auth else {}),

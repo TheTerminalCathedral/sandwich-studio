@@ -78,6 +78,8 @@ class Successors(unittest.TestCase):
         self.assertIn('PARENT_INVALID', agent(self.proj, 'successor.create_artwork', ok=False, page=P, parent_sha256=auto['new_source']['sha256'], authorization='ORDER_1'))
         self.assertIn('AUTHORIZATION_DOES_NOT_NAME_IT', agent(self.proj, 'successor.create_artwork', ok=False, page=P, parent_sha256=old['sha256'], authorization='ORDER_1', extension=ext['path']), 'the order must name both artworks and the extension')
         self.order(f"The HUMAN accepts for PAGE_001: artwork {auto['new_source']['sha256'][:12]} succeeds {old['sha256'][:12]}; keep extension {ext['sha256'][:12]}.\n")
+        self.assertIn('before the new one', agent(self.proj, 'successor.create_artwork', ok=False, page=P, parent_sha256=old['sha256'], authorization='ORDER_1', extension=ext['path']), 'the earlier artwork is named first')
+        self.order(f"The HUMAN accepts for PAGE_001: artwork {old['sha256'][:12]} is succeeded by {auto['new_source']['sha256'][:12]}; keep extension {ext['sha256'][:12]}.\n")
         s = agent(self.proj, 'successor.create_artwork', page=P, parent_sha256=old['sha256'], authorization='ORDER_1', extension=ext['path'])['record']
         got = dx.expected(self.state_with(panel_dialogue_extension=ext, art_rebind_authority=s), self.proj, self.proj / f'pages/{P}', self.base)
         self.assertEqual(got[-1]['text'], 'Wait for me!', 'through the successor that names it, the extension is valid again')

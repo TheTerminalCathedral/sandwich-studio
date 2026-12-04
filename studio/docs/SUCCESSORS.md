@@ -18,8 +18,9 @@ The appointed version must **name what it authorizes**, so that one order cannot
 - for an extension, every new line, word for word and in quotes (`"…"`, `“…”` or `'…'`); for a dialogue successor,
   every line that is new or changed in the same way, and the entry id of every line it removes;
 - the panel of a new line must be a panel of the page;
-- for an artwork successor, the earlier and the new artwork (their sha256, the first 12 characters are enough) and the
-  extension it keeps, if any.
+- for an artwork successor, the earlier and then the new artwork (their sha256, the first 12 characters are enough; the
+  earlier one first, so that an order for one direction does not authorize the other) and the extension it keeps, if
+  any.
 
 The Studio checks what an order **names**, not what it **says**: an order reading "do NOT add "Run!"" still names that
 line. Appointing the order is the HUMAN's authorization, so the HUMAN reads it before appointing it.

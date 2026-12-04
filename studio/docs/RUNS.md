@@ -22,12 +22,17 @@ approval document of the past) or `OTHER`, with its sha256 and size.
   added to a run with a problem.
 - **From a work order.** A Studio attempt is archived from a work order of the page (`run.add_attempt`). It holds the
   order, its event journal, its result receipt and its result files, each checked again against the hashes recorded
-  when the result was submitted. An image result is `ART`; the notes of a review work order are `REVIEW`. An agent never
-  adds a HUMAN approval document.
+  when the result was submitted, and the journal's own event files byte for byte. An image result is `ART`; the notes of
+  a review work order are `REVIEW`. A work order is archived once its result was submitted (or it was rejected), and only
+  once per run. A Studio attempt never holds a HUMAN approval document; reading a run reports an attempt that does not
+  fit its run (a HUMAN approval in a Studio run, a Studio attempt in an imported run).
 - **Imported runs are read-only history.** `run.import_check` / `run.import` (CLI `runs import-check|import`) read a run
   package (`RUN_PACKAGE.json`, schema `SANDWICH_RUN_PACKAGE/v1`) with the package rules of the import contract
   (`IMPORT-CONTRACT.md`): files under `files/`, read once, hash-bound, no links. The files keep their bytes and hashes,
-  and no attempt is ever added to an imported run. Importing the same package again adds nothing.
+  and no attempt is ever added to an imported run. Importing the same package again adds nothing; a run that an
+  interrupted import left incomplete is reported, never completed or removed. The run records who imported it
+  (`imported_by`: the agent or the command line). A HUMAN approval document in a package is what the package says,
+  kept as imported evidence, whoever imported it.
 - **Nothing is decided.** Archiving changes no page, selects nothing and approves nothing. A HUMAN approval document in an
   imported run is evidence of the past, not a Studio decision.
 
@@ -45,5 +50,7 @@ file. On the command line: `runs list|show --project … --page …`.
 ## Limits of this version
 
 - Runs have no Studio view yet; the agent and the command line read them.
+- Like every local record, the archive is protected by checks, not by cryptography: a program running as the user
+  could still remove the newest attempt of a run, which leaves no gap to find.
 - Attempts are archived from work orders. The production work orders that make them (image generation, panel repair,
   normalization) come with the production pipeline work.
