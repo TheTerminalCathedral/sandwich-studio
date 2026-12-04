@@ -187,9 +187,15 @@ class HistoryStore(unittest.TestCase):
         self.assertTrue(any(q['question'].startswith('DRAFT_STATES_WITHOUT_SNAPSHOT') for q in r['open_questions']))
         self.assertEqual(history.view(root, 'PAGE:P1')['subjects'][0]['draft_histories'][0]['steps'], 3)
 
+    def test_revision_numbers_of_an_older_editor_are_kept_as_given(self):
+        # an older editor counted undo and redo steps differently: the chain is verified by its hashes, not its counters
+        k = self.pkg('counters'); self.drafts(k, line=lambda i, d: ({x: y for x, y in d.items() if x != 'base_revision'} | {'operation': 'UNDO', 'revision': 7}) if i == 1 else d)
+        e = next(x for x in k.evidence if x['id'] == 'HEAD'); p = k.dir / e['file']; h = json.loads(p.read_text(encoding='utf-8')); h['revision'] = 3; p.write_bytes(jb(h)); e['sha256'] = H(p.read_bytes())
+        self.assertEqual(history.validate(k.write())['draft_histories'][0]['steps'], 3)
+
     def test_a_broken_draft_history_is_refused(self):
         k = self.pkg('broken'); self.drafts(k, line=lambda i, d: dict(d, base_hash='C' * 64) if i == 2 else d); self.refused(k.write(), 'HISTORY_DRAFT_BROKEN')
-        k = self.pkg('gap'); self.drafts(k, line=lambda i, d: dict(d, base_revision=5) if i == 1 else d); self.refused(k.write(), 'HISTORY_DRAFT_REVISION_GAP')
+        k = self.pkg('no hash'); self.drafts(k, line=lambda i, d: {x: y for x, y in d.items() if x != 'new_hash'} if i == 1 else d); self.refused(k.write(), 'HISTORY_DRAFT_LINE_INVALID')
         k = self.pkg('snapshot'); self.drafts(k); e = next(x for x in k.evidence if x['id'] == 'S1'); p = k.dir / e['file']; p.write_bytes(jb({'page': 'P1', 'balloons': [{'id': 'B1', 'x': 99}]})); e['sha256'] = H(p.read_bytes())
         self.refused(k.write(), 'HISTORY_DRAFT_SNAPSHOT_NAME_DIFFERS')
         k = self.pkg('stranger'); self.drafts(k); k.drafts[0]['snapshots'].append(k.file('ALIEN', jb({'page': 'P9'})))

@@ -104,13 +104,15 @@ Any other order, a changed event, a broken link, a gap or another head is refuse
 {id, subject: {type, id}, history: evidence id, snapshots?: [evidence ids], head?, note?}
 ```
 
-The draft history is `history.jsonl` in the Studio's draft format: one JSON line per step with `base_hash`,
-`base_revision` and `new_hash`. The import replays it:
+The draft history is `history.jsonl` in the Studio's draft format: one JSON line per step with `base_hash` and
+`new_hash`. The import replays it:
 
-- **Line n starts at revision n - 1** and where line n - 1 ended (`base_hash` equals the previous `new_hash`).
+- **Each line starts where the line before it ended** (`base_hash` equals the previous `new_hash`). Revision numbers
+  (`base_revision`, `revision`, the head's `revision`) are kept as given and not used: older editors counted undo and redo
+  steps differently. The chain is verified by its hashes.
 - **Snapshots** are the states, each the digest of its canonical JSON. A snapshot must be a state the history
   reaches, and a snapshot with a `recorded_path` must be named by that digest.
-- **The head**, when given, names the last state at revision n + 1.
+- **The head**, when given, names the last state.
 - States without a snapshot in the package are an open question.
 
 ## The record

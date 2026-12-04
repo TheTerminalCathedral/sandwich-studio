@@ -116,8 +116,10 @@ def check_chain(c, evidence, ids, own_id, i):
 
 
 def check_draft(d, evidence, ids, own_id, i):
-    """A draft history in the Studio's draft format: `history.jsonl` lines {base_hash, base_revision, new_hash, ...},
-    line n starting at revision n - 1 where line n - 1 ended; snapshots named by the digest of their canonical JSON."""
+    """A draft history in the Studio's draft format: `history.jsonl` lines {base_hash, new_hash, ...}, each starting where
+    the line before it ended; snapshots named by the digest of their canonical JSON. The chain is verified by its hashes;
+    revision numbers (`base_revision`, `revision`, the head's `revision`) are kept as given, because older editors counted
+    undo and redo steps differently."""
     what = f'draft_histories[{i}]'
     ic.keys(d, ('id', 'subject', 'history'), ('snapshots', 'head', 'note'), what); own_id(d['id'], what); subject = _subject(d['subject'], what + '.subject')
     if 'note' in d: ic.text(d['note'], f'{what}.note')
@@ -129,8 +131,7 @@ def check_draft(d, evidence, ids, own_id, i):
     steps = []
     for n, line in enumerate(lines):
         v = ic.json_of(line.encode('utf-8'), f'{what} line {n + 1}')
-        need(isinstance(v, dict) and ws.is_hash(v.get('base_hash')) and ws.is_hash(v.get('new_hash')) and type(v.get('base_revision')) is int, f'HISTORY_DRAFT_LINE_INVALID: {what} line {n + 1}')
-        need(v['base_revision'] == n, f'HISTORY_DRAFT_REVISION_GAP: {what} line {n + 1} starts at revision {v["base_revision"]}, expected {n}')
+        need(isinstance(v, dict) and ws.is_hash(v.get('base_hash')) and ws.is_hash(v.get('new_hash')), f'HISTORY_DRAFT_LINE_INVALID: {what} line {n + 1} needs base_hash and new_hash')
         need(not steps or v['base_hash'] == steps[-1]['new_hash'], f'HISTORY_DRAFT_BROKEN: {what} line {n + 1} does not start where line {n} ended')
         steps.append({'base_hash': v['base_hash'], 'new_hash': v['new_hash']})
     snaps = {}
@@ -145,7 +146,7 @@ def check_draft(d, evidence, ids, own_id, i):
     head = None
     if 'head' in d:
         _, hv = _json_evidence(evidence, d['head'], f'{what}.head')
-        need(isinstance(hv, dict) and hv.get('hash') == steps[-1]['new_hash'] and hv.get('revision', len(steps) + 1) == len(steps) + 1, f'HISTORY_DRAFT_HEAD_DIFFERS: {what}')
+        need(isinstance(hv, dict) and hv.get('hash') == steps[-1]['new_hash'], f'HISTORY_DRAFT_HEAD_DIFFERS: {what} head does not name the last state of the history')
         head = d['head']
     return {'id': d['id'], 'subject': subject, 'history': d['history'], 'head': head, 'steps': len(steps), 'states': len(set(named)), 'first': steps[0]['base_hash'], 'last': steps[-1]['new_hash'],
             'snapshots': len(snaps), 'states_without_snapshot': len(set(named) - set(snaps)), 'note': d.get('note'), 'verified': True}
