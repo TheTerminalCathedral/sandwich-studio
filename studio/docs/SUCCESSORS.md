@@ -21,6 +21,9 @@ The appointed version must **name what it authorizes**, so that one order cannot
 - for an artwork successor, the earlier and the new artwork (their sha256, the first 12 characters are enough) and the
   extension it keeps, if any.
 
+The Studio checks what an order **names**, not what it **says**: an order reading "do NOT add "Run!"" still names that
+line. Appointing the order is the HUMAN's authorization, so the HUMAN reads it before appointing it.
+
 A later appointment of the same document does not revoke a record already made: records are history. `authority.list`
 shows, for each record, whether its authorization version is still CURRENT (`authorization_still_current`).
 
