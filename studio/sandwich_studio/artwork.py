@@ -77,7 +77,7 @@ def apply(w, page_id, body, node=None, provenance=None):
         need(body.get('expected_state_hash') == p['head'] and body.get('expected_revision') == p['revision'] and body.get('preview_digest') == p['preview_digest'], 'PREVIEW_IS_STALE: look at the preview again')
         decision = ws.digest({'schema': 'SANDWICH_ARTWORK_REPLACEMENT_DECISION/v1', 'project_id': w.config['project_id'], 'page': page_id, 'preview_digest': p['preview_digest'], 'confirmation': PHRASE})
         candidate_file(w, p['candidate']); prov = provenance or {'actor': 'HUMAN', 'property': 'registration.source', 'channel': 'HUMAN_LOCAL_BROWSER_SESSION'}
-        from . import successors  # WP05: every replacement leaves an ARTWORK_SUCCESSOR/v1 record (evidence, retained regions); the page does not appoint it
+        from . import successors  # WP05: a HUMAN replacement leaves an ARTWORK_SUCCESSOR/v1 record (evidence, retained regions); an agent's leaves none; the page appoints none
         succ = successors.for_replacement(w, page_id, p['current'], state, p, decision, prov)
         q = {'operation': 'REPLACE_ARTWORK', 'source': state['registration']['source'], 'previous_source': p['current'], 'base_hash': p['head'], 'revision': p['revision'], 'decision': decision, **({'artwork_successor': succ} if succ else {})}
         nh = commit_state(w, page_id, p['head'], p['revision'], state, q, prov)

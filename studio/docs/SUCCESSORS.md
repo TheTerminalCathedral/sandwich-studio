@@ -14,8 +14,10 @@ bytes. An agent can write a version of the order; only the HUMAN appoints it.
 
 The appointed version must **name what it authorizes**, so that one order cannot stand for another:
 
-- the page id (for example `PAGE_004`);
-- for an extension, every new line, word for word; for a dialogue successor, every line that is new or changed;
+- the page id, as a whole word (for example `PAGE_004`; `PAGE_0040` does not name it);
+- for an extension, every new line, word for word and in quotes (`"…"`, `“…”` or `'…'`); for a dialogue successor,
+  every line that is new or changed in the same way, and the entry id of every line it removes;
+- the panel of a new line must be a panel of the page;
 - for an artwork successor, the earlier and the new artwork (their sha256, the first 12 characters are enough) and the
   extension it keeps, if any.
 

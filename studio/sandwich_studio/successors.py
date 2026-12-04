@@ -66,18 +66,34 @@ def _kept_if_valid(w, kind, record, check):
     return ref
 
 
-def authorization(w, document, page, names=(), lines=()):
+QUOTES = (('"', '"'), ('“', '”'), ("'", "'"), ('‘', '’'))
+
+
+def _word(name, text):
+    """`name` stands as a whole word in `text` (PAGE_0010 does not name PAGE_001)."""
+    return re.search(r'(?<![A-Za-z0-9_])' + re.escape(name) + r'(?![A-Za-z0-9_])', text) is not None
+
+
+def _quoted(line, text):
+    """The line stands in the text word for word and in quotes (spaces and line breaks count as one space)."""
+    t, flat = ' '.join(line.split()), ' '.join(text.split())
+    return any(a + t + b in flat for a, b in QUOTES)
+
+
+def authorization(w, document, page, names=(), lines=(), ids=()):
     """The HUMAN authorization document: the CURRENT version of a project document, appointed by the HUMAN in the Studio,
     that names exactly what it authorizes: the page, every given name (an artwork or record hash, its first 12
-    characters are enough) and every dialogue line, word for word. Returns (reference to its exact bytes, what it is)."""
+    characters are enough), every entry id in `ids` (a removed line), and every dialogue line, word for word and in
+    quotes. Returns (reference to its exact bytes, what it is)."""
     s = documents.Store(w.root); cur = s.current(document)
     need(cur is not None and cur.get('by') == 'HUMAN_DECISION', f'AUTHORIZATION_NOT_APPOINTED_BY_THE_HUMAN: {document} has no CURRENT version that the HUMAN appointed in the Studio (an imported label is not one; the HUMAN can confirm it)')
     v = s.version(document, cur['version_id']); rel = f"sources/documents/{document}/versions/{v['version_id']}/{v['file']}"
     data = (w.root / rel).read_bytes(); need(sha(data) == v['content_sha256'], 'AUTHORIZATION_DOCUMENT_CHANGED'); text = documents.text_of(data, document)
-    need(page in text, f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name the page {page}')
-    for n in names: need(n[:12] in text.upper(), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name {n[:12]}')
-    gone = documents.missing_lines([{'entry_id': x['entry_id'], 'text': x['text']} for x in lines], text) if lines else []
-    need(not gone, f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not quote the line(s) ' + ', '.join(str(g) for g in gone)[:300])
+    need(_word(page, text), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name the page {page}')
+    for n in names: need(_word(n[:12], text.upper()) or n.upper() in text.upper(), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name {n[:12]}')
+    for i in ids: need(_word(i, text), f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not name the removed line {i}')
+    gone = [x['entry_id'] for x in lines if not _quoted(x['text'], text)]
+    need(not gone, f'AUTHORIZATION_DOES_NOT_NAME_IT: the appointed version of {document} does not quote the line(s) ' + ', '.join(gone)[:300])
     return {'path': rel, 'sha256': v['content_sha256']}, {'document': document, 'version_id': v['version_id'], 'decision_request': cur.get('decision_request')}
 
 
@@ -86,7 +102,14 @@ def _page(w, page):
     return d, sha(data), base, w.current_source(page)
 
 
-def _entries(entries, base, whole=False):
+def _panels(w, page):
+    """The panel numbers of the page's current draft (its initial state until a draft exists)."""
+    d = w.page_dir(page); hp = d / 'draft' / 'head.json'
+    s = w._snapshot(d, ws.read_json(hp)['hash']) if hp.is_file() else ws.read_json(d / 'INITIAL_STATE.json')
+    return {int(k[1:]) for k in s['registration']['panels'] if re.fullmatch(r'P[0-9]+', k)}
+
+
+def _entries(entries, base, whole=False, panels=None):
     need(isinstance(entries, list) and 0 < len(entries) <= 200, 'DIALOGUE_ENTRIES_INVALID: give 1 to 200 entries')
     ids = set() if whole else {e['entry_id'] for e in base}; out = []
     for x in entries:
@@ -94,6 +117,7 @@ def _entries(entries, base, whole=False):
         need(isinstance(x['entry_id'], str) and ENTRY_ID.match(x['entry_id']) is not None, 'DIALOGUE_ENTRY_ID_INVALID: capitals, digits and _')
         need(x['entry_id'] not in ids, 'DIALOGUE_ENTRY_ID_TAKEN: ' + x['entry_id'] + (' (an extension only adds new lines; the script is never rewritten)' if not whole else '')); ids.add(x['entry_id'])
         need(type(x['panel']) is int and x['panel'] > 0 and type(x['reading_order']) is int and x['reading_order'] > 0, 'DIALOGUE_ENTRY_INVALID: panel and reading_order are positive whole numbers')
+        need(panels is None or x['panel'] in panels, f"DIALOGUE_ENTRY_PANEL_UNKNOWN: the page has no panel {x['panel']}")
         need(isinstance(x['speaker'], str) and isinstance(x['text'], str) and x['text'].strip() and len(x['text']) <= 2000 and len(x['speaker']) <= 120, 'DIALOGUE_ENTRY_INVALID: speaker and text')
         need(not any(ord(c) < 32 or 127 <= ord(c) < 160 or 0x202A <= ord(c) <= 0x202E or 0x2066 <= ord(c) <= 0x2069 for c in x['text'] + x['speaker']), 'DIALOGUE_ENTRY_INVALID: control or direction characters')
         out.append(dict(x))
@@ -107,7 +131,7 @@ def _probe(art, **refs):
 
 def create_extension(w, page, entries, document):
     """A DIALOGUE_EXTENSION/v1: new lines after the page's bound script, authorized by a HUMAN document."""
-    d, base_sha, base, art = _page(w, page); new = _entries(entries, base); auth, about = authorization(w, document, page, lines=new)
+    d, base_sha, base, art = _page(w, page); new = _entries(entries, base, panels=_panels(w, page)); auth, about = authorization(w, document, page, lines=new)
     rec = {'schema': dx.EXTENSION, 'page': page, 'source_script_rewritten': False, 'base_dialogue_binding_sha256': base_sha, 'authorization': auth,
            'authorization_document': about, 'entries': new, 'source_sha256': art['sha256']}
     ref = _kept_if_valid(w, 'DIALOGUE_EXTENSION', rec, lambda r: dx.expected(_probe(art, panel_dialogue_extension=r), w.root, d, base))  # the core's own validator
@@ -116,9 +140,9 @@ def create_extension(w, page, entries, document):
 
 def create_dialogue_successor(w, page, entries, document):
     """A DIALOGUE_SUCCESSOR/v1: the revised dialogue of a page, as a whole, beside its bound script (never replacing it)."""
-    d, base_sha, base, art = _page(w, page); new = _entries(entries, base, whole=True); old = {e['entry_id']: e for e in base}; now = {e['entry_id']: e for e in new}
+    d, base_sha, base, art = _page(w, page); new = _entries(entries, base, whole=True, panels=_panels(w, page)); old = {e['entry_id']: e for e in base}; now = {e['entry_id']: e for e in new}
     need(any(old.get(k) != v for k, v in now.items()) or set(old) != set(now), 'DIALOGUE_SUCCESSOR_CHANGES_NOTHING')
-    auth, about = authorization(w, document, page, lines=[v for k, v in now.items() if old.get(k) != v])
+    auth, about = authorization(w, document, page, lines=[v for k, v in now.items() if old.get(k) != v], ids=sorted(set(old) - set(now)))
     rec = {'schema': DIALOGUE_SUCCESSOR, 'page': page, 'source_script_rewritten': False, 'base_dialogue_binding_sha256': base_sha, 'authorization': auth,
            'authorization_document': about, 'source_sha256': art['sha256'], 'entries': new,
            'changes': {'added': sorted(set(now) - set(old)), 'removed': sorted(set(old) - set(now)), 'changed': sorted(k for k in set(old) & set(now) if old[k] != now[k])}}

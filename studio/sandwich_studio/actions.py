@@ -434,19 +434,19 @@ def _record_ref(c, rel):
     return {'path': rel, 'sha256': rel.rsplit('_', 1)[1][:64]}
 
 
-@op('extension.create', EDIT, 'Record new dialogue lines for a page after its script (DIALOGUE_EXTENSION/v1), authorized by a document whose CURRENT version the HUMAN appointed. The script is never rewritten; no page appoints the record.', ['Records: dialogue extension'], page='text*', file='text*', authorization='text*')
+@op('extension.create', EDIT, 'Record new dialogue lines for a page after its script (DIALOGUE_EXTENSION/v1), authorized by a document whose CURRENT version the HUMAN appointed and that names the page and quotes each line. The script is never rewritten; no page appoints the record.', ['Records: dialogue extension'], page='text*', file='text*', authorization='text*')
 def _ext_create(c, page, file, authorization):
     from . import authoring, successors
     with authoring.held(c.w.root): return successors.create_extension(c.w, page, _entries_file(file), authorization)
 
 
-@op('successor.create_dialogue', EDIT, 'Record the revised dialogue of a page as a whole (DIALOGUE_SUCCESSOR/v1), authorized by a document whose CURRENT version the HUMAN appointed. The script and the page stay as they are.', ['Records: dialogue successor'], page='text*', file='text*', authorization='text*')
+@op('successor.create_dialogue', EDIT, 'Record the revised dialogue of a page as a whole (DIALOGUE_SUCCESSOR/v1), authorized by a document whose CURRENT version the HUMAN appointed and that names the page, quotes each new or changed line and names each removed one. The script and the page stay as they are.', ['Records: dialogue successor'], page='text*', file='text*', authorization='text*')
 def _dsucc_create(c, page, file, authorization):
     from . import authoring, successors
     with authoring.held(c.w.root): return successors.create_dialogue_successor(c.w, page, _entries_file(file), authorization)
 
 
-@op('successor.create_artwork', EDIT, 'Record that the current artwork of a page succeeds an earlier one (ARTWORK_SUCCESSOR/v1), accepted in a document whose CURRENT version the HUMAN appointed. Approves no dialogue, regions or lettering; may name an extension made against the earlier artwork.', ['Records: artwork successor'], page='text*', parent_sha256='text*', authorization='text*', extension='text')
+@op('successor.create_artwork', EDIT, 'Record that the current artwork of a page succeeds an earlier one (ARTWORK_SUCCESSOR/v1), accepted in a document whose CURRENT version the HUMAN appointed and that names the page, both artworks and any kept extension. Approves no dialogue, regions or lettering; may name an extension made against the earlier artwork.', ['Records: artwork successor'], page='text*', parent_sha256='text*', authorization='text*', extension='text')
 def _asucc_create(c, page, parent_sha256, authorization, extension=None):
     from . import authoring, successors
     with authoring.held(c.w.root): return successors.create_artwork_successor(c.w, page, parent_sha256.upper(), authorization, extension=_record_ref(c, extension) if extension else None)
@@ -563,7 +563,7 @@ def _aprev(c, page, candidate):
     return dict(p, before_image=before(), after_image=shot('after', p['candidate']), before_artwork=p['current']['path'], after_artwork=p['candidate'], note='Look at both. The check cannot judge whether the balloons fit the new drawing.')
 
 
-@op('artwork.replace', EDIT, 'Use the previewed artwork in a new draft revision; balloons and dialogue stay identical.', ['Replace artwork: apply'], page='text*', candidate='text*', state_hash='text*', revision='int*', preview_digest='text*')
+@op('artwork.replace', EDIT, 'Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. Writes no artwork successor: only the HUMAN replacement in the Studio is an acceptance.', ['Replace artwork: apply'], page='text*', candidate='text*', state_hash='text*', revision='int*', preview_digest='text*')
 def _arep(c, page, candidate, state_hash, revision, preview_digest):
     from . import artwork
     if c.studio: c.studio.require_no_editor()

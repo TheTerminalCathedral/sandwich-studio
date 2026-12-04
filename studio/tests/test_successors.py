@@ -41,7 +41,13 @@ class Successors(unittest.TestCase):
         self.assertIn('AUTHORIZATION_DOES_NOT_NAME_IT', agent(self.proj, 'extension.create', ok=False, page=P, file=self.entries(), authorization='ORDER_1'), 'the order must quote the line')
         self.order('The HUMAN orders: add the line "Wait for me!" to panel 1.\n')
         self.assertIn('AUTHORIZATION_DOES_NOT_NAME_IT', agent(self.proj, 'extension.create', ok=False, page=P, file=self.entries(), authorization='ORDER_1'), 'and name the page')
-        self.order(); r = agent(self.proj, 'extension.create', page=P, file=self.entries(), authorization='ORDER_1'); ref = r['record']
+        self.order('The HUMAN orders for PAGE_001: do NOT add any line.\n')
+        self.assertIn('AUTHORIZATION_DOES_NOT_NAME_IT', agent(self.proj, 'extension.create', ok=False, page=P, file=self.entries('any line'), authorization='ORDER_1'), 'a line must be quoted, not only be part of the text')
+        self.order('The HUMAN orders for PAGE_0010: add the line "Wait for me!" to panel 1.\n')
+        self.assertIn('AUTHORIZATION_DOES_NOT_NAME_IT', agent(self.proj, 'extension.create', ok=False, page=P, file=self.entries(), authorization='ORDER_1'), 'PAGE_0010 does not name PAGE_001')
+        self.order(); f = self.entries(); x = json.loads(f.read_text(encoding='utf-8')); x[0]['panel'] = 99; f.write_text(json.dumps(x), encoding='utf-8')
+        self.assertIn('DIALOGUE_ENTRY_PANEL_UNKNOWN', agent(self.proj, 'extension.create', ok=False, page=P, file=f, authorization='ORDER_1'))
+        r = agent(self.proj, 'extension.create', page=P, file=self.entries(), authorization='ORDER_1'); ref = r['record']
         rec = json.loads((self.proj / ref['path']).read_bytes()); self.assertEqual(H((self.proj / ref['path']).read_bytes()), ref['sha256'])
         self.assertEqual((rec['source_script_rewritten'], rec['base_dialogue_binding_sha256']), (False, H(self.binding)))
         self.assertEqual(H((self.proj / rec['authorization']['path']).read_bytes()), rec['authorization']['sha256'], 'binds the exact appointed version')
@@ -86,6 +92,10 @@ class Successors(unittest.TestCase):
         self.assertEqual(r['changes'], {'added': [], 'removed': [], 'changed': [self.base[0]['entry_id']]})
         su.check_dialogue_successor(self.proj, r['record'], self.proj / f'pages/{P}')
         self.assertEqual((self.proj / f'pages/{P}/DIALOGUE_BINDING.json').read_bytes(), self.binding, 'the script is not rewritten')
+        cut = self.tmp / 'cut.json'; cut.write_text(json.dumps(self.base[:1]), encoding='utf-8'); gone = [e['entry_id'] for e in self.base[1:]]
+        self.assertIn('does not name the removed line', agent(self.proj, 'successor.create_dialogue', ok=False, page=P, file=cut, authorization='ORDER_1'), 'removing lines needs an order that names them')
+        self.order('The HUMAN orders for PAGE_001: remove the lines ' + ' and '.join(gone) + '.\n'); r2 = agent(self.proj, 'successor.create_dialogue', page=P, file=cut, authorization='ORDER_1')
+        self.assertEqual(r2['changes']['removed'], sorted(gone))
         same = self.tmp / 'same.json'; same.write_text(json.dumps(self.base), encoding='utf-8')
         self.assertIn('CHANGES_NOTHING', agent(self.proj, 'successor.create_dialogue', ok=False, page=P, file=same, authorization='ORDER_1'))
         p = self.proj / r['record']['path']; p.write_bytes(p.read_bytes().replace(b'false', b'true', 1))
