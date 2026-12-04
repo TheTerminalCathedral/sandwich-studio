@@ -5,10 +5,16 @@ from pathlib import Path
 from support import PRODUCT, PY
 from test_studio import Studio
 from test_agent_parity import agent, cli, PID
-from sandwich_studio import documents as dm, workspace as ws, feedback, actions, backup
+from sandwich_studio import documents as dm, workspace as ws, feedback, actions, backup, decisions, approvals
 
 def H(b): return hashlib.sha256(b).hexdigest().upper()
 def jb(v): return (json.dumps(v, indent=1, ensure_ascii=False) + '\n').encode('utf-8')
+
+
+def appoint(root, doc, vid, by='AGENT'):
+    """SIMULATED HUMAN: a DOCUMENT_APPOINT request, confirmed through the decision flow (as the Studio does after its window)."""
+    w = ws.Workspace(root); D = decisions.Decisions(w, approvals.Approvals(w)); r = D.create('DOCUMENT_APPOINT', {'document': doc, 'version_id': vid}, by)['request']
+    return D.answer({'id': r['id'], 'request_sha256': r['request_sha256'], 'answer': 'CONFIRM', 'looked': True})
 
 
 def binding_text(root, page): return [e['text'] for e in ws.read_json(Path(root) / 'pages' / page / 'DIALOGUE_BINDING.json')['entries']]
@@ -99,13 +105,51 @@ class Documents(unittest.TestCase):
         self.assertIsNone(s.current('SC003_SCRIPT'))
         self.assertEqual(agent(self.proj, 'document.import', project_id=PID, package=str(pk))['documents'][0]['current_label_recorded'], False, 'importing again changes nothing')
         self.assertEqual(len(s.versions('SC001_SCRIPT')), 3)
-        bad = package(self.tmp / 'bad', [('SC009', 'SCENE_SCRIPT', [('v1', b'x\n', {'recorded_path': 'C:/Users/someone/x.md'})], None)])
+        bad = package(self.tmp / 'bad', [('SC009', 'SCENE_SCRIPT', [('v1', b'x\n', {'recorded_path': 'X:/library/x.md'})], None)])
         self.assertIn('IMPORT_RECORDED_PATH_NOT_RELATIVE', agent(self.proj, 'document.import_check', ok=False, package=str(bad)))
         bad = package(self.tmp / 'bad2', [('SC009', 'SCENE_SCRIPT', [('v1', b'x\n', {'derived_from': 'v0'})], None)]); self.assertIn('DOCUMENT_DERIVED_FROM_UNKNOWN', agent(self.proj, 'document.import_check', ok=False, package=str(bad)))
 
+    def test_an_import_never_labels_a_document_it_did_not_create_and_the_human_can_confirm_a_label(self):
+        s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); s.add_version('NOTES', b'mine\n', 'v1', 'HUMAN')
+        pk = package(self.tmp / 'pkg', [('NOTES', 'NOTE', [('v2', b'theirs\n', {})], 'v2'), ('IDEAS', 'NOTE', [('v1', b'idea\n', {})], 'v1')]); r = dm.import_documents(self.proj, pk)
+        from sandwich_studio import server
+        if server.LEASE is not None: server.LEASE.close(); server.LEASE = None
+        self.assertIsNone(s.current('NOTES'), 'an import never puts a label on an existing document'); self.assertFalse(r['documents'][0]['current_label_recorded'])
+        self.assertEqual(s.current('IDEAS')['by'], 'IMPORTED_LABEL')
+        pk2 = package(self.tmp / 'pkg2', [('NOTES', 'NOTE', [('v1', b'other text\n', {})], None)])
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_LABEL_EXISTS'): dm.import_documents(self.proj, pk2)
+        if server.LEASE is not None: server.LEASE.close(); server.LEASE = None
+        vid = s.current('IDEAS')['version_id']; appoint(self.proj, 'IDEAS', vid)
+        cur = s.current('IDEAS'); self.assertEqual((cur['version_id'], cur['by']), (vid, 'HUMAN_DECISION'), 'the HUMAN confirmed the imported label')
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_VERSION_ALREADY_CURRENT'): appoint(self.proj, 'IDEAS', vid)
+
+    def test_current_and_versions_are_verified_on_every_read(self):
+        s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); v1 = s.add_version('NOTES', b'one\n', 'v1', 'AGENT')['version_id']; v2 = s.add_version('NOTES', b'two\n', 'v2', 'AGENT')['version_id']
+        p = self.proj / dm.BASE / 'NOTES' / 'CURRENT.json'
+        p.write_bytes(jb({'schema': dm.CURRENT_SCHEMA, 'version_id': v1, 'previous_version': None, 'by': 'HUMAN_DECISION', 'decision_request': 'DR-9999-DEADBEEF'}))
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_CURRENT_UNVERIFIED'): s.current('NOTES')
+        p.unlink(); appoint(self.proj, 'NOTES', v1); self.assertEqual(s.current('NOTES')['version_id'], v1)
+        c = json.loads(p.read_text(encoding='utf-8')); p.write_bytes(jb(dict(c, version_id=v2)))
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_CURRENT_UNVERIFIED'): s.current('NOTES')
+        p.write_bytes(jb(c)); vj = self.proj / dm.BASE / 'NOTES' / 'versions' / v1 / 'VERSION.json'; m = json.loads(vj.read_text(encoding='utf-8'))
+        vj.write_bytes(jb(dict(m, author='HUMAN')))
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_VERSION_CHANGED'): s.version('NOTES', v1)
+        vj.write_bytes(jb(dict(m, file='../../../sandwich-project.json')))
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_VERSION_CHANGED'): s.version('NOTES', v1)
+        vj.write_bytes(jb(m))
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_LABEL_EXISTS'): s.add_version('NOTES', b'other\n', 'v2', 'AGENT')
+
+    def test_studio_routes_keep_the_human_channel(self):
+        s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); v1 = s.add_version('NOTES', b'a\r\nb\r\n', 'v1', 'AGENT', file_name='n.txt')['version_id']
+        st = self.studio(); c, r = st.nav('/human/document-version', {'id': 'NOTES', 'base_version': v1, 'label': 'v2', 'text': 'a\nc\n'}); self.assertEqual(c, 200, r)
+        v = s.version('NOTES', r['version_id']); self.assertEqual((v['file'], v['data']), ('CONTENT.txt', b'a\r\nc\r\n'), 'a browser edit keeps the line ends and the file type')
+        c, e = st.nav('/human/document-appoint-request', {'id': 'NOTES', 'version_id': v1, 'actor': 'AGENT'}); self.assertNotEqual(c, 200)
+        h = st.http; c, _ = h.req('POST', '/human/document-version', {'id': 'NOTES', 'label': 'v3', 'text': 'x'}, {'X-Session': 'wrong'}); self.assertNotEqual(c, 200)
+        self.assertEqual([v['label'] for v in s.versions('NOTES')], ['v1', 'v2'])
+
     def test_an_imported_label_never_replaces_an_appointment(self):
         s = dm.Store(self.proj); s.create('MAP', 'SCENE_MAP', 'Map'); v = s.add_version('MAP', b'one\n', 'v1', 'AGENT')['version_id']
-        s.appoint('MAP', v, None, 'HUMAN_LOCAL_BROWSER_SESSION', 'DR-0001-TEST')
+        appoint(self.proj, 'MAP', v)
         pk = package(self.tmp / 'pkg', [('MAP', 'SCENE_MAP', [('v2', b'two\n', {})], 'v2')]); r = dm.import_documents(self.proj, pk)
         self.assertFalse(r['documents'][0]['current_label_recorded']); self.assertEqual(s.current('MAP')['version_id'], v)
 
@@ -113,15 +157,18 @@ class Documents(unittest.TestCase):
     def test_a_page_map_with_34_pages_and_203_panels_parses(self):
         rows = ''.join(f"| {n} | `SC{1 + (n - 1) // 5:03d}` | {1 + (n - 1) % 5} of 5 | {6 if n <= 33 else 5} | v0.{n % 4} | READY |\n" for n in range(1, 35))
         text = '# SYNTHETIC BOOK PAGE MAP\n\nSome words.\n\n| BOOK PAGE | SCENE ID | SCENE PAGE | PANELS | ACTIVE SCRIPT VERSION | SCRIPT STATUS |\n|---|---|---|---|---|---|\n' + rows + '\nAfter.\n'
+        self.assertEqual(dm.page_map('PAGE | PANELS\n-|-\n1 | 4\n2 | 5\n')['panel_count'], 9, 'a table without outer pipes is a table')
         m = dm.page_map(text); self.assertEqual((m['page_count'], m['panel_count']), (34, 203)); self.assertEqual(m['pages'][0], {'page': 1, 'panels': 6, 'scene': 'SC001', 'scene_page': '1 of 5', 'script_version': 'v0.1', 'status': 'READY'})
         s = dm.Store(self.proj); s.create('BOOK_MAP', 'PAGE_MAP', 'Book page map'); v = s.add_version('BOOK_MAP', text.encode(), 'v0.1', 'AGENT')['version_id']
         self.assertEqual(agent(self.proj, 'document.page_map', document='BOOK_MAP', version_id=v)['panel_count'], 203)
-        for bad, code in (('no table', 'PAGE_MAP_TABLE_NOT_FOUND'), ('| PAGE | PANELS |\n|---|---|\n| 1 | 5 |\n| 3 | 5 |\n', 'PAGE_MAP_PAGES_NOT_IN_ORDER'), ('| PAGE | PANELS |\n|---|---|\n| one | 5 |\n', 'PAGE_MAP_ROW_INVALID')):
+        for bad, code in (('no table', 'PAGE_MAP_TABLE_NOT_FOUND'), ('| PAGE | PANELS |\n|---|---|\n| 1 | 5 |\n| 3 | 5 |\n', 'PAGE_MAP_PAGES_NOT_IN_ORDER'), ('| PAGE | PANELS |\n|---|---|\n| one | 5 |\n', 'PAGE_MAP_ROW_INVALID'),
+                          ('| PAGE | PANELS |\n|---|---|\n| 1 | 5 | 9 |\n', 'PAGE_MAP_ROW_INVALID'), ('| PAGE | PANELS | PANELS |\n|---|---|---|\n| 1 | 5 | 6 |\n', 'PAGE_MAP_HEADER_DUPLICATE'),
+                          ('| PAGE | PANELS |\n|---|---|\n', 'PAGE_MAP_EMPTY'), ('| PAGE | PANELS |\n|---|---|\n| 1 | 0 |\n', 'PAGE_MAP_ROW_INVALID')):
             with self.subTest(code=code), self.assertRaisesRegex(ValueError, code): dm.page_map(bad)
 
     def test_a_changed_script_line_flags_exactly_the_pages_that_use_it(self):
         s = dm.Store(self.proj); s.create('SCRIPT', 'SCENE_SCRIPT', 'Script'); v1 = s.add_version('SCRIPT', self.script(), 'v1', 'AGENT')['version_id']
-        s.appoint('SCRIPT', v1, None, 'HUMAN_LOCAL_BROWSER_SESSION', 'DR-0001-TEST')
+        appoint(self.proj, 'SCRIPT', v1)
         for p in ('PAGE_001', 'PAGE_002'): agent(self.proj, 'document.link_page', project_id=PID, page=p, document='SCRIPT', version_id=v1)
         self.assertEqual(dm.script_currentness(self.proj, 'PAGE_001')['state'], 'CURRENT')
         line = binding_text(self.proj, 'PAGE_002')[0]
@@ -129,10 +176,19 @@ class Documents(unittest.TestCase):
         v3 = s.add_version('SCRIPT', self.script(extra='\nAn unrelated added line.\n'), 'v3', 'AGENT', base_version=v1)['version_id']
         c = agent(self.proj, 'document.consequences', document='SCRIPT', version_id=v2); self.assertEqual(c['pages_that_would_change'], ['PAGE_002'], 'exactly the page that uses the changed line')
         self.assertEqual(dm.consequences(self.proj, 'SCRIPT', v3)['pages_that_would_change'], [], 'a line no page uses changes no page')
-        s.appoint('SCRIPT', v2, v1, 'HUMAN_LOCAL_BROWSER_SESSION', 'DR-0002-TEST')
+        appoint(self.proj, 'SCRIPT', v2)
         self.assertEqual((dm.script_currentness(self.proj, 'PAGE_001')['state'], dm.script_currentness(self.proj, 'PAGE_002')['state']), ('CURRENT', 'SCRIPT_CHANGED'))
+        pages = {p['id']: p for p in ws.Workspace(self.proj).summary()['pages']}
+        self.assertEqual((pages['PAGE_001']['script']['state'], pages['PAGE_002']['script']['state']), ('CURRENT', 'SCRIPT_CHANGED'), 'the page views show it')
+        self.assertEqual(agent(self.proj, 'page.show', page='PAGE_002')['script']['state'], 'SCRIPT_CHANGED')
         self.assertIn('SCRIPT_DOES_NOT_HOLD_THE_PAGE_DIALOGUE', agent(self.proj, 'document.link_page', ok=False, project_id=PID, page='PAGE_002', document='SCRIPT', version_id=v2))
-        self.assertIn('SCRIPT_LINK_EXISTS', agent(self.proj, 'document.link_page', ok=False, project_id=PID, page='PAGE_001', document='SCRIPT', version_id=v1))
+        # the page's dialogue is changed to the new line: it matches again, without a new link
+        bp = self.proj / 'pages' / 'PAGE_002' / 'DIALOGUE_BINDING.json'; original = bp.read_bytes(); b = json.loads(bp.read_text(encoding='utf-8')); b['entries'][0]['text'] = 'A NEW LINE IN ITS PLACE'; bp.write_bytes(jb(b))
+        self.assertEqual(dm.script_currentness(self.proj, 'PAGE_002')['state'], 'CURRENT')
+        b['entries'][0]['text'] = 'A line that is in no script'; bp.write_bytes(jb(b)); self.assertEqual(dm.script_currentness(self.proj, 'PAGE_002')['state'], 'SCRIPT_CHANGED', 'an edited line is checked too')
+        self.assertIn('SCRIPT_DOES_NOT_HOLD', agent(self.proj, 'document.link_page', ok=False, project_id=PID, page='PAGE_002', document='SCRIPT', version_id=v1))
+        bp.write_bytes(original)
+        relinked = agent(self.proj, 'document.link_page', project_id=PID, page='PAGE_001', document='SCRIPT', version_id=v2); self.assertIsNotNone(relinked['replaces_link_sha256'], 'a page may be linked again')
         st = self.studio(); r = agent(self.proj, 'decision.request', kind='DOCUMENT_APPOINT', document='SCRIPT', version_id=v1)
         self.assertEqual(r['about']['pages_that_would_change'], [], 'going back to v1 makes PAGE_002 match again')
 

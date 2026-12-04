@@ -201,7 +201,11 @@ class Workspace:
                 'artwork': {'path': src['path'], 'sha256': src['sha256'], 'current': art.is_file() and sha(art) == src['sha256'], 'replaced': src != initial['registration']['source'],
                             'initial': initial['registration']['source']},
                 'lettering': {'state': 'NOT_STARTED' if head is None else 'WORKING', 'head': head, 'revisions': revisions, 'balloons': len(initial['balloons'])},
-                'saved_revisions': saved, 'incomplete_previews': incomplete, 'unfinished_saves': export_store.unfinished(d / 'exports'), 'review_state': 'WORKING', 'story_source': {'state': story_state, 'version_id': (b or {}).get('version_id')}}
+                'saved_revisions': saved, 'incomplete_previews': incomplete, 'unfinished_saves': export_store.unfinished(d / 'exports'), 'review_state': 'WORKING', 'story_source': {'state': story_state, 'version_id': (b or {}).get('version_id')}, 'script': self._script(page_id)}
+
+    def _script(self, page_id):
+        from . import documents
+        return documents.page_state(self.root, page_id) if (self.page_dir(page_id) / 'SCRIPT_LINK.json').is_file() else {'state': 'NOT_LINKED'}
 
     def history(self, page_id):
         self.within(self.page_dir(page_id) / 'draft' / 'history.jsonl', 'history')
@@ -272,6 +276,6 @@ class Workspace:
                 rec = self.config['pages'][p]; pages.append({'id': p, 'title': rec['title'], 'order': rec['order'], 'artwork': {'path': None, 'sha256': None, 'current': False, 'replaced': False, 'initial': None}, 'review_state': 'PAGE_NOT_READABLE', 'lettering_state': 'PAGE_NOT_READABLE', 'head_revision': None, 'saved': 0, 'incomplete_previews': 0,
                               'story_source': {'state': 'UNKNOWN', 'version_id': None}, 'problem': said(ex)[:300]}); continue
             pages.append({'id': pg['id'], 'title': pg['title'], 'order': pg['order'], 'artwork': pg['artwork'], 'review_state': pg['review_state'],
-                          'lettering_state': pg['lettering']['state'], 'head_revision': (pg['lettering']['head'] or {}).get('revision'), 'saved': sum(r['verified'] for r in pg['saved_revisions']), 'incomplete_previews': len(pg['incomplete_previews']), 'story_source': pg['story_source']})
+                          'lettering_state': pg['lettering']['state'], 'head_revision': (pg['lettering']['head'] or {}).get('revision'), 'saved': sum(r['verified'] for r in pg['saved_revisions']), 'incomplete_previews': len(pg['incomplete_previews']), 'story_source': pg['story_source'], 'script': pg['script']})
         return {'project_id': self.config['project_id'], 'display_name': self.studio['display_name'], 'config_schema': self.config['schema'], 'studio_schema': self.studio['schema'],
                 'directories': self.studio['directories'], 'pages': pages}

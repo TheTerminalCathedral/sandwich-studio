@@ -399,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
                 from . import documents; S = documents.Store(W.root); g = lambda k: (q.get(k) or [None])[0]
                 with LOCK:
                     if p == '/api/documents': return self.json(S.list())
-                    if p == '/api/document': return self.json(S.show(g('id')) | {'consequences': None})
+                    if p == '/api/document': return self.json(S.show(g('id')))
                     if p == '/api/document/text': return self.json(S.read(g('id'), g('version')))
                     return self.json(S.diff(g('id'), g('from'), g('to')))
             if p == '/api/history':  # read only: the historical evidence, verified again now
@@ -457,8 +457,12 @@ class Handler(BaseHTTPRequestHandler):
                 from . import documents
                 if not 0 < size <= documents.MAX_TEXT + 64 * 1024: raise ValueError('REQUEST_SIZE_INVALID')
                 body = request_body(self.rfile.read(size))
+                if CLOSING.is_set(): raise ValueError('STUDIO_IS_CLOSING')
                 if 'actor' in body or not isinstance(body.get('text'), str): raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
-                with LOCK: return self.json(documents.Store(W.root).add_version(body.get('id'), body['text'].encode('utf-8'), body.get('label'), 'HUMAN', base_version=body.get('base_version'), source={'kind': 'HUMAN_EDIT'}))
+                with LOCK:
+                    S = documents.Store(W.root); text = body['text']
+                    if body.get('base_version') and S.read(body.get('id'), body['base_version'])['line_ends'] == 'CRLF': text = text.replace('\r\n', '\n').replace('\n', '\r\n')  # the browser gives LF; the document keeps its line ends
+                    return self.json(S.add_version(body.get('id'), text.encode('utf-8'), body.get('label'), 'HUMAN', base_version=body.get('base_version'), source={'kind': 'HUMAN_EDIT'}))
             if not 0 < size < 4000: raise ValueError('REQUEST_SIZE_INVALID')
             body = request_body(self.rfile.read(size))
             if CLOSING.is_set(): raise ValueError('STUDIO_IS_CLOSING')
@@ -521,7 +525,7 @@ class Handler(BaseHTTPRequestHandler):
                     if op == 'WITHDRAW_PAGE_APPROVAL': return self.json(A.apply(page, body, 'WITHDRAW', 'HUMAN_UI'))
                     if op == 'APPOINT_FINAL_PAGE': return self.json(A.appoint_final(page, body, 'HUMAN_UI'))
                 raise ValueError('OPERATION_NOT_AUTHORIZED')
-            if self.path in ('/human/story', '/human/work-order', '/human/decision') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+            if self.path in ('/human/story', '/human/work-order', '/human/decision', '/human/document-appoint-request') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
             if self.path == '/human/story':  # appointing a story source is a HUMAN decision (browser channel only)
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 if body.get('operation') != 'CONFIRM_STORY_PROPOSAL': raise ValueError('OPERATION_NOT_AUTHORIZED')

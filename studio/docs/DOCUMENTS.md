@@ -11,7 +11,14 @@ the differences, and lets **only the HUMAN** appoint the version that counts.
   the Studio (decision `DOCUMENT_APPOINT`, under Decisions).
 - **An imported label is not a decision.** When existing versions are imported, a CURRENT label from the older tool
   (for example its manifest) is recorded as an *imported label*, with the HUMAN decision it rests on as text when there is
-  one. It is never a new Studio decision, and it never replaces a version the HUMAN appointed.
+  one, and only on a document that the same import creates. It is never a new Studio decision, it is never put on a
+  document that already exists, and it never replaces a version the HUMAN appointed. The HUMAN can **confirm** it: an
+  appointment of the same version, which then counts as the HUMAN's.
+- **Verified on every read.** A version's id is the digest of all its metadata, and its text is bound by hash; a change to
+  either is reported (`DOCUMENT_VERSION_CHANGED`). CURRENT must match the last appointment in the event log, and a
+  HUMAN appointment must have its confirmed decision; otherwise it is reported (`DOCUMENT_CURRENT_UNVERIFIED`). Nothing
+  under `sources/documents` is read or written through a link.
+- **A label names one version.** A label already used for another version of the document is refused.
 - **Text stays as written.** A document keeps its own language and its bytes (line ends included). The Studio never
   rewrites, completes or generates it. The Studio's own words are English.
 - **Every change is an event** in the document's hash-chained event log.
@@ -25,9 +32,9 @@ the differences, and lets **only the HUMAN** appoint the version that counts.
 **Documents** lists every document with its CURRENT version (or "none appointed", or "imported label"). Open one to:
 
 - read any version, and see what changed from the CURRENT one;
-- edit the text and **Save as a new version** (it appoints nothing);
-- **Appoint…** a version: this files a decision request. You answer it under **Decisions**, where you see the changes and
-  the pages whose dialogue would no longer match.
+- edit the text and **Save as a new version** (it appoints nothing; it keeps the base version's file type and line ends);
+- **Appoint…** a version (or **Confirm…** an imported label): this files a decision request. You answer it under
+  **Decisions**, where you see the text or the changes and the pages whose dialogue would no longer match.
 
 ## For agents
 
@@ -85,19 +92,21 @@ import contract (`IMPORT-CONTRACT.md`): files under `files/`, read once, hash-bo
 
 ## Scripts and page dialogue
 
-`document.link_page` records, in `pages/<PAGE>/SCRIPT_LINK.json`, the scene-script version a page's dialogue came from.
-Every dialogue line of the page must be in that version's text (spaces and line breaks aside). Afterwards:
+`document.link_page` records, in `pages/<PAGE>/SCRIPT_LINK.json`, the scene script a page's dialogue came from. Every
+dialogue line of the page must be in that version's text: inside one of its paragraphs, spaces and line breaks aside. A
+page may be linked again. Afterwards, the page's dialogue **as it is now** is compared with the CURRENT script version:
 
-- a page whose lines are still in the CURRENT script version is `CURRENT`; one whose line was changed or removed is
-  `SCRIPT_CHANGED`, with the entries that no longer match;
+- a page whose lines are all in it is `CURRENT`; one with a line that is not (changed or removed in the script, or edited
+  on the page) is `SCRIPT_CHANGED`, with those entries. Changing either side back makes it `CURRENT` again;
+- the Pages view, `page.show`, `project.status` and the page list show the state;
 - before an appointment, `document.consequences` and the decision itself list exactly the pages that would change.
 
 The page's lettering is never changed by this: it is shown, so the HUMAN can decide.
 
 ## Limits of this version
 
-- A page is linked once; the link records the version it was lettered from.
-- A script line is matched by its text, not by its position; the same line twice in a script counts once.
+- A script line is matched by its text inside a paragraph, not by its position; the same line twice in a script counts once.
+- Page maps are Markdown tables whose rows have as many cells as the header.
 - History of documents from older tools (branch-only versions, appointments made elsewhere) is kept in the history store
   (`HISTORY-STORE.md`); Documents holds the versions themselves.
 - CANON validators, entity and cast registers are not part of this version.

@@ -80,6 +80,9 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `agent.journal` | What agents did in this project (append-only, hash-chained). | - |
 | `artwork.candidates` | Artwork files a page could use. | page* |
 | `decision.kinds` | What can be asked, and the arguments each kind needs. | - |
+| `decision.list` | Decision requests and their answers. | - |
+| `decision.show` | One decision request and its answer. | id* |
+| `doctor.run` | Check the installation and this project. | - |
 | `document.consequences` | Which linked pages would no longer match their dialogue if this version were appointed. | document*, version_id* |
 | `document.diff` | The line differences between two versions of a document. | document*, from_version*, to_version* |
 | `document.import_check` | Check a document package (reads only; see docs/DOCUMENTS.md). | package* |
@@ -87,9 +90,6 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `document.page_map` | The pages of a page map document: page, scene, panels, script version and status per page. | document*, version_id |
 | `document.read` | The text of one version of a document (the CURRENT one when no version_id is given). | document*, version_id |
 | `document.show` | One document: every version with its label and source, and which one is CURRENT (and by what). | document* |
-| `decision.list` | Decision requests and their answers. | - |
-| `decision.show` | One decision request and its answer. | id* |
-| `doctor.run` | Check the installation and this project. | - |
 | `editor.status` | The observed state of the lettering editor. | - |
 | `guide.list` | The product guides. | - |
 | `guide.read` | Read one product guide. | name* |
@@ -131,6 +131,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
 | `artwork.replace` | Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. | page*, candidate*, state_hash*, revision*, preview_digest* |
+| `document.link_page` | Record which scene-script version a page's dialogue came from (every dialogue line must be in it), so script changes show which pages they affect. | page*, document*, version_id* |
 | `editor.close` | Close the lettering editor (every edit is already saved). | - |
 | `editor.open` | Open the lettering editor for a page so the HUMAN can look and edit. | page* |
 | `editor.restart` | Restart the lettering editor this Studio started. | page* |
@@ -142,7 +143,6 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `lettering.font_family` | Font family id (lettering.show: faces) of one balloon; without it: the default. | page*, state_hash*, revision*, balloon*, family |
 | `lettering.font_size` | Text size of one balloon in points (6-24); without it: the page default. | page*, state_hash*, revision*, balloon*, size_pt |
 | `lettering.layer` | Stacking: to FRONT, BACK, FORWARD or BACKWARD. | page*, state_hash*, revision*, balloon*, to* |
-| `document.link_page` | Record which scene-script version a page's dialogue came from (every dialogue line must be in it), so script changes show which pages they affect. | page*, document*, version_id* |
 | `lettering.lock` | Lock position, width, tail_tip, tail_attachment or body_scale. (Unlocking is a HUMAN decision: decision.request kind=LETTERING_UNLOCK.) | page*, state_hash*, revision*, balloon*, component* |
 | `lettering.move` | Move a balloon (points inside its panel). | page*, state_hash*, revision*, balloon*, x_pt*, y_pt* |
 | `lettering.redo` | Forward again. | page*, state_hash*, revision* |
@@ -162,11 +162,11 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `artwork.import` | Copy a local PNG/JPEG into the project as a candidate (no page changes). | file* |
 | `character.add` | Add a character (never overwrites). | id*, name*, role, description |
 | `character.from_story` | Add the appointed story's missing characters. | - |
-| `page.add` | New page from artwork and dialogue of the appointed story. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign |
-| `history.import` | Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing. | package* |
 | `document.add_version` | Add a new version of a document from a text file (never in place; appoints nothing; then decision.request kind=DOCUMENT_APPOINT). | document*, file*, label*, base_version |
 | `document.create` | Create a new, empty document of a type (then document.add_version). | document*, type*, title*, language |
 | `document.import` | Import existing document versions byte for byte. An imported CURRENT label is recorded as an imported label; nothing is appointed by the HUMAN. | package* |
+| `page.add` | New page from artwork and dialogue of the appointed story. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign |
+| `history.import` | Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing. | package* |
 | `page.import_existing` | Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence. | package* |
 | `reference.add` | Copy a reference image for a character. | character*, file* |
 | `story.import` | Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT). | package* |

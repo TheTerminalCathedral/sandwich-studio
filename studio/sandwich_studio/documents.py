@@ -8,14 +8,17 @@ CANON documents, each a sequence of immutable versions with at most one appointe
     sources/documents/<DOC_ID>/events/NNNNNN.json              every change, hash-chained
 
 The same rules as the story source (STORY-HANDOFF.md):
-- A version is never changed. Editing makes a new version from a base version; nothing is edited in place.
+- A version is never changed. Editing makes a new version from a base version; nothing is edited in place. A version's
+  id is the digest of all its metadata, and its text is bound by hash: any change to either is reported.
 - Adding a version is not an appointment. Only the HUMAN appoints a version, in the Studio (decision DOCUMENT_APPOINT).
-- An imported CURRENT label (from a legacy manifest) is recorded as what it is: an imported label, with the decision it
-  rests on as text when there is one. It is never a new HUMAN decision, and it never replaces an appointment.
+  CURRENT is verified on every read: against the event chain, and for a HUMAN appointment against its confirmed decision.
+- An imported CURRENT label (from a legacy manifest) is recorded as what it is: an imported label, only on a document
+  that the same import created, with the decision it rests on as text. It is never a Studio decision; the HUMAN can
+  confirm it (an appointment of the same version), and it never replaces an appointment.
 - Text is kept in its own language and byte for byte. The Studio never rewrites, completes or generates it.
 
-Page maps are read from their table (BOOK PAGE, SCENE ID, PANELS, ...). A page can name the script version its dialogue
-came from (pages/<PAGE>/SCRIPT_LINK.json); a different appointed version then shows which pages no longer match."""
+Page maps are read from their table (BOOK PAGE, SCENE ID, PANELS, ...). A page can be linked to the scene script its
+dialogue came from (pages/<PAGE>/SCRIPT_LINK.json); a page whose dialogue is no longer in the appointed version shows it."""
 import difflib, json, re, secrets, shutil, time
 from pathlib import Path
 from sandwich_lettering import safe_files
@@ -30,10 +33,11 @@ MANIFEST = 'DOCUMENT_PACKAGE.json'
 BASE = 'sources/documents'
 TYPES = ('SCENE_SCRIPT', 'STORY_BIBLE', 'OUTLINE', 'SCENE_MAP', 'PAGE_MAP', 'PROJECT_DOCUMENT', 'NOTE', 'CANON')
 DOC_ID = re.compile(r'^[A-Z][A-Z0-9_]{1,47}$')
+VID = re.compile(r'^DV[0-9A-F]{22}$')
 LABEL = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,39}$')
 EXTS = ('.md', '.txt', '.json')
 MAX_TEXT = 2 * 1024 * 1024
-APPOINTED_BY = ('HUMAN_DECISION', 'IMPORTED_LABEL')
+HUMAN = 'HUMAN_LOCAL_BROWSER_SESSION'
 need = ic.need
 sha = ic.sha
 
@@ -44,12 +48,23 @@ def text_of(data, what):
     except UnicodeDecodeError: raise ic.ImportContractError(f'DOCUMENT_TEXT_NOT_UTF8: {what}') from None
 
 
+def plain(p, what):
+    """A path under the document area that is not a link (nor inside one)."""
+    for q in (p, *p.parents):
+        if q == p.parents[-1] or q.name == 'sources': break
+        need(not safe_files.is_link(q), f'DOCUMENT_AREA_LINK_REFUSED: {what}')
+    return p
+
+
+def version_id(doc, meta): return 'DV' + ws.digest(dict({k: v for k, v in meta.items() if k != 'version_id'}, document=doc))[:22]
+
+
 class Store:
     def __init__(self, root):
         self.root = Path(root).resolve(); self.base = self.root / BASE
         for q in (self.root / 'sources', self.base): need(not safe_files.is_link(q), 'DOCUMENT_AREA_LINK_REFUSED')
 
-    # ---- reading ---------------------------------------------------------------------------------------------------
+    # ---- reading (every read verifies) -----------------------------------------------------------------------------
     def ids(self): return sorted(p.name for p in self.base.iterdir() if p.is_dir() and DOC_ID.match(p.name) and not safe_files.is_link(p)) if self.base.is_dir() else []
 
     def dir(self, doc):
@@ -57,31 +72,57 @@ class Store:
         d = self.base / doc; need(d.is_dir() and not safe_files.is_link(d), 'DOCUMENT_NOT_FOUND: ' + doc); return d
 
     def document(self, doc):
-        d = self.dir(doc); m = ws.read_json(d / 'DOCUMENT.json'); need(m.get('schema') == SCHEMA and m.get('id') == doc, 'DOCUMENT_CORRUPT: ' + doc); return m
+        d = self.dir(doc); m = ws.read_json(plain(d / 'DOCUMENT.json', doc)); need(m.get('schema') == SCHEMA and m.get('id') == doc and m.get('type') in TYPES, 'DOCUMENT_CORRUPT: ' + doc); return m
 
     def version(self, doc, vid):
-        need(isinstance(vid, str) and re.fullmatch(r'DV[0-9A-F]{22}', vid) is not None, 'DOCUMENT_VERSION_ID_INVALID')
-        v = self.dir(doc) / 'versions' / vid; need(v.is_dir() and not safe_files.is_link(v), 'DOCUMENT_VERSION_MISSING: ' + vid)
-        meta = ws.read_json(v / 'VERSION.json'); data = (v / meta['file']).read_bytes()
-        need(meta.get('schema') == VERSION_SCHEMA and meta['version_id'] == vid and sha(data) == meta['content_sha256'] and version_id(doc, meta) == vid, 'DOCUMENT_VERSION_CHANGED: ' + vid)
+        need(isinstance(vid, str) and VID.match(vid) is not None, 'DOCUMENT_VERSION_ID_INVALID')
+        v = plain(self.dir(doc) / 'versions' / vid, vid); need(v.is_dir(), 'DOCUMENT_VERSION_MISSING: ' + vid)
+        meta = ws.read_json(plain(v / 'VERSION.json', vid))
+        need(meta.get('schema') == VERSION_SCHEMA and meta.get('version_id') == vid and isinstance(meta.get('file'), str) and meta['file'] in tuple('CONTENT' + e for e in EXTS), 'DOCUMENT_VERSION_CHANGED: ' + vid)
+        data = plain(v / meta['file'], vid).read_bytes()
+        need(sha(data) == meta['content_sha256'] and version_id(doc, meta) == vid, 'DOCUMENT_VERSION_CHANGED: ' + vid)
         return dict(meta, data=data)
 
     def versions(self, doc):
         d = self.dir(doc) / 'versions'
-        out = [self.version(doc, p.name) for p in sorted(d.iterdir()) if p.is_dir() and re.fullmatch(r'DV[0-9A-F]{22}', p.name)] if d.is_dir() else []
+        out = [self.version(doc, p.name) for p in sorted(plain(d, doc).iterdir()) if p.is_dir() and VID.match(p.name)] if d.is_dir() else []
         return sorted(out, key=lambda v: (v['created_utc'] or 0, v['label'], v['version_id']))
 
+    def events(self, doc):
+        out, prev = [], None
+        d = self.dir(doc) / 'events'
+        for p in sorted(plain(d, doc).glob('*.json')) if d.is_dir() else []:
+            e = ws.read_json(plain(p, doc)); h = e.pop('hash', None); need(e.get('previous') == prev and ws.digest(e) == h, 'DOCUMENT_EVENT_CHAIN_BROKEN: ' + doc); e['hash'] = prev = h; out.append(e)
+        return out
+
     def current(self, doc):
-        p = self.dir(doc) / 'CURRENT.json'
+        """The appointed version, verified: the last appointment event names it, and a HUMAN appointment has its confirmed decision."""
+        p = plain(self.dir(doc) / 'CURRENT.json', doc)
         if not p.is_file(): return None
-        c = ws.read_json(p); need(c.get('schema') == CURRENT_SCHEMA, 'DOCUMENT_CURRENT_CORRUPT: ' + doc); self.version(doc, c['version_id']); return c
+        c = ws.read_json(p); need(c.get('schema') == CURRENT_SCHEMA and c.get('by') in ('HUMAN_DECISION', 'IMPORTED_LABEL'), 'DOCUMENT_CURRENT_UNVERIFIED: ' + doc)
+        last = next((e for e in reversed(self.events(doc)) if e['event'] in ('VERSION_APPOINTED', 'IMPORTED_CURRENT_LABEL')), None)
+        need(last is not None and last['version_id'] == c['version_id'] and last['by'] == c['by'] and last.get('decision_request') == c.get('decision_request'), 'DOCUMENT_CURRENT_UNVERIFIED: ' + doc + ' (CURRENT does not match its event log)')
+        if c['by'] == 'HUMAN_DECISION': need(self.confirmed(doc, c['version_id'], c.get('decision_request')), 'DOCUMENT_CURRENT_UNVERIFIED: ' + doc + ' (no confirmed HUMAN decision for it)')
+        self.version(doc, c['version_id']); return c
+
+    def confirmed(self, doc, vid, rid):
+        """Is there a HUMAN decision DOCUMENT_APPOINT for exactly this version, confirmed (or being carried out)?"""
+        if not (isinstance(rid, str) and re.fullmatch(r'DR-[0-9]{4}-[0-9A-F]{8}', rid)): return False
+        d = self.root / 'reviews' / 'decision-requests' / rid
+        try:
+            r = ws.read_json(d / 'REQUEST.json')
+            if not (r.get('kind') == 'DOCUMENT_APPOINT' and ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r.get('request_sha256')
+                    and r['facts'].get('document') == doc and r['facts'].get('version_id') == vid): return False
+            if (d / 'OUTCOME.json').is_file(): o = ws.read_json(d / 'OUTCOME.json'); return o.get('request_sha256') == r['request_sha256'] and o.get('answer') == 'CONFIRMED'
+            return (d / 'INTENT.json').is_file() and ws.read_json(d / 'INTENT.json').get('request_sha256') == r['request_sha256']  # confirmed, still being recorded
+        except (OSError, ValueError, KeyError, TypeError, AttributeError): return False
 
     def show(self, doc, text=False):
         m = self.document(doc); cur = self.current(doc); vs = self.versions(doc)
         return {**{k: m[k] for k in ('id', 'type', 'title', 'language')}, 'current': cur and {k: cur.get(k) for k in ('version_id', 'previous_version', 'by', 'decision_request', 'imported_label', 'decision_ref')},
                 'versions': [{**{k: v[k] for k in ('version_id', 'label', 'author', 'created_utc', 'source', 'content_sha256', 'historical_label')}, 'bytes': len(v['data']), 'current': bool(cur and cur['version_id'] == v['version_id']),
                               **({'text': text_of(v['data'], v['version_id'])} if text else {})} for v in vs],
-                'note': 'Adding a version appoints nothing. Only the HUMAN appoints a version in the Studio.'}
+                'note': 'Adding a version appoints nothing. Only the HUMAN appoints a version in the Studio; an imported label is not a Studio decision.'}
 
     def list(self):
         out = []
@@ -94,18 +135,14 @@ class Store:
     def read(self, doc, vid=None):
         if vid is None:
             cur = self.current(doc); need(cur is not None, 'DOCUMENT_HAS_NO_CURRENT_VERSION: give version_id'); vid = cur['version_id']
-        v = self.version(doc, vid); return {'id': doc, 'version_id': vid, 'label': v['label'], 'text': text_of(v['data'], vid)}
+        v = self.version(doc, vid); return {'id': doc, 'version_id': vid, 'label': v['label'], 'text': text_of(v['data'], vid), 'line_ends': 'CRLF' if b'\r\n' in v['data'] else 'LF'}
 
     def diff(self, doc, a, b):
-        x, y = self.version(doc, a), self.version(doc, b)
-        lines = list(difflib.unified_diff(text_of(x['data'], a).splitlines(), text_of(y['data'], b).splitlines(), f"{x['label']}", f"{y['label']}", lineterm='', n=2))
-        return {'id': doc, 'from': a, 'to': b, 'from_label': x['label'], 'to_label': y['label'], 'same': x['content_sha256'] == y['content_sha256'], 'diff': lines[:4000], 'truncated': len(lines) > 4000}
-
-    def events(self, doc):
-        out, prev = [], None
-        for p in sorted((self.dir(doc) / 'events').glob('*.json')):
-            e = ws.read_json(p); h = e.pop('hash'); need(e.get('previous') == prev and ws.digest(e) == h, 'DOCUMENT_EVENT_CHAIN_BROKEN: ' + doc); e['hash'] = prev = h; out.append(e)
-        return out
+        x, y = self.version(doc, a), self.version(doc, b); xt, yt = text_of(x['data'], a), text_of(y['data'], b)
+        lines = list(difflib.unified_diff(xt.splitlines(), yt.splitlines(), f"{x['label']}", f"{y['label']}", lineterm='', n=2))
+        ends = (b'\r\n' in x['data'], b'\r\n' in y['data'])
+        return {'id': doc, 'from': a, 'to': b, 'from_label': x['label'], 'to_label': y['label'], 'same': x['content_sha256'] == y['content_sha256'], 'diff': lines[:4000], 'truncated': len(lines) > 4000,
+                'line_ends_differ': ends[0] != ends[1]}
 
     # ---- writing (callers hold the project's writer lease) -------------------------------------------------------
     def locked(self, doc):
@@ -113,9 +150,9 @@ class Store:
         self.base.mkdir(parents=True, exist_ok=True); return locked(self.base / f'.{doc}.lock', 'DOCUMENT_BUSY')
 
     def event(self, doc, ev):
-        d = self.dir(doc) / 'events'; d.mkdir(exist_ok=True); evs = sorted(d.glob('*.json')); prev = ws.read_json(evs[-1])['hash'] if evs else None
-        body = dict(ev, n=len(evs) + 1, at=time.strftime('%Y-%m-%dT%H:%M:%S%z'), previous=prev); body['hash'] = ws.digest(body)
-        safe_files.put(d / f'{len(evs) + 1:06d}.json', json.dumps(body, indent=1, ensure_ascii=False).encode('utf-8'))
+        d = self.dir(doc) / 'events'; d.mkdir(exist_ok=True); prev = (self.events(doc) or [{'hash': None}])[-1]['hash']; n = len(list(d.glob('*.json')))
+        body = dict(ev, n=n + 1, at=time.strftime('%Y-%m-%dT%H:%M:%S%z'), previous=prev); body['hash'] = ws.digest(body)
+        safe_files.put(d / f'{n + 1:06d}.json', json.dumps(body, indent=1, ensure_ascii=False).encode('utf-8'))
 
     def create(self, doc, kind, title, language=None, actor='AGENT'):
         need(isinstance(doc, str) and DOC_ID.match(doc) is not None, 'DOCUMENT_ID_INVALID: capitals, digits and _, starting with a letter')
@@ -132,16 +169,20 @@ class Store:
         return self.show(doc)
 
     def add_version(self, doc, data, label, author, base_version=None, source=None, created_utc=None, historical_label=None, file_name=None):
-        """A new immutable version. Never an appointment."""
+        """A new immutable version. Never an appointment. A label names one version of a document."""
         self.document(doc); text_of(data, 'version'); need(isinstance(label, str) and LABEL.match(label) is not None, 'DOCUMENT_LABEL_INVALID: for example v0.19')
-        ic.text(author, 'author', 80); ext = (Path(file_name).suffix.lower() if file_name else '.md'); need(ext in EXTS, 'DOCUMENT_FILE_TYPE: ' + ', '.join(EXTS))
-        if base_version is not None: self.version(doc, base_version)
+        ic.text(author, 'author', 80); ext = Path(file_name).suffix.lower() if file_name else None
+        base = self.version(doc, base_version) if base_version is not None else None
+        ext = ext or (Path(base['file']).suffix if base else '.md'); need(ext in EXTS, 'DOCUMENT_FILE_TYPE: ' + ', '.join(EXTS))
         if historical_label is not None: ic.text(historical_label, 'historical_label', 300)
-        meta = {'schema': VERSION_SCHEMA, 'document': doc, 'label': label, 'file': 'CONTENT' + ext, 'content_sha256': sha(bytes(data)), 'author': author,
-                'created_utc': created_utc if created_utc is not None else time.time(), 'source': dict(source or {'kind': 'EDIT'}, base_version=base_version), 'historical_label': historical_label}
-        vid = version_id(doc, meta); meta['version_id'] = vid; d = self.dir(doc) / 'versions' / vid
-        if d.exists(): v = self.version(doc, vid); return {'version_id': vid, 'label': v['label'], 'created': False}
         with self.locked(doc):
+            same = next((v for v in self.versions(doc) if v['label'] == label), None)
+            if same is not None:
+                need(same['content_sha256'] == sha(bytes(data)) and (same['source'] or {}).get('base_version') == base_version, 'DOCUMENT_LABEL_EXISTS: ' + label + ' already names another version of this document; choose a new label')
+                return {'version_id': same['version_id'], 'label': label, 'created': False}
+            meta = {'schema': VERSION_SCHEMA, 'document': doc, 'label': label, 'file': 'CONTENT' + ext, 'content_sha256': sha(bytes(data)), 'author': author,
+                    'created_utc': created_utc if created_utc is not None else time.time(), 'source': dict(source or {'kind': 'EDIT'}, base_version=base_version), 'historical_label': historical_label}
+            vid = version_id(doc, meta); meta['version_id'] = vid; d = self.dir(doc) / 'versions' / vid; need(not d.exists(), 'DOCUMENT_VERSION_EXISTS: ' + vid)
             work = self.dir(doc) / 'versions' / f'.incoming-{secrets.token_hex(6)}'; work.mkdir(parents=True)
             try:
                 safe_files.put(work / meta['file'], bytes(data)); safe_files.put(work / 'VERSION.json', json.dumps(meta, indent=1, ensure_ascii=False).encode('utf-8'))
@@ -151,26 +192,23 @@ class Store:
         return {'version_id': vid, 'label': label, 'created': True, 'note': 'Not appointed. Only the HUMAN appoints a version (decision DOCUMENT_APPOINT).'}
 
     def appoint(self, doc, vid, base_current, channel, decision_request=None):
-        """HUMAN channel only (the decision flow): make one version CURRENT."""
-        need(channel == 'HUMAN_LOCAL_BROWSER_SESSION', 'DOCUMENT_APPOINTMENT_REQUIRES_HUMAN_CHANNEL')
+        """HUMAN channel only (the decision flow): make one version CURRENT. It may confirm an imported label."""
+        need(channel == HUMAN, 'DOCUMENT_APPOINTMENT_REQUIRES_HUMAN_CHANNEL')
         with self.locked(doc):
             self.version(doc, vid); cur = self.current(doc); now = cur and cur['version_id']
-            need(base_current == now, 'STALE_DOCUMENT_APPOINTMENT_RELOAD'); need(now != vid, 'DOCUMENT_VERSION_ALREADY_CURRENT')
+            need(base_current == now, 'STALE_DOCUMENT_APPOINTMENT_RELOAD'); need(not (cur and now == vid and cur['by'] == 'HUMAN_DECISION'), 'DOCUMENT_VERSION_ALREADY_CURRENT')
+            self.event(doc, {'event': 'VERSION_APPOINTED', 'version_id': vid, 'previous_version': now, 'by': 'HUMAN_DECISION', 'decision_request': decision_request, 'actor': 'HUMAN'})
             safe_files.put(self.dir(doc) / 'CURRENT.json', json.dumps({'schema': CURRENT_SCHEMA, 'version_id': vid, 'previous_version': now, 'by': 'HUMAN_DECISION', 'decision_request': decision_request,
                                                                        'channel': channel}, indent=1).encode('utf-8'))
-            self.event(doc, {'event': 'VERSION_APPOINTED', 'version_id': vid, 'previous_version': now, 'by': 'HUMAN_DECISION', 'decision_request': decision_request, 'actor': 'HUMAN'})
         return {'document': doc, 'version_id': vid, 'previous_version': now}
 
     def _imported_current(self, doc, vid, label_source, decision_ref):
-        """At import only, and only when nothing is appointed: the legacy CURRENT label, recorded as an imported label."""
+        """At import only, on a document this import created and nothing appointed: the legacy CURRENT label."""
         if self.current(doc) is not None: return False
-        safe_files.put(self.dir(doc) / 'CURRENT.json', json.dumps({'schema': CURRENT_SCHEMA, 'version_id': vid, 'previous_version': None, 'by': 'IMPORTED_LABEL', 'imported_label': label_source,
+        self.event(doc, {'event': 'IMPORTED_CURRENT_LABEL', 'version_id': vid, 'by': 'IMPORTED_LABEL', 'decision_request': None, 'imported_label': label_source, 'decision_ref': decision_ref, 'actor': 'IMPORT'})
+        safe_files.put(self.dir(doc) / 'CURRENT.json', json.dumps({'schema': CURRENT_SCHEMA, 'version_id': vid, 'previous_version': None, 'by': 'IMPORTED_LABEL', 'decision_request': None, 'imported_label': label_source,
                                                                    'decision_ref': decision_ref, 'note': 'An imported label, not a Studio decision.'}, indent=1, ensure_ascii=False).encode('utf-8'))
-        self.event(doc, {'event': 'IMPORTED_CURRENT_LABEL', 'version_id': vid, 'imported_label': label_source, 'decision_ref': decision_ref, 'actor': 'IMPORT'}); return True
-
-
-def version_id(doc, meta):
-    return 'DV' + ws.digest({'document': doc, 'content_sha256': meta['content_sha256'], 'label': meta['label'], 'base_version': (meta.get('source') or {}).get('base_version')})[:22]
+        return True
 
 
 # ---- import of existing versions (a package; the bytes are kept) --------------------------------------------------
@@ -214,14 +252,15 @@ def _validate(folder):
 
 def report(plan):
     return {'valid': True, 'import_id': plan['import_id'], 'documents': [{'id': d['id'], 'type': d['type'], 'versions': [v['label'] for v in d['versions']], 'imported_current': d['current'] and d['current']['label']} for d in plan['documents']],
-            'note': 'Valid is not appointed. An imported CURRENT label is recorded as an imported label; only the HUMAN appoints in the Studio.'}
+            'note': 'Valid is not appointed. An imported CURRENT label is recorded as an imported label, only on a document the import creates; only the HUMAN appoints in the Studio.'}
 
 
 def import_documents(root, folder):
     from . import authoring
     w = authoring.open_project(root); plan = validate(folder); s = Store(w.root); out = []
     for d in plan['documents']:
-        if d['id'] in s.ids():
+        existed = d['id'] in s.ids()
+        if existed:
             m = s.document(d['id']); need(m['type'] == d['type'], f'DOCUMENT_TYPE_DIFFERS: {d["id"]} already exists as {m["type"]}')
         else: s.create(d['id'], d['type'], d['title'], d['language'], actor='IMPORT')
         vids = {}
@@ -230,8 +269,9 @@ def import_documents(root, folder):
             r = s.add_version(d['id'], v['data'], v['label'], v.get('author') or 'IMPORTED', base_version=vids.get(v.get('derived_from')), source=src, created_utc=v.get('created_utc'),
                               historical_label=v.get('historical_label'), file_name=v['file'])
             vids[v['label']] = r['version_id']
-        label_set = s._imported_current(d['id'], vids[d['current']['label']], d['current']['label_source'], d['current'].get('decision_ref')) if d['current'] else False
-        out.append({'id': d['id'], 'versions': len(vids), 'imported_current': d['current'] and d['current']['label'], 'current_label_recorded': label_set})
+        label_set = s._imported_current(d['id'], vids[d['current']['label']], d['current']['label_source'], d['current'].get('decision_ref')) if d['current'] and not existed else False
+        out.append({'id': d['id'], 'versions': len(vids), 'imported_current': d['current'] and d['current']['label'], 'current_label_recorded': label_set,
+                    **({'note': 'The document already existed: an imported label is never put on it. The HUMAN appoints.'} if existed and d['current'] else {})})
     return {'import_id': plan['import_id'], 'documents': out, 'note': 'Kept byte for byte. Nothing was appointed by the HUMAN; an imported CURRENT label is recorded as such and never replaces an appointment.'}
 
 
@@ -239,23 +279,29 @@ def import_documents(root, folder):
 COLUMNS = {'page': ('BOOK PAGE', 'PAGE'), 'scene': ('SCENE ID', 'SCENE'), 'scene_page': ('SCENE PAGE',), 'panels': ('PANELS',), 'script_version': ('ACTIVE SCRIPT VERSION', 'SCRIPT VERSION'), 'status': ('SCRIPT STATUS', 'STATUS')}
 
 
+def _cells(row): return [c.strip() for c in row.strip().strip('|').split('|')]
+
+
 def page_map(text):
     """The pages of a page map: the first Markdown table whose header names the page and panel columns."""
     rows = [l.strip() for l in text.splitlines()]
     for i, row in enumerate(rows):
-        if not (row.startswith('|') and i + 1 < len(rows) and re.fullmatch(r'\|(\s*:?-{3,}:?\s*\|)+', rows[i + 1])): continue
-        head = [c.strip().upper() for c in row.strip('|').split('|')]; col = {}
+        if not ('|' in row and i + 1 < len(rows) and re.fullmatch(r'\|?(\s*:?-{1,}:?\s*\|)+\s*:?-{1,}:?\s*\|?|\|?(\s*:?-{1,}:?\s*\|)+', rows[i + 1])): continue
+        head = [c.upper() for c in _cells(row)]; col = {}
+        if len(_cells(rows[i + 1])) != len(head): continue
         for key, names in COLUMNS.items():
-            for n in names:
-                if n in head and key not in col and head.index(n) not in col.values(): col[key] = head.index(n)
+            hits = [k for k, h in enumerate(head) if h in names and k not in col.values()]
+            if hits: col[key] = hits[0]
         if not {'page', 'panels'} <= set(col): continue
+        known = [h for h in head if any(h in n for n in COLUMNS.values())]; need(len(known) == len(set(known)), 'PAGE_MAP_HEADER_DUPLICATE: a column is named twice')
         pages = []
         for r in rows[i + 2:]:
-            if not r.startswith('|'): break
-            cells = [c.strip().strip('`') for c in r.strip('|').split('|')]
-            get = lambda k: cells[col[k]] if k in col and col[k] < len(cells) else None
-            need(re.fullmatch(r'[0-9]{1,4}', get('page') or '') is not None and re.fullmatch(r'[0-9]{1,3}', get('panels') or '') is not None, f'PAGE_MAP_ROW_INVALID: {r[:60]}')
+            if '|' not in r: break
+            cells = [c.strip('`') for c in _cells(r)]; need(len(cells) == len(head), f'PAGE_MAP_ROW_INVALID: {r[:60]} (it has {len(cells)} cells, the header {len(head)})')
+            get = lambda k: cells[col[k]] if k in col else None
+            need(re.fullmatch(r'[0-9]{1,4}', get('page') or '') is not None and re.fullmatch(r'[1-9][0-9]{0,2}', get('panels') or '') is not None, f'PAGE_MAP_ROW_INVALID: {r[:60]}')
             pages.append({'page': int(get('page')), 'panels': int(get('panels')), **{k: get(k) for k in ('scene', 'scene_page', 'script_version', 'status') if k in col}})
+        need(pages, 'PAGE_MAP_EMPTY: the table has no pages')
         need([p['page'] for p in pages] == list(range(1, len(pages) + 1)), 'PAGE_MAP_PAGES_NOT_IN_ORDER: pages must run 1, 2, 3, ...')
         return {'pages': pages, 'page_count': len(pages), 'panel_count': sum(p['panels'] for p in pages)}
     raise ic.ImportContractError('PAGE_MAP_TABLE_NOT_FOUND: the map needs a Markdown table with page and panel columns')
@@ -264,29 +310,44 @@ def page_map(text):
 def normalise(line): return ' '.join(line.split())
 
 
+def blocks(text):
+    """A script's text blocks (paragraphs), each with spaces and line breaks normalised: a dialogue line is found inside one."""
+    return [normalise(b) for b in re.split(r'\n\s*\n', text.replace('\r\n', '\n')) if b.strip()]
+
+
+def missing_lines(entries, script_text):
+    bs = blocks(script_text)
+    return [e['entry_id'] for e in entries if not any(normalise(e['text']) in b for b in bs)]
+
+
 def link_page(root, page, doc, vid):
-    """Record which script version a page's dialogue came from: every binding entry must be in that version's text."""
+    """Record which script a page's dialogue came from: every dialogue line must be in this version's text. A page may be linked again."""
     from . import authoring
     w = authoring.open_project(root); s = Store(w.root); d = w.page_dir(page); v = s.version(doc, vid)
-    need(s.document(doc)['type'] == 'SCENE_SCRIPT', 'DOCUMENT_IS_NOT_A_SCENE_SCRIPT'); script = normalise(text_of(v['data'], vid))
-    entries = ws.read_json(d / 'DIALOGUE_BINDING.json')['entries']; missing = [e['entry_id'] for e in entries if normalise(e['text']) not in script]
-    need(not missing, 'SCRIPT_DOES_NOT_HOLD_THE_PAGE_DIALOGUE: ' + ', '.join(missing)[:200])
-    p = d / 'SCRIPT_LINK.json'; need(not p.exists(), 'SCRIPT_LINK_EXISTS: a page is linked once; make a new page to link another script')
-    link = {'schema': LINK_SCHEMA, 'page': page, 'document': doc, 'version_id': vid, 'label': v['label'], 'entries': [{'entry_id': e['entry_id'], 'text_sha256': sha(normalise(e['text']).encode())} for e in entries]}
+    need(s.document(doc)['type'] == 'SCENE_SCRIPT', 'DOCUMENT_IS_NOT_A_SCENE_SCRIPT')
+    entries = ws.read_json(d / 'DIALOGUE_BINDING.json')['entries']; gone = missing_lines(entries, text_of(v['data'], vid))
+    need(not gone, 'SCRIPT_DOES_NOT_HOLD_THE_PAGE_DIALOGUE: ' + ', '.join(gone)[:200])
+    p = d / 'SCRIPT_LINK.json'; old = sha(p.read_bytes()) if p.is_file() else None
+    link = {'schema': LINK_SCHEMA, 'page': page, 'document': doc, 'version_id': vid, 'label': v['label'], 'replaces_link_sha256': old,
+            'entries': [{'entry_id': e['entry_id'], 'text_sha256': sha(normalise(e['text']).encode())} for e in entries]}
     safe_files.put(p, json.dumps(link, indent=1).encode('utf-8')); return link
 
 
 def script_currentness(root, page, store=None, override=None):
-    """CURRENT when the appointed script (or `override`: {document: version_id}) still holds every linked line; else which lines changed."""
+    """Is the page's dialogue, as it is now, still in the appointed script (or in `override`: {document: version_id})?"""
     w = ws.Workspace(root); p = w.page_dir(page) / 'SCRIPT_LINK.json'
     if not p.is_file(): return {'state': 'NOT_LINKED'}
-    link = ws.read_json(p); s = store or Store(root); entries = {e['entry_id']: e['text'] for e in ws.read_json(w.page_dir(page) / 'DIALOGUE_BINDING.json')['entries']}
+    link = ws.read_json(p); s = store or Store(root); entries = ws.read_json(w.page_dir(page) / 'DIALOGUE_BINDING.json')['entries']
     vid = (override or {}).get(link['document']) or (s.current(link['document']) or {}).get('version_id')
     if vid is None: return {'state': 'SCRIPT_HAS_NO_CURRENT_VERSION', 'document': link['document'], 'linked_version': link['version_id']}
-    if vid == link['version_id']: return {'state': 'CURRENT', 'document': link['document'], 'version_id': vid}
-    script = normalise(text_of(s.version(link['document'], vid)['data'], vid))
-    gone = [e['entry_id'] for e in link['entries'] if e['entry_id'] not in entries or sha(normalise(entries[e['entry_id']]).encode()) != e['text_sha256'] or normalise(entries[e['entry_id']]) not in script]
+    gone = missing_lines(entries, text_of(s.version(link['document'], vid)['data'], vid))
     return {'state': 'SCRIPT_CHANGED' if gone else 'CURRENT', 'document': link['document'], 'linked_version': link['version_id'], 'version_id': vid, 'entries_not_in_script': gone}
+
+
+def page_state(root, page):
+    """For the page views: never raises."""
+    try: return script_currentness(root, page)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex: return {'state': 'UNKNOWN', 'problem': ic.said(ex)[:200]}
 
 
 def consequences(root, doc, vid):

@@ -62,9 +62,9 @@ class Decisions:
         if kind == 'DOCUMENT_APPOINT':
             from . import documents as doc_mod
             S = doc_mod.Store(self.w.root); doc = args.get('document'); m = S.document(doc); v = S.version(doc, args.get('version_id')); cur = S.current(doc)
-            need(not (cur and cur['version_id'] == v['version_id']), 'DOCUMENT_VERSION_ALREADY_CURRENT')
+            need(not (cur and cur['version_id'] == v['version_id'] and cur['by'] == 'HUMAN_DECISION'), 'DOCUMENT_VERSION_ALREADY_CURRENT')  # an imported label may be confirmed
             return {'document': doc, 'title': m['title'], 'type': m['type'], 'version_id': v['version_id'], 'label': v['label'], 'content_sha256': v['content_sha256'],
-                    'base_current': cur and cur['version_id'], 'pages_that_would_change': doc_mod.consequences(self.w.root, doc, v['version_id'])['pages_that_would_change']}
+                    'base_current': cur and cur['version_id'], 'confirms_imported_label': bool(cur and cur['version_id'] == v['version_id']), 'pages_that_would_change': doc_mod.consequences(self.w.root, doc, v['version_id'])['pages_that_would_change']}
         if kind.startswith('WORK_ORDER_'):
             O = wo_mod.Orders(self.w); s = O.show(args.get('id')); allowed = {'WORK_ORDER_AUTHORIZE': ('PREPARED', 'REVIEWED'), 'WORK_ORDER_ACCEPT': ('VALIDATED',), 'WORK_ORDER_REJECT': ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED')}[kind]
             need(s['state'] in allowed, f"WORK_ORDER_STATE_IS_{s['state']}"); need(kind == 'WORK_ORDER_REJECT' or s['currentness']['current'], 'STALE_WORK_ORDER_SOURCE')
