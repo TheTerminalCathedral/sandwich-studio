@@ -327,7 +327,7 @@ def _imp_check(c, package):
 @op('page.import_existing', IMPORT, 'Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence.', package='text*')
 def _imp(c, package):
     from . import authoring, import_contract
-    with authoring.held(c.w.root): r = import_contract.import_page(c.w.root, plain_path(package, 'package'))
+    with authoring.held(c.w.root): r = import_contract.import_page(c.w.root, plain_path(package, 'package'), node=c.node)  # the Studio's own Node.js, as for its editor
     try: c.reload()
     except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
     return r

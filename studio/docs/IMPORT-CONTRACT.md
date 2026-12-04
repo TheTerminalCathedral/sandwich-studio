@@ -51,7 +51,7 @@ Both take `package=<folder>` (see `AGENT-ACTIONS.md`).
 | `source` | yes | `{label, tool}`: a name for the source and for the tool that made the package. These must be names, not folder paths. |
 | `artwork` | yes | `{file, sha256}`: the page artwork (PNG or JPEG, upright). |
 | `state` | yes | `{file, sha256}`: the lettering state (`HUMAN_EXPRESSIVE_LETTERING_PLAN/v0.1-RESEARCH`, `status: TEST_ONLY`, `page` equal to `page.id`). |
-| `dialogue_binding` | yes | `{file, sha256}`: the page's `DIALOGUE_BINDING.json`, kept byte for byte. |
+| `dialogue_binding` | yes | `{file, sha256}`: the page's `DIALOGUE_BINDING.json`, kept byte for byte. A binding written by an older editor may leave out `page`; when it gives one, it must be `page.id`. |
 | `page_files` | no | `[{file, sha256}]`: every other file the state refers to (border layer, extension record, authorization text, and so on). |
 | `conversions` | no | `[{converter, original, converted}]`: documented record conversions (see below). |
 | `reference` | no | `{svg_sha256, scene_sha256?}`: how the page drew in its source, for the comparison. |
@@ -62,7 +62,7 @@ Both take `package=<folder>` (see `AGENT-ACTIONS.md`).
 
 The state may refer to files in only two ways:
 
-- to the artwork, as `assets/art/<SHA256>.<ext>`;
+- to the artwork, as `assets/art/<SHA256>.<ext>`. In a page file or the dialogue binding, a binding to the artwork is its `path` and `sha256`; a record may add information such as the dimensions. The state's own `registration.source` must still be exactly the package artwork;
 - to package files, under the path they will have in the project: `pages/<PAGE>/imported/<SHA256><ext>`.
 
 The same rule applies to every `path`/`sha256` binding inside the page files that are JSON, whatever their file name, and inside the dialogue binding. A record is read by its binding, not by its extension.
@@ -123,7 +123,7 @@ Whatever the convention, the file is stored byte for byte, and the record names 
 
 1. **It checks everything, and writes nothing yet.** This covers the manifest, every hash, paths and links, the state's shape and features, every binding, the conversions, the evidence conventions, the history, and the project's page id and typography.
 2. **It copies the files.** The artwork is copied into `assets/art/` (content-addressed). The page files go into `pages/<PAGE>/imported/`, and the binding and state into `pages/<PAGE>/`.
-3. **It qualifies the fonts and runs the editor's validation.** It runs the same face qualification as a new page. Then, in a separate copy of the page, it runs the editor's own validation and scene (`sandwich_lettering.import_check`). A validation error refuses the import.
+3. **It qualifies the fonts and runs the editor's validation.** It runs the same face qualification as a new page. Then, in a separate copy of the page, it runs the editor's own validation and scene (`sandwich_lettering.import_check`), bound as the editor binds itself: like the editor, it needs the Studio's Node.js, which draws connected balloons. A validation error refuses the import.
 4. **It compares the drawing.**
    - With a `reference`, the lettering SVG must be byte-identical; otherwise the import is refused.
    - A different `scene_sha256` (the canonical scene without its timings) does not refuse the import. It is recorded as an open question, because the drawing can match while the diagnostics differ.
@@ -147,6 +147,7 @@ The page state and the project file get no new fields.
 - **`page import-check` does not run the editor's validation.** It checks everything else. Its answer says `editor_validation: NOT_RUN_BY_THIS_CHECK`; `page import-existing` runs the validation and refuses a page that fails it.
 - **Long imports while a Studio is open.** With a Studio open on the project, the import runs inside that Studio. The agent command waits up to 300 seconds, while face qualification and validation together may take longer on a slow computer. If the answer is `OUTCOME_UNKNOWN`, look at `project.status` before trying again.
 - **One research record schema is converted.** Any other research schema must already be in a Studio schema in the package.
+- **Source pointers inside a kept binding.** A dialogue binding is kept byte for byte, so its bindings cannot be re-addressed. One that names its source script (or any other file) by a path the package does not hold is refused, like every other binding. Such a page cannot be imported by this version.
 - **One page at a time.** The import does not bring in history as native Studio history, manuscripts, CANON or masters; it records them as evidence for later packages.
 
 ## Privacy

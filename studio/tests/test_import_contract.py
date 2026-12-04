@@ -9,6 +9,7 @@ the record is deterministic; absolute, outside and undeclared bindings, links, c
 documented record conversion is recomputed; import packages are protected by the feedback check."""
 import copy, hashlib, json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 from support import PRODUCT, PY, Service
 from sandwich_studio import project_init, import_contract as ic, workspace as ws, approvals, feedback, actions
 from sandwich_lettering import dialogue_extensions as dx
@@ -138,6 +139,48 @@ class ImportContract(unittest.TestCase):
         self.assertEqual(json.loads((root / r['record']).read_text(encoding='utf-8'))['lettering_options'], {'tail_avoids_other_balloons': True})
         k2 = Pkg(self.src, self.tmp / 'bad options'); k2.page_meta['lettering_options'] = {'unknown_option': True}
         with self.assertRaisesRegex(ValueError, 'IMPORT_LETTERING_OPTIONS_INVALID'): ic.validate(k2.write())
+
+    def test_a_page_with_connected_balloons_is_checked_like_the_editor(self):
+        # the editor draws a connection with Node.js; the import's own check must bind it the same way
+        k = self.pkg(); k.state['bubble_connections'] = {'PAGE_001_P1_B2': {'enabled': True, 'target_id': 'PAGE_001_P1_B1'}}
+        k.page_meta['lettering_options'] = {'tail_avoids_other_balloons': True}; root = self.target()
+        r = ic.import_page(root, k.write())
+        self.assertEqual(r['page'], P); self.assertEqual(json.loads((root / 'pages' / P / 'INITIAL_STATE.json').read_bytes())['bubble_connections'], k.state['bubble_connections'])
+        self.assertEqual(scene_of(root, P)['svg_sha256'], json.loads((root / r['record']).read_text(encoding='utf-8'))['validation']['svg_sha256'], 'the record holds the scene the editor computes')
+        sv = Service(root).start()
+        try: self.assertEqual(sv.state()['state']['bubble_connections'], k.state['bubble_connections'])
+        finally: sv.stop()
+
+    def test_a_binding_from_an_older_editor_need_not_name_its_page(self):
+        # older editors wrote DIALOGUE_BINDING.json without `page`; it is kept byte for byte, so it is not rewritten
+        k = self.pkg('binding without page'); b = json.loads(k.binding); self.assertEqual(b.pop('page'), P); k.binding = jb(b); root = self.target()
+        r = ic.import_page(root, k.write()); self.assertEqual((root / 'pages' / P / 'DIALOGUE_BINDING.json').read_bytes(), k.binding); self.assertEqual(r['page'], P)
+        k2 = self.pkg('binding of another page'); b['page'] = 'PAGE_999'; k2.binding = jb(b)
+        with self.assertRaisesRegex(ValueError, 'IMPORT_DIALOGUE_BINDING_INVALID'): ic.validate(k2.write())
+        k3 = self.pkg('binding with no page'); b['page'] = None; k3.binding = jb(b)
+        with self.assertRaisesRegex(ValueError, 'IMPORT_DIALOGUE_BINDING_INVALID'): ic.validate(k3.write())
+
+    def test_the_studios_own_node_is_used_when_it_is_not_on_the_path(self):
+        # the Studio passes its configured Node.js (agent context / --node); the check must not depend on PATH
+        node = shutil.which('node'); self.assertTrue(node); k = self.pkg('explicit node'); root = self.target()
+        path = os.pathsep.join(p for p in os.environ['PATH'].split(os.pathsep) if not (Path(p) / Path(node).name).is_file())
+        with mock.patch.dict(os.environ, {'PATH': path}):
+            os.environ.pop('SANDWICH_STUDIO_NODE', None); self.assertIsNone(shutil.which('node'))
+            with self.assertRaisesRegex(ValueError, 'IMPORT_PAGE_INVALID: import check: NODE_REQUIRED'): ic.import_page(root, k.write())
+            self.assertEqual(ic.import_page(self.target(), k.dir, node=node)['page'], P)
+
+    def test_a_binding_to_the_artwork_is_its_path_and_hash(self):
+        # a record may describe the artwork with more fields (its dimensions); only the path and the hash bind
+        k = self.pkg('art with dimensions'); art = dict(k.state['registration']['source'], dimensions=k.state['registration']['source_dimensions'])
+        rec = {'schema': dx.EXTENSION, 'source_script_rewritten': False, 'base_dialogue_binding_sha256': H(k.binding), 'source_sha256': art['sha256'],
+               'authorization': art, 'entries': [{'entry_id': 'X_1', 'panel': 1, 'reading_order': 9, 'speaker': 'S', 'text': 'T'}]}
+        k.state['panel_dialogue_extension'] = k.page_file('EXTENSION.json', jb(rec)); ic.validate(k.write())
+        k2 = self.pkg('art with another hash'); rec['authorization'] = dict(art, sha256='B' * 64)
+        k2.state['panel_dialogue_extension'] = k2.page_file('EXTENSION.json', jb(rec))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k2.write())
+        k3 = self.pkg('art hash under another path'); rec['authorization'] = dict(art, path='assets/art/' + 'C' * 64 + '.png')
+        k3.state['panel_dialogue_extension'] = k3.page_file('EXTENSION.json', jb(rec))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k3.write())
 
     def test_research_features_extension_border_layer_and_converted_record(self):
         k = self.pkg(); st = k.state

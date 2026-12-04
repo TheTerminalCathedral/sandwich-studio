@@ -231,7 +231,8 @@ def _validate(folder):
     need(state['registration'].get('source') == art, 'IMPORT_STATE_ARTWORK_NOT_THE_PACKAGE_ARTWORK: the state must name ' + art['path'])
     need(state['registration'].get('source_dimensions') == list(size), 'IMPORT_STATE_ARTWORK_DIMENSIONS_DIFFER')
     need(ws.digest(state['registration']) == state['registration_hash'], 'IMPORT_STATE_REGISTRATION_HASH_STALE')
-    need(isinstance(binding, dict) and binding.get('page') == pid and isinstance(binding.get('entries'), list), 'IMPORT_DIALOGUE_BINDING_INVALID')
+    # a binding kept byte for byte from an older editor may not name its page; one that does must name this page
+    need(isinstance(binding, dict) and binding.get('page', pid) == pid and isinstance(binding.get('entries'), list), 'IMPORT_DIALOGUE_BINDING_INVALID')
 
     page_files = {}  # project path -> {file, sha256, bytes}
     for i, f in enumerate(m.get('page_files') or []):
@@ -242,7 +243,7 @@ def _validate(folder):
     def resolve(ref, where):
         need(isinstance(ref.get('path'), str) and is_hash(ref.get('sha256')), f'IMPORT_BINDING_INVALID: {where[:120]}')
         p = ref['path']
-        if ref == art: return
+        if p == art['path'] and ref['sha256'] == art['sha256']: return  # the binding is its path and hash; other fields (dimensions, ...) are information
         need(p in page_files, f'IMPORT_BINDING_NOT_IN_PACKAGE: {where[:120]} names a file the package does not contain under {page_file_path(pid, "<SHA256>", "<ext>")}')
         need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}')
     for where, r in refs({k: v for k, v in state.items() if k not in ('style', 'font')}, []): resolve(r, 'state' + where)
@@ -366,7 +367,7 @@ def open_questions(plan, check):
     return q
 
 
-def import_page(root, folder, python=None):
+def import_page(root, folder, python=None, node=None):
     w = authoring.open_project(root); plan = validate(folder, w); pid = plan['page']
     page = w.root / 'pages' / pid; base = w.root / 'sources' / 'imports'; rec_dir = base / plan['import_id']; base_new = not base.exists()
     qual = w.root / f'sources/lettering/FONT_TEST_QUALIFICATION_{pid}.json'; need(not qual.exists(), 'IMPORT_FONT_QUALIFICATION_EXISTS: sources/lettering/' + qual.name + ' is left from an earlier attempt for this page id; move it out of the project or choose another page id')
@@ -378,7 +379,7 @@ def import_page(root, folder, python=None):
     try:
         with safe_files.folder(base): pass
         rec_dir.mkdir()
-        return _write(w, page, rec_dir, plan, python)
+        return _write(w, page, rec_dir, plan, python, node)
     except BaseException as ex:
         try: there = pid in json.loads((w.root / 'sandwich-project.json').read_bytes().decode('utf-8'))['pages']
         except (OSError, ValueError, KeyError, TypeError): raise ImportContractError('IMPORT_STATE_UNKNOWN: the import was interrupted and the project file cannot be read now. Your earlier work is safe. Run status before you try again.') from None
@@ -393,7 +394,7 @@ def import_page(root, folder, python=None):
         raise
 
 
-def _write(w, page, rec_dir, plan, python):
+def _write(w, page, rec_dir, plan, python, node=None):
     pid = plan['page']; font = w.config['lettering']['font']
     for rel, f in sorted(plan['page_files'].items()): safe_files.put(w.root / rel, f['bytes'])
     safe_files.put(page / 'DIALOGUE_BINDING.json', plan['binding_bytes'])  # byte for byte: an extension binds its base script by hash
@@ -413,7 +414,7 @@ def _write(w, page, rec_dir, plan, python):
     if plan['options']: entry['lettering_options'] = plan['options']
     cfg = dict(w.config, pages=dict(w.config['pages'], **{pid: entry}))
     receipt = authoring.qualify(w, pid, cfg, python)  # the face check first: the editor needs it to draw bold and italic
-    chk = check_render(w, pid, cfg, receipt, python)
+    chk = check_render(w, pid, cfg, receipt, python, node)
     ref = plan['reference']; chk['reference'] = {'svg': 'NOT_DECLARED', 'scene': 'NOT_DECLARED'}
     if ref:
         need(chk['svg_sha256'] == ref['svg_sha256'], 'IMPORT_RENDER_DIFFERS_FROM_REFERENCE: the imported page does not draw its lettering exactly as the reference')
@@ -453,7 +454,7 @@ def make_record(plan, chk, ev_rel):
             'open_questions': open_questions(plan, chk)}
 
 
-def check_render(w, pid, config, receipt, python=None):
+def check_render(w, pid, config, receipt, python=None, node=None):
     """The editor's own validation and scene of the new page, in a separate copy of what it needs (as the face check)."""
     cache = w.path('cache', 'cache'); cache.mkdir(exist_ok=True)
     with safe_files.work_folder(cache, 'import-check-') as t:
@@ -464,7 +465,7 @@ def check_render(w, pid, config, receipt, python=None):
         art = json.loads((w.root / 'pages' / pid / 'INITIAL_STATE.json').read_bytes())['registration']['source']['path']; (t / art).parent.mkdir(parents=True, exist_ok=True); authoring.copy_file(w.path(art), t / art)
         for d in ws.DIRS: (t / d).mkdir(exist_ok=True)
         project_init.write(t / 'sandwich-project.json', dict(config, pages={pid: config['pages'][pid]}))
-        r = subprocess.run([python or sys.executable, '-m', 'sandwich_lettering.import_check', '--project', str(t), '--page', pid], cwd=str(ws.PRODUCT_ROOT), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600)
+        r = subprocess.run([python or sys.executable, '-m', 'sandwich_lettering.import_check', '--project', str(t), '--page', pid] + (['--node', str(node)] if node else []), cwd=str(ws.PRODUCT_ROOT), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600)
         need(r.returncode == 0, 'IMPORT_PAGE_INVALID: ' + ((r.stderr or '').strip().splitlines() or ['?'])[-1][:300])
         out = json.loads(r.stdout); need(out.get('page') == pid, 'IMPORT_PAGE_INVALID: no result'); return out
 
