@@ -61,9 +61,9 @@ const short = h => h ? h.slice(0, 12) + '…' : '—';
 let current = null, editorUrl = null, looking = null, closed = false;
 
 function show(view) {
-  for (const v of ['start', 'pages', 'story', 'masters', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
+  for (const v of ['start', 'pages', 'story', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  if (view === 'story') story(); if (view === 'masters') masters(); if (view === 'orders') orders(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
+  if (view === 'story') story(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
 $('#connect-codex').onclick = () => connect();
@@ -392,6 +392,22 @@ async function story() {
     el('div', {class: 'card mono'}, `scene ${s.scene.path} · sha256 ${short(s.scene.actual_sha256)} · ${s.state}`), el('pre', {id: 'story-text'}, s.text),
     el('h3', {}, 'Page plan'), el('table', {}, ...Object.entries(s.pages).map(([id, p]) => el('tr', {}, el('td', {class: 'mono'}, id), el('td', {}, p.title), el('td', {}, p.scene),
       el('td', {}, ...p.dialogue.map(d => el('div', {}, el('b', {}, d.speaker + ': '), d.text)))))));
+}
+
+async function historyView() {  // read only: evidence of earlier decisions, never a Studio decision
+  const h = await get('/api/history');
+  const rel = e => (e.relations || []).map(r => `${r.type} ${r.target}`).join(', ');
+  $('#view-history').replaceChildren(el('h2', {}, 'History — ' + h.label),
+    el('p', {class: 'muted'}, h.note),
+    ...(h.problems || []).map(p => el('div', {class: 'bad'}, `${p.problem}: ${p.file || p.record}`)),
+    h.subjects.length ? '' : el('p', {class: 'muted'}, 'No historical evidence has been brought into this comic.'),
+    ...h.subjects.map(s => el('div', {class: 'card', 'data-subject': `${s.type}:${s.id}`}, el('h3', {}, `${s.type} ${s.id}`),
+      ...s.entries.map(e => el('div', {class: 'history-entry'}, el('b', {}, e.historical_label), el('span', {class: 'tag'}, e.label),
+        el('div', {class: 'mono'}, `${e.kind}${e.role ? ' · role ' + e.role : ''} · ${e.authority_status}${e.decision_ref ? ' (' + e.decision_ref + ')' : ''} · evidence ${e.evidence_status}${e.shared ? ' · shared with ' + e.subjects.filter(x => !(x.type === s.type && x.id === s.id)).map(x => x.id).join(', ') : ''}`),
+        rel(e) ? el('div', {class: 'mono muted'}, rel(e)) : '', e.note ? el('div', {class: 'muted'}, e.note) : '')),
+      ...s.chains.map(c => el('div', {class: 'mono'}, `Event chain ${c.id}: ${c.events} event(s), verified · ${c.labels.filter(Boolean).slice(-1)[0] || ''} · ${c.label}`)),
+      ...s.draft_histories.map(d => el('div', {class: 'mono'}, `Draft history ${d.id}: ${d.steps} step(s), ${d.snapshots} snapshot(s), verified · ${d.label}`)))),
+    h.open_questions.length ? el('h3', {}, 'Open questions') : '', ...h.open_questions.map(q => el('div', {class: 'mono'}, `${q.history || q.evidence || q.chain || q.draft_history || q.provenance || ''}: ${q.question}`)));
 }
 
 async function masters() {

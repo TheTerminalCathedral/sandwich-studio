@@ -205,6 +205,12 @@ def _handoff_prepare(c, story_text=None, previews=None):
     return {'files': files, 'bytes': p.get('bytes'), 'excluded': p.get('excluded'), 'next': 'Ask the HUMAN to press "Continue with new AI chats" in the Studio, look at the package and create it. You do not create or send it.'}
 
 
+def _history_status(c):
+    from . import history
+    try: return history.status(c.w.root)
+    except (OSError, ValueError) as ex: return {'ok': False, 'problem': said(ex)[:200]}
+
+
 @op('project.status', READ, 'Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps.', ['Start', 'Pages list', 'header'])
 def _status(c):
     from . import decisions, project_init, work_orders
@@ -217,7 +223,7 @@ def _status(c):
     last = max((p for p in pages if p['last_edit_utc']), key=lambda p: p['last_edit_utc'], default=None); dec = decisions.Decisions(c.w, c.A).list(); sv = c.w.story_versions()
     orders = [{'id': x['order']['id'], 'operation': x['order']['operation'], 'page': x['order']['scope']['page'], 'state': x['state'], 'current': x['currentness']['current']} for x in work_orders.Orders(c.w).list()['work_orders']]
     return {'studio_version': VERSION, 'project_id': c.w.config['project_id'], 'name': c.w.studio['display_name'], 'content_language': language(c.w), 'pages': pages, 'last_worked_on': last and {'page': last['id'], 'revision': last['draft_revision']},
-            'story_appointed': bool(sv and sv['current']), 'story_proposals_waiting': sum(p['state'] == 'PROPOSED_NOT_APPOINTED' for p in (sv or {}).get('proposals', [])), 'masters': len(c.w.masters()['masters']), 'work_orders': orders,
+            'story_appointed': bool(sv and sv['current']), 'story_proposals_waiting': sum(p['state'] == 'PROPOSED_NOT_APPOINTED' for p in (sv or {}).get('proposals', [])), 'masters': len(c.w.masters()['masters']), 'work_orders': orders, 'history': _history_status(c),
             'refused_changes': project_init.refused(c.w.root), 'character_catalog_as_committed': c.w.masters()['catalog']['current'], 'decisions_waiting_for_the_human': [{'id': d['request']['id'], 'question': d['request']['question'], 'about': d['request']['facts']} for d in dec if d['state'] == 'OPEN'], 'studio_open': bool(c.studio), 'editor': c.studio.editor_status() if c.studio else {'state': 'EDITOR_STOPPED'},
             'next_authorized_work_orders': [x['id'] for x in orders if x['state'] == 'AUTHORIZED' and x['current']]}
 
@@ -331,6 +337,24 @@ def _imp(c, package):
     try: c.reload()
     except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
     return r
+
+
+@op('history.show', READ, 'The historical evidence of this project by subject (page, character, document, ...), verified again now. Historical, not a Studio decision.', ['History'], subject='text')
+def _hist(c, subject=None):
+    from . import history
+    return history.view(c.w.root, subject)
+
+
+@op('history.import_check', READ, 'Check a history package (reads only; see docs/HISTORY-STORE.md).', package='text*')
+def _hist_check(c, package):
+    from . import history
+    return history.report(history.validate(plain_path(package, 'package')))
+
+
+@op('history.import', IMPORT, 'Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing.', package='text*')
+def _hist_imp(c, package):
+    from . import authoring, history
+    with authoring.held(c.w.root): return history.import_history(c.w.root, plain_path(package, 'package'))
 
 
 # ---- story, masters, artwork ------------------------------------------------------------------------------------------------

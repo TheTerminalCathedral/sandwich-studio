@@ -395,6 +395,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, (ws.PRODUCT_ROOT / DOCS[name]).read_bytes(), 'text/plain;charset=utf-8', sandbox=True)
             if p == '/api/story': return self.json(PROV.story() if PROV else W.story())
             if p == '/api/masters': return self.json(PROV.masters() if PROV else W.masters())
+            if p == '/api/history':  # read only: the historical evidence, verified again now
+                from . import history; return self.json(history.view(W.root))
             if p == '/provider-asset':
                 if not PROV: raise ValueError('NO_PROVIDER')
                 f = Path(PROV.asset(q.get('key', [''])[0])); typ = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml'}.get(f.suffix.lower(), 'application/octet-stream')

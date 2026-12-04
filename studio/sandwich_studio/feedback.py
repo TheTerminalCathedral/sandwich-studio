@@ -374,7 +374,7 @@ SUMS = re.compile(rf'^SHA256SUMS(?:-({VERSION_RX}))?\.txt$')  # SHA256SUMS.txt, 
 RELEASE_ZIP = re.compile(rf'^({RELEASE})\.zip$')
 STAGING = re.compile(r'(?i)^\.?(.*?)(?:\.(?:restoring|creating)-[0-9a-f]+)?$')
 MAX_SUMS, MAX_ZIP, MAX_SCAN, MAX_LISTED = 4096, 256 * 1024 * 1024, 20000, 8 * 1024 * 1024
-STUDIO_NAMES = frozenset({'sandwich-project.json', 'handoff-manifest.json', 'project-state.json', 'sandwich-backup.json', 'import_package.json'})  # a comic, a handoff, a backup, an import package
+STUDIO_NAMES = frozenset({'sandwich-project.json', 'handoff-manifest.json', 'project-state.json', 'sandwich-backup.json', 'import_package.json', 'history_package.json'})  # a comic, a handoff, a backup, an import package
 EXAMPLE = re.compile(r'examples/[A-Za-z0-9_.-]+/sandwich-project\.json')  # the synthetic example comics every release holds
 ZIPS = ('.zip', '.cbz', '.zip.incomplete')  # ZIP files whose list of names can be read
 ARCHIVES = ('.7z', '.rar', '.cbr', '.cb7', '.tar', '.tgz', '.gz', '.bz2', '.xz', '.zst')  # archives this check cannot look into
@@ -451,7 +451,7 @@ def studio_inside(s):
     names, at most MAX_SCAN of them, the first ten bytes of each file (is it a ZIP or an archive under another name?) and
     the name lists of ZIP files, never at what a file holds: a comic's project
     file, a handoff's or a backup's manifest anywhere inside it, also inside a ZIP (a copied comic, a snapshot, a
-    backup, a handoff package, unpacked or not), a comic's sources/story, sources/masters, sources/imports or work-orders, an import package, a link (it could
+    backup, a handoff package, unpacked or not), a comic's sources/story, sources/masters, sources/imports, sources/history or work-orders, an import package, a link (it could
     lead to a comic), an archive it cannot look into (7z, rar, tar, a ZIP inside a ZIP), a file or folder that cannot be
     read (also a file whose first bytes cannot be read), or more than can be looked through. Only those hold a comic's names in a form this check could read; a folder
     without them (pages, artwork, notes) holds none. A --source that is not there has no inside."""
@@ -469,7 +469,7 @@ def studio_inside(s):
                 seen += 1; q = Path(root) / n; c = n.casefold()
                 if seen > MAX_SCAN: return f'it holds more than {MAX_SCAN} files and folders, too many to look through'
                 if is_link(q): return 'it holds a link'
-                if _studio_name(c) or (n in dirs and (c == 'work-orders' or c in ('story', 'masters', 'imports') and Path(root).name.casefold() == 'sources')):
+                if _studio_name(c) or (n in dirs and (c == 'work-orders' or c in ('story', 'masters', 'imports', 'history') and Path(root).name.casefold() == 'sources')):
                     return 'it holds a Sandwich Studio comic, backup or handoff'
                 if n in files:
                     why = _archive(q, c, 'it holds')

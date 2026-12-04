@@ -99,6 +99,11 @@ def run(project=None, port=47870):
             except (OSError, ValueError): now = 'NOT_READABLE'
             if now != 'NONE': out.append(check('pending project change', 'CONFIGURATION_REQUIRED', {'REFUSED': 'a record in cache/ is not authentic or does not fit; it will be refused and changes nothing', 'NOT_READABLE': 'a file of it cannot be read now', 'DONE': 'a change was saved; only its record is left and is removed at the next start'}.get(now, 'an interrupted change is undone at the next start'), 'See SECURITY.md, "Pending changes".', required=False))
             if left: out.append(check('refused project changes', 'CONFIGURATION_REQUIRED', f'{len(left)} pending change(s) or step(s) were refused and kept aside; none was applied', 'See SECURITY.md, "Pending changes".', required=False))
+            from . import history
+            try:
+                hs = history.status(w.root)
+                if hs['records']: out.append(check('historical evidence', 'READY' if hs['ok'] else 'CONFIGURATION_REQUIRED', f"{hs['records']} record(s), unchanged" if hs['ok'] else f"{len(hs['problems'])} file(s) changed or missing: {hs['problems'][0]['problem']} {hs['problems'][0].get('file') or hs['problems'][0]['record']}", None if hs['ok'] else 'Restore the project from a backup; changed history is reported, never repaired. See docs/HISTORY-STORE.md.', required=False))
+            except (OSError, ValueError) as ex: out.append(check('historical evidence', 'CONFIGURATION_REQUIRED', problems.explain(ex)[:300], required=False))
             for pid in w.page_ids():
                 try: w.page(pid); bold = (w.root / 'pages' / pid / 'BOLD_FACE_QUALIFICATION.json').is_file(); out.append(check(f'page {pid}', 'READY' if bold else 'CONFIGURATION_REQUIRED', 'readable' if bold else 'readable; its font check is missing, so bold and italic are not available', None if bold else 'Open the project in the Studio once; it makes the font check by itself.', required=False))
                 except Exception as ex: why = problems.explain(ex); held = why.startswith(('PROJECT_FILE_LOCKED', 'PROJECT_FILE_ACCESS_DENIED')); out.append(check(f'page {pid}', 'CONFIGURATION_REQUIRED' if held else 'PROJECT_INVALID', why[:300], problems.guide(why.split(':')[0]).get('next') if held else 'See OPERATIONS.md, "Errors".', required=False))

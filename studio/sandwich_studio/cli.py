@@ -5,7 +5,7 @@ import argparse, json, os, sys
 from pathlib import Path
 from . import problems
 
-COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'work-order', 'version', 'upgrade', 'project-note', 'agent', 'backup', 'import', 'handoff', 'layer1', 'feedback')
+COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'history', 'work-order', 'version', 'upgrade', 'project-note', 'agent', 'backup', 'import', 'handoff', 'layer1', 'feedback')
 
 
 def main(argv):
@@ -34,13 +34,17 @@ def main(argv):
     x.add_argument('--assign', help='DIALOGUE_ID=P2,... (default: all in P1)')
     x = pg.add_parser('import-check', help='check an import package for an existing lettering page (reads only; see docs/IMPORT-CONTRACT.md)'); x.add_argument('--package', required=True); x.add_argument('--project', help='also check it against this project')
     x = pg.add_parser('import-existing', help='import an existing lettering page from an import package as a TEST_ONLY draft (approves nothing)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
+    hi = sub.add_parser('history', help='historical evidence kept in a project (never a Studio decision; see docs/HISTORY-STORE.md)').add_subparsers(dest='sub', required=True)
+    x = hi.add_parser('import-check', help='check a history package (reads only)'); x.add_argument('--package', required=True)
+    x = hi.add_parser('import', help='keep a history package as evidence in a project (approves and makes current nothing)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
+    x = hi.add_parser('show', help='the project\'s history by subject, verified again (reads only)'); x.add_argument('--project', required=True); x.add_argument('--subject', help='TYPE:ID, for example PAGE:PAGE_001')
     wo = sub.add_parser('work-order', help='Codex work orders (agent side only)').add_subparsers(dest='sub', required=True)
     x = wo.add_parser('prepare'); x.add_argument('--project', required=True); x.add_argument('--operation', required=True); x.add_argument('--page'); x.add_argument('--note'); x.add_argument('--language', help='language of the result, for example en or fr (default: the language of the project)')
     for name in ('list', 'show', 'start', 'validate'):
         x = wo.add_parser(name); x.add_argument('--project', required=True)
         if name != 'list': x.add_argument('--id', required=True)
     x = wo.add_parser('submit'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--result', required=True)
-    for g, names in ((st, ('import',)), (ch, ('add', 'from-story')), (rf, ('add',)), (ar, ('import',)), (pg, ('add', 'import-existing')), (wo, ('prepare', 'start', 'submit', 'validate'))):
+    for g, names in ((st, ('import',)), (ch, ('add', 'from-story')), (rf, ('add',)), (ar, ('import',)), (pg, ('add', 'import-existing')), (hi, ('import',)), (wo, ('prepare', 'start', 'submit', 'validate'))):
         for name in names: g.choices[name].add_argument('--connection', help='the code from Connect Codex in the Studio: it names the project this may change')
     ag = sub.add_parser('agent', help='project operations for Codex and other agents (use scripts/studio.ps1)'); ag.add_argument('--started-in', required=True); ag.add_argument('--project', help='project folder name, when several are here'); ag.add_argument('--connection', help='the code from Connect Codex in the Studio')
     agx = ag.add_subparsers(dest='sub', required=True); agx.add_parser('status', help='where this project stands and what is waiting'); agx.add_parser('list', help='every operation')
@@ -145,6 +149,8 @@ def run(a):
     if a.cmd == 'art': return authoring.import_art(a.project, a.file)
     if a.cmd == 'page' and a.sub in ('import-check', 'import-existing'):
         from . import import_contract; return import_contract.run(a)
+    if a.cmd == 'history':
+        from . import history; return history.run(a)
     if a.cmd == 'page': return authoring.add_page(a.project, a.page, a.title, art=a.art, art_asset=a.art_asset, panels=a.panels, dialogue=a.dialogue, from_plan=a.from_plan, assign=a.assign)
     if a.cmd == 'work-order':
         w = ws.Workspace(a.project); o = work_orders.Orders(w)

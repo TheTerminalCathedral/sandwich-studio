@@ -51,7 +51,8 @@ DEVICE_NAMES = {'con', 'prn', 'aux', 'nul'} | {f'{d}{n}' for d in ('com', 'lpt')
 EXT = re.compile(r'^\.[a-z0-9]{1,8}$')
 CONVENTIONS = ('RAW_BYTES', 'CANONICAL_LF_UTF8_V1', 'LEGACY_RAW_CRLF_UTF8_V0')
 KINDS = ('APPROVAL_EVENT', 'SELECTION_RECORD', 'FINAL_RECORD', 'WITHDRAWAL_RECORD', 'MASTER_APPROVAL', 'MASTER_APPOINTMENT',
-         'DOCUMENT_VERSION', 'MAPPING_VERSION', 'STYLE_VERSION', 'AUTHORIZATION', 'OTHER')
+         'DOCUMENT_VERSION', 'MAPPING_VERSION', 'STYLE_VERSION', 'AUTHORIZATION', 'OTHER',
+         'REVIEW_VERSION', 'DRAFT_HISTORY', 'HUMAN_ORDER', 'PRESERVATION_RECEIPT')  # the last four added by the history store (WP01)
 AUTHORITY = ('HISTORICAL', 'CURRENT_PER_HUMAN_DECISION', 'SUPERSEDED_PER_HUMAN_DECISION', 'UNRESOLVED')
 EVIDENCE_STATUS = ('VERIFIED', 'UNVERIFIED', 'CONFLICTING', 'MISSING')
 RELATIONS = ('PREDECESSOR_OF', 'SUCCESSOR_OF', 'PARALLEL_SUCCESSOR_OF', 'SAME_CONTENT_AS', 'SUPERSEDES', 'SUPERSEDED_BY')
@@ -131,11 +132,11 @@ def matched_convention(raw, expected, convention, historical):
 # ---- reading the package ------------------------------------------------------------------------------------------
 class Package:
     """A package folder, read once into memory. Refuses links, paths outside it and oversized content."""
-    def __init__(self, folder):
-        self.root = Path(folder)
+    def __init__(self, folder, manifest=MANIFEST):
+        self.root = Path(folder); self.manifest_name = manifest
         need(self.root.is_dir() and not safe_files.is_link(self.root), 'IMPORT_PACKAGE_MISSING: give the package folder')
         self.root = self.root.resolve(); self.files = {}; self.total = 0
-        self.manifest_bytes = self.read(MANIFEST, MAX_MANIFEST)
+        self.manifest_bytes = self.read(manifest, MAX_MANIFEST)
         try: self.manifest = json.loads(self.manifest_bytes.decode('utf-8'), object_pairs_hook=unique)
         except (UnicodeDecodeError, ValueError, RecursionError): raise ImportContractError('IMPORT_MANIFEST_NOT_JSON: not JSON, or a key given twice')
 
@@ -144,7 +145,7 @@ class Package:
         need(isinstance(rel, str) and rel and len(rel) <= 240, 'IMPORT_PATH_INVALID')
         p = PurePosixPath(rel)
         need(not p.is_absolute() and '\\' not in rel and ':' not in rel and '..' not in p.parts and '.' not in p.parts and '' not in rel.split('/'), f'IMPORT_PATH_OUTSIDE_PACKAGE: {rel[:80]}')
-        need(rel == MANIFEST or p.parts[0] == 'files', f'IMPORT_PATH_OUTSIDE_FILES: {rel[:80]}')
+        need(rel == self.manifest_name or p.parts[0] == 'files', f'IMPORT_PATH_OUTSIDE_FILES: {rel[:80]}')
         q = self.root
         for part in p.parts:
             q = q / part; need(not safe_files.is_link(q), f'IMPORT_LINK_REFUSED: {rel[:80]}')
@@ -313,16 +314,7 @@ def _validate(folder):
         reference = keys(m['reference'], ('svg_sha256',), ('scene_sha256',), 'reference')
         need(all(is_hash(v) for v in reference.values()), 'IMPORT_REFERENCE_HASH_INVALID')
 
-    evidence = {}
-    for i, e in enumerate(m.get('evidence') or []):
-        keys(e, ('id', 'file', 'sha256', 'hash_convention'), ('historical', 'recorded_path'), f'evidence[{i}]')
-        need(isinstance(e['id'], str) and ID.match(e['id']) is not None and e['id'] not in evidence, f'IMPORT_EVIDENCE_ID_INVALID_OR_DUPLICATE: evidence[{i}]')
-        need(is_hash(e['sha256']), f'IMPORT_HASH_INVALID: evidence[{i}]'); need(e.get('historical', False) is True or e.get('historical', False) is False, 'IMPORT_MANIFEST_INVALID: historical is true or false')
-        if 'recorded_path' in e: relative_record_path(e['recorded_path'], f'evidence[{i}].recorded_path')
-        b = pkg.read(e['file']); how = matched_convention(b, e['sha256'], e['hash_convention'], e.get('historical', False))
-        evidence[e['id']] = {'id': e['id'], 'declared_sha256': e['sha256'], 'hash_convention': e['hash_convention'], 'matched_convention': how, 'historical': e.get('historical', False),
-                             'recorded_path': e.get('recorded_path'), 'raw_sha256': sha(b), 'ext': extension_of(e['file']), 'bytes': b}
-
+    evidence = read_evidence(pkg, m.get('evidence') or [])
     history = check_history(m.get('history') or [], evidence)
     for w_, d in provenance.items():
         if 'evidence' in d:
@@ -334,6 +326,21 @@ def _validate(folder):
     return {'package': pkg, 'manifest': m, 'import_id': import_id, 'page': pid, 'title': pg['title'], 'options': opts, 'source': src, 'art': art, 'art_bytes': data, 'art_format': fmt,
             'art_size': list(size), 'state': state, 'state_bytes': state_bytes, 'binding_bytes': binding_bytes, 'page_files': page_files, 'conversions': conversions,
             'reference': reference, 'evidence': evidence, 'history': history, 'provenance': provenance}
+
+
+def read_evidence(pkg, entries):
+    """Evidence entries of a package: each file read once and verified under its declared hash convention."""
+    need(isinstance(entries, list), 'IMPORT_MANIFEST_INVALID: evidence must be a list')
+    evidence = {}
+    for i, e in enumerate(entries):
+        keys(e, ('id', 'file', 'sha256', 'hash_convention'), ('historical', 'recorded_path'), f'evidence[{i}]')
+        need(isinstance(e['id'], str) and ID.match(e['id']) is not None and e['id'] not in evidence, f'IMPORT_EVIDENCE_ID_INVALID_OR_DUPLICATE: evidence[{i}]')
+        need(is_hash(e['sha256']), f'IMPORT_HASH_INVALID: evidence[{i}]'); need(e.get('historical', False) is True or e.get('historical', False) is False, 'IMPORT_MANIFEST_INVALID: historical is true or false')
+        if 'recorded_path' in e: relative_record_path(e['recorded_path'], f'evidence[{i}].recorded_path')
+        b = pkg.read(e['file']); how = matched_convention(b, e['sha256'], e['hash_convention'], e.get('historical', False))
+        evidence[e['id']] = {'id': e['id'], 'declared_sha256': e['sha256'], 'hash_convention': e['hash_convention'], 'matched_convention': how, 'historical': e.get('historical', False),
+                             'recorded_path': e.get('recorded_path'), 'raw_sha256': sha(b), 'ext': extension_of(e['file']), 'bytes': b}
+    return evidence
 
 
 def check_history(entries, evidence):
