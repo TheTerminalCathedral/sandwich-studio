@@ -127,10 +127,12 @@ class Documents(unittest.TestCase):
         s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); v1 = s.add_version('NOTES', b'one\n', 'v1', 'AGENT')['version_id']; v2 = s.add_version('NOTES', b'two\n', 'v2', 'AGENT')['version_id']
         p = self.proj / dm.BASE / 'NOTES' / 'CURRENT.json'
         p.write_bytes(jb({'schema': dm.CURRENT_SCHEMA, 'version_id': v1, 'previous_version': None, 'by': 'HUMAN_DECISION', 'decision_request': 'DR-9999-DEADBEEF'}))
-        with self.assertRaisesRegex(ValueError, 'DOCUMENT_CURRENT_UNVERIFIED'): s.current('NOTES')
+        self.assertIsNone(s.current('NOTES'), 'a hand-written CURRENT.json appoints nothing: the event log decides')
         p.unlink(); appoint(self.proj, 'NOTES', v1); self.assertEqual(s.current('NOTES')['version_id'], v1)
         c = json.loads(p.read_text(encoding='utf-8')); p.write_bytes(jb(dict(c, version_id=v2)))
-        with self.assertRaisesRegex(ValueError, 'DOCUMENT_CURRENT_UNVERIFIED'): s.current('NOTES')
+        self.assertEqual((s.current('NOTES')['version_id'], s.current('NOTES')['copy']), (v1, 'MISSING_OR_DIFFERENT'), 'a changed copy changes nothing')
+        s.event('NOTES', {'event': 'VERSION_APPOINTED', 'version_id': v2, 'previous_version': v1, 'by': 'HUMAN_DECISION', 'decision_request': 'DR-9999-DEADBEEF', 'actor': 'HUMAN'})
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_CURRENT_UNVERIFIED'): s.current('NOTES')  # an appointment without its confirmed decision
         p.write_bytes(jb(c)); vj = self.proj / dm.BASE / 'NOTES' / 'versions' / v1 / 'VERSION.json'; m = json.loads(vj.read_text(encoding='utf-8'))
         vj.write_bytes(jb(dict(m, author='HUMAN')))
         with self.assertRaisesRegex(ValueError, 'DOCUMENT_VERSION_CHANGED'): s.version('NOTES', v1)
@@ -138,6 +140,27 @@ class Documents(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'DOCUMENT_VERSION_CHANGED'): s.version('NOTES', v1)
         vj.write_bytes(jb(m))
         with self.assertRaisesRegex(ValueError, 'DOCUMENT_LABEL_EXISTS'): s.add_version('NOTES', b'other\n', 'v2', 'AGENT')
+
+    def test_the_event_log_decides_what_is_current(self):
+        s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); v1 = s.add_version('NOTES', b'one\n', 'v1', 'AGENT')['version_id']
+        appoint(self.proj, 'NOTES', v1); p = self.proj / dm.BASE / 'NOTES' / 'CURRENT.json'
+        p.unlink(); c = s.current('NOTES'); self.assertEqual((c['version_id'], c['copy']), (v1, 'MISSING_OR_DIFFERENT'), 'a lost copy never un-appoints')
+        from unittest import mock
+        v2 = s.add_version('NOTES', b'two\n', 'v2', 'AGENT')['version_id']; real = dm.safe_files.put
+        def put(q, data):
+            if Path(q).name == 'CURRENT.json': raise OSError(13, 'locked')
+            return real(q, data)
+        with mock.patch.object(dm.safe_files, 'put', side_effect=put):
+            try: appoint(self.proj, 'NOTES', v2)
+            except Exception: pass
+        self.assertEqual(s.current('NOTES')['version_id'], v2, 'the appointment event counts even when its copy could not be written')
+        self.assertEqual([x['id'] for x in s.list()], ['NOTES'])
+
+    def test_a_line_must_be_in_one_line_of_the_script(self):
+        entries = [{'entry_id': 'E1', 'text': 'Hold the door'}, {'entry_id': 'E2', 'text': 'Two\nlines'}]
+        self.assertEqual(dm.missing_lines(entries, '**A:** Hold the door\n**B:** Two\nlines\n'), [])
+        self.assertEqual(dm.missing_lines(entries, '**A:** Hold the\n\ndoor\n**B:** Two lines\n'), ['E1'], 'a line split by a blank line is not that line')
+        self.assertEqual(dm.page_map('| PAGE | BOOK PAGE | PANELS |\n|---|---|---|\n| 9 | 1 | 4 |\n')['pages'][0]['page'], 1, 'BOOK PAGE is preferred over PAGE')
 
     def test_studio_routes_keep_the_human_channel(self):
         s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); v1 = s.add_version('NOTES', b'a\r\nb\r\n', 'v1', 'AGENT', file_name='n.txt')['version_id']

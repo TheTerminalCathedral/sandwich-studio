@@ -96,22 +96,28 @@ class Store:
         return out
 
     def current(self, doc):
-        """The appointed version, verified: the last appointment event names it, and a HUMAN appointment has its confirmed decision."""
-        p = plain(self.dir(doc) / 'CURRENT.json', doc)
-        if not p.is_file(): return None
-        c = ws.read_json(p); need(c.get('schema') == CURRENT_SCHEMA and c.get('by') in ('HUMAN_DECISION', 'IMPORTED_LABEL'), 'DOCUMENT_CURRENT_UNVERIFIED: ' + doc)
+        """The appointed version. The event log is the authority: its last appointment, verified (a HUMAN appointment must
+        have its confirmed decision). CURRENT.json is a copy for readers; when it is missing or differs, the log decides."""
         last = next((e for e in reversed(self.events(doc)) if e['event'] in ('VERSION_APPOINTED', 'IMPORTED_CURRENT_LABEL')), None)
-        need(last is not None and last['version_id'] == c['version_id'] and last['by'] == c['by'] and last.get('decision_request') == c.get('decision_request'), 'DOCUMENT_CURRENT_UNVERIFIED: ' + doc + ' (CURRENT does not match its event log)')
-        if c['by'] == 'HUMAN_DECISION': need(self.confirmed(doc, c['version_id'], c.get('decision_request')), 'DOCUMENT_CURRENT_UNVERIFIED: ' + doc + ' (no confirmed HUMAN decision for it)')
-        self.version(doc, c['version_id']); return c
+        if last is None: return None
+        need(last.get('by') in ('HUMAN_DECISION', 'IMPORTED_LABEL'), 'DOCUMENT_CURRENT_UNVERIFIED: ' + doc)
+        if last['by'] == 'HUMAN_DECISION': need(self.confirmed(doc, last['version_id'], last.get('decision_request')), 'DOCUMENT_CURRENT_UNVERIFIED: ' + doc + ' (no confirmed HUMAN decision for its appointment)')
+        self.version(doc, last['version_id'])
+        c = {'schema': CURRENT_SCHEMA, 'version_id': last['version_id'], 'previous_version': last.get('previous_version'), 'by': last['by'], 'decision_request': last.get('decision_request'),
+             'imported_label': last.get('imported_label'), 'decision_ref': last.get('decision_ref')}
+        p = plain(self.dir(doc) / 'CURRENT.json', doc)
+        try: cached = ws.read_json(p) if p.is_file() else None
+        except (OSError, ValueError): cached = None
+        c['copy'] = 'MATCHES' if cached and all(cached.get(k) == c[k] for k in ('version_id', 'by', 'decision_request')) else 'MISSING_OR_DIFFERENT'
+        return c
 
     def confirmed(self, doc, vid, rid):
         """Is there a HUMAN decision DOCUMENT_APPOINT for exactly this version, confirmed (or being carried out)?"""
         if not (isinstance(rid, str) and re.fullmatch(r'DR-[0-9]{4}-[0-9A-F]{8}', rid)): return False
         d = self.root / 'reviews' / 'decision-requests' / rid
         try:
-            r = ws.read_json(d / 'REQUEST.json')
-            if not (r.get('kind') == 'DOCUMENT_APPOINT' and ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r.get('request_sha256')
+            r = ws.read_json(d / 'REQUEST.json'); pid = ws.read_json(self.root / 'sandwich-project.json').get('project_id')
+            if not (r.get('kind') == 'DOCUMENT_APPOINT' and r.get('project_id') == pid and ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r.get('request_sha256')
                     and r['facts'].get('document') == doc and r['facts'].get('version_id') == vid): return False
             if (d / 'OUTCOME.json').is_file(): o = ws.read_json(d / 'OUTCOME.json'); return o.get('request_sha256') == r['request_sha256'] and o.get('answer') == 'CONFIRMED'
             return (d / 'INTENT.json').is_file() and ws.read_json(d / 'INTENT.json').get('request_sha256') == r['request_sha256']  # confirmed, still being recorded
@@ -290,7 +296,7 @@ def page_map(text):
         head = [c.upper() for c in _cells(row)]; col = {}
         if len(_cells(rows[i + 1])) != len(head): continue
         for key, names in COLUMNS.items():
-            hits = [k for k, h in enumerate(head) if h in names and k not in col.values()]
+            hits = [head.index(n) for n in names if n in head and head.index(n) not in col.values()]  # the first name listed wins (BOOK PAGE before PAGE)
             if hits: col[key] = hits[0]
         if not {'page', 'panels'} <= set(col): continue
         known = [h for h in head if any(h in n for n in COLUMNS.values())]; need(len(known) == len(set(known)), 'PAGE_MAP_HEADER_DUPLICATE: a column is named twice')
@@ -310,14 +316,14 @@ def page_map(text):
 def normalise(line): return ' '.join(line.split())
 
 
-def blocks(text):
-    """A script's text blocks (paragraphs), each with spaces and line breaks normalised: a dialogue line is found inside one."""
-    return [normalise(b) for b in re.split(r'\n\s*\n', text.replace('\r\n', '\n')) if b.strip()]
-
-
 def missing_lines(entries, script_text):
-    bs = blocks(script_text)
-    return [e['entry_id'] for e in entries if not any(normalise(e['text']) in b for b in bs)]
+    """The entries whose text is not in the script: inside one of its lines or, for a text of n lines, inside at most n
+    consecutive lines (spaces and line breaks normalised)."""
+    lines = [normalise(l) for l in script_text.replace('\r\n', '\n').split('\n')]
+    def found(raw):
+        t = normalise(raw); span = raw.count('\n') + 1
+        return any(t in ' '.join(lines[i:i + k]) for k in range(1, span + 1) for i in range(len(lines)) if lines[i])
+    return [e['entry_id'] for e in entries if not found(e['text'])]
 
 
 def link_page(root, page, doc, vid):
