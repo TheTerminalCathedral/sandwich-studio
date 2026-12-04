@@ -20,6 +20,17 @@ def junction(link, target): subprocess.run(['cmd', '/c', 'mklink', '/J', str(lin
 def tree(p): return {x.relative_to(p).as_posix(): x.read_bytes() for x in sorted(Path(p).rglob('*')) if x.is_file()}
 
 
+def replace_when_released(a, b, seconds=15):
+    """os.replace, retried while Windows still holds the folder for a process that was just killed (its children close a moment later)."""
+    import time
+    end = time.time() + seconds
+    while True:
+        try: return os.replace(a, b)
+        except PermissionError:
+            if time.time() > end: raise
+            time.sleep(.25)
+
+
 @unittest.skipUnless(NT, 'Windows')
 class LockedWhileAPageIsMade(Base):
     def needed(self):
@@ -378,7 +389,7 @@ class PlantedLinks(Base):
     @unittest.skipUnless(NT, 'Windows')
     def test_renames_and_removals_never_reach_through_a_link(self):
         self.add(); far = self.tmp / 'far'; shutil.copytree(self.proj / 'pages' / PG, far); (far / 'BOLD_FACE_QUALIFICATION.json').write_bytes(b'x'); keep = self.tmp / 'kept'; w = ws.Workspace(self.proj); os.replace(self.proj / 'pages' / PG, keep); junction(self.proj / 'pages' / PG, far); before = tree(far); authoring.complete_fonts(w); artwork.recover_drafts(w); self.assertEqual(tree(far), before); self.assertTrue(self.studio().http.get('/api/health')[1]['ok']); os.rmdir(self.proj / 'pages' / PG)
-        c = self.tmp / 'c'; shutil.copytree(self.proj / 'cache', c); (c / 'PROJECT_COMMIT.next.json').write_bytes(b'x'); [s.kill() for s in self.sts]; os.replace(self.proj / 'cache', self.tmp / 'oldc'); junction(self.proj / 'cache', c); before = tree(c); self.assertRaisesRegex(ValueError, 'LINK_REFUSED', project_init.recover, self.proj); self.assertEqual(tree(c), before); os.rmdir(self.proj / 'cache')
+        c = self.tmp / 'c'; shutil.copytree(self.proj / 'cache', c); (c / 'PROJECT_COMMIT.next.json').write_bytes(b'x'); [s.kill() for s in self.sts]; replace_when_released(self.proj / 'cache', self.tmp / 'oldc'); junction(self.proj / 'cache', c); before = tree(c); self.assertRaisesRegex(ValueError, 'LINK_REFUSED', project_init.recover, self.proj); self.assertEqual(tree(c), before); os.rmdir(self.proj / 'cache')
         d = self.proj / 'sources/j'; junction(d, c)
         for act in (lambda: sf.move(d / 'PROJECT_COMMIT.next.json', self.proj / 'x'), lambda: sf.remove(d / 'PROJECT_COMMIT.next.json'), lambda: sf.extend(d / 'PROJECT_COMMIT.next.json', 0, b'y')): self.assertRaisesRegex(ValueError, 'LINK_REFUSED', act)
         self.assertEqual(tree(c), before); os.rmdir(d)
