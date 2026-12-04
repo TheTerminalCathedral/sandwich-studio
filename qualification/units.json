@@ -56,6 +56,7 @@
   "test_http": 5,
   "test_import_contract": 120,
   "test_independence": 8,
+  "test_masters": 30,
   "test_panel_borders": 15,
   "test_providers": 1,
   "test_reliability.Metadata": 436,

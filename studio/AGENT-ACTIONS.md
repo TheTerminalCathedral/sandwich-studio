@@ -96,7 +96,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `lettering.show` | Balloons, positions, styles, locks, findings and the current state_hash + revision of a page draft (starts the draft at revision 0 if there is none). | page* |
 | `history.import_check` | Check a history package (reads only; see docs/HISTORY-STORE.md). | package* |
 | `history.show` | The historical evidence of this project by subject (page, character, document, ...), verified again now. Historical, not a Studio decision. | subject |
-| `masters.list` | Characters and reference images. | - |
+| `master.import_check` | Check a master package (reads only; see docs/MASTERS.md). | package* |
+| `masters.list` | Characters and reference images, every file with its role, status and where its status came from. | - |
 | `page.history` | All revisions and decisions of a page. | page* |
 | `page.list` | The pages. | - |
 | `page.preview` | Image files to look at: artwork, the latest saved preview, SELECTED, FINAL (paths inside the project). | page* |
@@ -165,10 +166,11 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `document.add_version` | Add a new version of a document from a text file (never in place; appoints nothing; then decision.request kind=DOCUMENT_APPOINT). | document*, file*, label*, base_version |
 | `document.create` | Create a new, empty document of a type (then document.add_version). | document*, type*, title*, language |
 | `document.import` | Import existing document versions byte for byte. An imported CURRENT label is recorded as an imported label; nothing is appointed by the HUMAN. | package* |
+| `master.import` | Import characters and their files with roles, byte for byte. SELECTED and APPROVED are imported labels with their source; nothing is decided. | package* |
 | `page.add` | New page from artwork and dialogue of the appointed story. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign |
 | `history.import` | Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing. | package* |
 | `page.import_existing` | Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence. | package* |
-| `reference.add` | Copy a reference image for a character. | character*, file* |
+| `reference.add` | Copy a reference image for a character; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN). | character*, file*, role, label |
 | `story.import` | Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT). | package* |
 
 **RUN_WORK_ORDER**
@@ -211,6 +213,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Story | read, differences, scene text, history | `story.show`, `story.read_file`, `story.validate` | both |
 | Story | Appoint this proposal | `decision.request` | HUMAN decides; agent asks |
 | Masters | look | `masters.list` | both |
+| Masters | import characters and their files with roles; add a reference as a CANDIDATE for a role | `master.import_check`, `master.import`, `reference.add` | agent; SELECTED and APPROVED come only from an import, as imported labels |
 | Documents | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
 | Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
 | Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |

@@ -439,9 +439,12 @@ async function masters() {
   $('#view-masters').replaceChildren(el('h2', {}, 'Masters — characters and reference images'), el('div', {class: 'mono muted'}, m.catalog ? `catalog ${m.catalog.path} · sha256 ${short(m.catalog.actual_sha256)}` : (m.note || '')),
     ...m.masters.map(x => el('div', {class: 'card', 'data-master': x.id}, el('h3', {}, x.name), el('div', {class: 'muted'}, `${x.role} · ${x.id} · ${x.state}`), el('p', {}, x.description),
       el('div', {}, 'Assigned to: ', x.assigned_pages.join(', ') || '—'),
+      x.roles && x.roles.length ? el('div', {class: 'mono', 'data-roles': x.id}, 'Roles: ' + x.roles.map(r => `${r.role} ${r.status}${r.files > 1 ? ' ×' + r.files : ''}`).join(' · ')) : '',
       ...(x.issues || []).map(i => el('div', {class: 'bad'}, i)),
       el('div', {class: 'thumbs'}, ...x.assets.map(a => el('figure', {}, el('img', {class: 'art', alt: x.name, loading: 'lazy', src: a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path), style: 'max-height:180px'}),
-        el('figcaption', {class: 'mono'}, `${a.label || a.path} · ${a.status ? a.status + ' · ' : ''}${a.current ? 'current' : 'STALE'}`)))))));
+        el('figcaption', {class: 'mono'}, `${a.role ? a.role + ' · ' : ''}${a.label || a.path} · ${a.status ? a.status + ' · ' : ''}${a.current ? 'current' : 'STALE'}`,
+          a.authority ? el('div', {class: 'muted'}, `imported label, not a Studio decision${a.authority.decision_ref ? ' — ' + a.authority.decision_ref : ''}`) : '',
+          a.shared_with && a.shared_with.length ? el('div', {class: 'muted'}, 'also for ' + a.shared_with.join(', ')) : '')))))));
 }
 
 project().then(p => { if (fromLink()) return; if (p.pages.length) page(p.pages[0].id); else show('start'); }).catch(e => { $('#page-detail').textContent = 'Cannot load project: ' + e.message; });

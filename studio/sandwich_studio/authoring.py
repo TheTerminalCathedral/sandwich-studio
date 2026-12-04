@@ -133,11 +133,13 @@ def characters_from_story(root):
     _save(w, m); return {'added': added, 'skipped': skipped, 'story_version': cur['version_id']}
 
 
-def add_reference(root, cid, src):
+def add_reference(root, cid, src, role=None, label=None):
+    """A reference image for a character; with a role it is a CANDIDATE for that role (never SELECTED or APPROVED)."""
+    from . import masters as masters_mod
     w = open_project(root); _, m = _masters(w); need(cid in m['masters'], 'CHARACTER_NOT_FOUND')
     data, fmt, _ = read_image(src, 20 * 1024 * 1024); r = store_image(w, data, fmt, 'masters', src)
-    if r not in m['masters'][cid]['assets']: m['masters'][cid]['assets'].append(r)
-    _save(w, m); return {'character': cid, 'asset': r}
+    e = masters_mod.entry(r['path'], r['sha256'], role, label)
+    masters_mod.add(m, cid, e); _save(w, m); return {'character': cid, 'asset': e}
 
 
 # ---- pages -------------------------------------------------------------------------------------------------------
