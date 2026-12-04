@@ -421,6 +421,43 @@ def _doc_link(c, page, document, version_id):
     with authoring.held(c.w.root): return documents.link_page(c.w.root, page, document, version_id)
 
 
+# ---- dialogue extensions, dialogue successors, artwork successors (WP05; docs/SUCCESSORS.md) ------------------------------
+def _entries_file(file):
+    p = plain_path(file, 'file'); need(p.is_file() and p.stat().st_size <= 1024 * 1024, 'ENTRIES_FILE_NOT_FOUND_OR_TOO_LARGE')
+    try: return json.loads(p.read_bytes().decode('utf-8'))
+    except (UnicodeDecodeError, ValueError): raise ActionError('ENTRIES_FILE_INVALID: a JSON list of {entry_id, panel, reading_order, speaker, text}')
+
+
+def _record_ref(c, rel):
+    from . import successors
+    need(isinstance(rel, str) and re.fullmatch(r'sources/authority/[A-Z_]+_[0-9A-F]{64}\.json', rel) is not None, 'AUTHORITY_RECORD_PATH_INVALID: a path under sources/authority/')
+    return {'path': rel, 'sha256': rel.rsplit('_', 1)[1][:64]}
+
+
+@op('extension.create', EDIT, 'Record new dialogue lines for a page after its script (DIALOGUE_EXTENSION/v1), authorized by a document whose CURRENT version the HUMAN appointed. The script is never rewritten; no page appoints the record.', ['Records: dialogue extension'], page='text*', file='text*', authorization='text*')
+def _ext_create(c, page, file, authorization):
+    from . import authoring, successors
+    with authoring.held(c.w.root): return successors.create_extension(c.w, page, _entries_file(file), authorization)
+
+
+@op('successor.create_dialogue', EDIT, 'Record the revised dialogue of a page as a whole (DIALOGUE_SUCCESSOR/v1), authorized by a document whose CURRENT version the HUMAN appointed. The script and the page stay as they are.', ['Records: dialogue successor'], page='text*', file='text*', authorization='text*')
+def _dsucc_create(c, page, file, authorization):
+    from . import authoring, successors
+    with authoring.held(c.w.root): return successors.create_dialogue_successor(c.w, page, _entries_file(file), authorization)
+
+
+@op('successor.create_artwork', EDIT, 'Record that the current artwork of a page succeeds an earlier one (ARTWORK_SUCCESSOR/v1), accepted in a document whose CURRENT version the HUMAN appointed. Approves no dialogue, regions or lettering; may name an extension made against the earlier artwork.', ['Records: artwork successor'], page='text*', parent_sha256='text*', authorization='text*', extension='text')
+def _asucc_create(c, page, parent_sha256, authorization, extension=None):
+    from . import authoring, successors
+    with authoring.held(c.w.root): return successors.create_artwork_successor(c.w, page, parent_sha256.upper(), authorization, extension=_record_ref(c, extension) if extension else None)
+
+
+@op('authority.list', READ, 'The dialogue extension, dialogue successor and artwork successor records of this project, and what they name.', ['Records'])
+def _auth_list(c):
+    from . import successors
+    return successors.listing(c.w)
+
+
 # ---- story, masters, artwork ------------------------------------------------------------------------------------------------
 @op('story.show', READ, 'The story source, proposals with differences and consequences, history.', ['Story', 'Before/after', 'Version history'])
 def _story(c): return c.w.story()
