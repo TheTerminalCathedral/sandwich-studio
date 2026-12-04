@@ -208,7 +208,7 @@ def _handoff_prepare(c, story_text=None, previews=None):
 def _history_status(c):
     from . import history
     try: return history.status(c.w.root)
-    except (OSError, ValueError) as ex: return {'ok': False, 'problem': said(ex)[:200]}
+    except Exception as ex: return {'ok': False, 'problem': 'HISTORY_STORE_UNREADABLE: ' + (said(ex) or type(ex).__name__)[:200]}  # the status never fails because of history
 
 
 @op('project.status', READ, 'Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps.', ['Start', 'Pages list', 'header'])

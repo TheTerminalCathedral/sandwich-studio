@@ -135,10 +135,14 @@ class HistoryStore(unittest.TestCase):
     def test_history_never_becomes_a_studio_decision(self):
         root = project_init.demo(self.tmp / 'demo comic'); k = self.pkg(); k.chain('DEMO_CHAIN', 'PAGE_001')
         k.history.append(entry('DEMO_SEL', 'SELECTION_RECORD', [('PAGE', 'PAGE_001')], 'SELECTED earlier', 'CURRENT_PER_HUMAN_DECISION', decision_ref='D-1'))
+        w0 = ws.Workspace(root); before = (w0.config, w0.masters(), w0.story_versions(), tree(root / 'reviews') if (root / 'reviews').exists() else {})
+        from sandwich_studio import decisions
         self.imp(root, k.write()); w = ws.Workspace(root)
         self.assertEqual(approvals.Approvals(w).head('PAGE_001')['status'], 'NO_DECISIONS')
         self.assertEqual(w.page('PAGE_001')['review_state'], 'WORKING')
         for d in ('selected', 'final'): self.assertFalse((root / d).exists() and any((root / d).iterdir()))
+        self.assertEqual((w.config, w.masters(), w.story_versions(), tree(root / 'reviews') if (root / 'reviews').exists() else {}), before, 'project, masters, story and reviews are unchanged')
+        self.assertEqual(decisions.Decisions(w, approvals.Approvals(w)).list(), [], 'no decision request or outcome is made')
 
     # ---- chains ----------------------------------------------------------------------------------------------------
     def test_broken_chains_are_refused(self):
@@ -257,12 +261,52 @@ class HistoryStore(unittest.TestCase):
         back = next(p for p in home.iterdir() if (p / 'sandwich-project.json').is_file())
         a, b = history.view(root), history.view(back); self.assertTrue(b['ok']); self.assertEqual(a['subjects'], [dict(s) for s in b['subjects']])
 
+    def test_a_damaged_or_changed_record_is_reported_and_never_breaks_status(self):
+        from test_agent_parity import agent
+        root = self.project(); r = self.imp(root, self.full().write()); p = root / r['record']; good = p.read_bytes(); rec = json.loads(good)
+        changed = dict(rec, history=[dict(h, authority_status='CURRENT_PER_HUMAN_DECISION') if h['id'] == 'FIN_P1' else h for h in rec['history']])
+        p.write_bytes(jb(changed)); v = history.view(root)
+        self.assertIn('HISTORY_RECORD_CHANGED', {x['problem'] for x in v['problems']}); self.assertEqual(v['subjects'], [], 'a changed record is not shown')
+        for bad in (dict(rec, source='x'), dict(rec, chains=[{'id': 'C'}]), dict(rec, history='x'), [1, 2], dict(rec, evidence='x')):
+            with self.subTest(bad=str(bad)[:40]):
+                p.write_bytes(jb(bad)); v = history.view(root); self.assertFalse(v['ok']); self.assertTrue({x['problem'] for x in v['problems']} & {'HISTORY_RECORD_CHANGED', 'HISTORY_RECORD_UNREADABLE'})
+                st = agent(root, 'project.status'); self.assertFalse(st['history']['ok'])
+                d = doctor.run(str(root)); c = next(x for x in d['checks'] if x['check'] == 'historical evidence'); self.assertEqual((c['status'], c['required']), ('CONFIGURATION_REQUIRED', False))
+        p.write_bytes(good); self.assertTrue(history.view(root)['ok'], 'the original record is whole again')
+
+    def test_a_link_in_the_store_is_refused_and_a_failed_first_import_leaves_no_folders(self):
+        root = self.project(); k = self.full(); folder = k.write()
+        with mock.patch.object(history.project_init, 'write', side_effect=OSError(28, 'No space left on device')):
+            with self.assertRaisesRegex(ValueError, 'HISTORY_NOT_DONE'): self.imp(root, folder)
+        self.assertFalse((root / 'sources' / 'history').exists(), 'the store folders this attempt made are gone')
+        other = self.tmp / 'elsewhere'; other.mkdir(); (root / 'sources' / 'history').mkdir()
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(root / 'sources' / 'history' / 'imports'), str(other)], capture_output=True, check=True)
+        try:
+            with self.assertRaisesRegex(ValueError, 'IMPORT_LINK_REFUSED'): self.imp(root, folder)
+            self.assertEqual(list(other.iterdir()), [], 'nothing is written through the link')
+        finally: os.rmdir(root / 'sources' / 'history' / 'imports')
+
+    def test_evidence_plays_one_part_in_one_chain_and_draft_lines_are_whole(self):
+        k = self.pkg('reuse'); c1 = k.chain('C1', 'P1'); k.chains.append({'id': 'C2', 'subject': {'type': 'PAGE', 'id': 'P2'}, 'events': c1['events']}); self.refused(k.write(), 'HISTORY_CHAIN_EVIDENCE_REUSED')
+        k = self.pkg('head is event'); c = k.chain('C', 'P1', head=False); c['head'] = c['events'][-1]; self.refused(k.write(), 'HISTORY_CHAIN_EVIDENCE_REUSED')
+        for name, fix in (('crlf', lambda b: b.replace(b'\n', b'\r\n')), ('blank', lambda b: b.replace(b'\n', b'\n\n', 1))):
+            k = self.pkg(name); self.drafts(k); e = next(x for x in k.evidence if x['id'] == 'LINES'); q = k.dir / e['file']; q.write_bytes(fix(q.read_bytes())); e['sha256'] = H(q.read_bytes())
+            self.refused(k.write(), 'HISTORY_DRAFT_INVALID')
+
     def test_page_import_history_is_shown_in_the_same_view(self):
         root = self.project(); rd = root / 'sources' / 'imports' / 'IMP_SYNTHETIC'; rd.mkdir(parents=True)
         (rd / ic.MANIFEST).write_bytes(b'{}'); rec = {'schema': ic.RECORD_SCHEMA, 'package_manifest_sha256': H(b'{}'), 'source': {'label': 'x', 'tool': 'y'}, 'evidence': [],
                                                     'history': [dict(entry('OLD', 'APPROVAL_EVENT', [('PAGE', 'PAGE_009')], 'approved earlier'), meaning=ic.NOT_A_DECISION)], 'open_questions': []}
         (rd / 'IMPORT_RECORD.json').write_bytes(jb(rec))
-        v = history.view(root); self.assertEqual(v['subjects'][0]['entries'][0]['kind'], 'APPROVAL_EVENT'); self.assertEqual(v['subjects'][0]['entries'][0]['record'], 'sources/imports/IMP_SYNTHETIC/IMPORT_RECORD.json')
+        v = history.view(root); self.assertEqual(v['subjects'][0]['entries'][0]['kind'], 'APPROVAL_EVENT');
+        src = project_init.demo(self.tmp / 'demo source'); from test_import_contract import Pkg  # and the history of a real page import
+        k = Pkg(src, self.tmp / 'page package'); k.put('files/ev.md', b'approved earlier\n'); k.evidence.append({'id': 'EV', 'file': 'files/ev.md', 'sha256': H(b'approved earlier\n'), 'hash_convention': 'RAW_BYTES'})
+        k.history.append(entry('PAGE_OLD', 'APPROVAL_EVENT', [('PAGE', 'PAGE_001')], 'approved in the older tool', 'HISTORICAL', 'VERIFIED', evidence=['EV']))
+        target = self.project(); from sandwich_studio import server
+        try: ic.import_page(target, k.write())
+        finally:
+            if server.LEASE is not None: server.LEASE.close(); server.LEASE = None
+        v2 = history.view(target); self.assertTrue(v2['ok']); e = v2['subjects'][0]['entries'][0]; self.assertEqual((e['id'], e['record_kind'], e['label']), ('PAGE_OLD', 'PAGE_IMPORT', history.LABEL)); self.assertEqual(v['subjects'][0]['entries'][0]['record'], 'sources/imports/IMP_SYNTHETIC/IMPORT_RECORD.json')
 
     def test_feedback_check_treats_the_store_and_a_package_as_comic_material(self):
         root = self.project(); self.imp(root, self.full().write())

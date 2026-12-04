@@ -26,6 +26,7 @@ The history of a page import (WP09, `sources/imports/*/IMPORT_RECORD.json`) is s
 import json, re
 from pathlib import Path
 from sandwich_lettering import safe_files
+from sandwich_lettering.english import said
 from . import import_contract as ic, workspace as ws, authoring, problems, project_init
 
 PACKAGE_SCHEMA = 'SANDWICH_HISTORY_PACKAGE/v1'
@@ -48,8 +49,8 @@ def validate(folder):
         raise ic.ImportContractError('HISTORY_PACKAGE_INVALID: a value in the package has the wrong form (see docs/HISTORY-STORE.md)') from None
 
 
-def _validate(folder):
-    pkg = ic.Package(folder, MANIFEST); m = pkg.manifest
+def _validate(folder, pkg=None):
+    pkg = pkg or ic.Package(folder, MANIFEST); m = pkg.manifest
     ic.keys(m, ('schema', 'source'), ('evidence', 'history', 'chains', 'draft_histories'))
     need(m['schema'] == PACKAGE_SCHEMA, 'HISTORY_PACKAGE_SCHEMA_UNSUPPORTED')
     src = ic.keys(m['source'], ('label', 'tool'), what='source'); ic.text(src['label'], 'source.label', 120); ic.text(src['tool'], 'source.tool', 120)
@@ -59,7 +60,8 @@ def _validate(folder):
     ids = {h['id'] for h in history}; seen = set()
     def own_id(v, what):
         need(isinstance(v, str) and ic.ID.match(v) is not None and v not in seen and v not in ids, f'HISTORY_ID_INVALID_OR_DUPLICATE: {what}'); seen.add(v); return v
-    chains = [check_chain(c, evidence, ids, own_id, i) for i, c in enumerate(_list(m.get('chains'), 'chains'))]
+    used = set()  # an evidence file plays one part in one chain: never an event twice, never an event and a head
+    chains = [check_chain(c, evidence, ids, own_id, i, used) for i, c in enumerate(_list(m.get('chains'), 'chains'))]
     drafts = [check_draft(d, evidence, ids, own_id, i) for i, d in enumerate(_list(m.get('draft_histories'), 'draft_histories'))]
     need(history or chains or drafts, 'HISTORY_PACKAGE_EMPTY: a history package gives at least one history entry, chain or draft history')
     return {'package': pkg, 'manifest': m, 'history_id': 'HIS_' + sha(pkg.manifest_bytes)[:24], 'source': src, 'evidence': evidence, 'history': history, 'chains': chains, 'draft_histories': drafts}
@@ -79,13 +81,15 @@ def _json_evidence(evidence, eid, what):
     v = ic.json_of(e['bytes'], what); return e, v
 
 
-def check_chain(c, evidence, ids, own_id, i):
+def check_chain(c, evidence, ids, own_id, i, used):
     """A hash-chained event log: oldest event first. Each event is a JSON object with an integer `revision` and
     `previous` (null for the first); its identity is the SHA-256 of its bytes, which is also its file name."""
     what = f'chains[{i}]'
     ic.keys(c, ('id', 'subject', 'events'), ('head', 'versions', 'history'), what); own_id(c['id'], what); subject = _subject(c['subject'], what + '.subject')
     if 'history' in c: need(c['history'] in ids, f'HISTORY_ENTRY_UNKNOWN: {what}.history')
     ev = c['events']; need(isinstance(ev, list) and 0 < len(ev) <= MAX_CHAIN and len(set(map(str, ev))) == len(ev), f'HISTORY_CHAIN_EVENTS_INVALID: {what}')
+    roles = [x for x in ev] + ([c['head']] if 'head' in c else [])
+    need(all(isinstance(x, str) for x in roles) and not (set(roles) & used) and len(set(roles)) == len(roles), f'HISTORY_CHAIN_EVIDENCE_REUSED: {what} uses an evidence file that is already an event or a head'); used.update(roles)
     out, before = [], None
     for n, eid in enumerate(ev, 1):
         e, v = _json_evidence(evidence, eid, f'{what}.events[{n - 1}]')
@@ -101,7 +105,7 @@ def check_chain(c, evidence, ids, own_id, i):
     head = None
     if 'head' in c:
         _, hv = _json_evidence(evidence, c['head'], f'{what}.head'); need(isinstance(hv, dict) and isinstance(hv.get('hash'), str), f'HISTORY_CHAIN_HEAD_INVALID: {what}')
-        need(hv['hash'].upper() == before and hv.get('revision', len(out)) == len(out), f'HISTORY_CHAIN_HEAD_DIFFERS: {what} head does not name the last event of the chain')
+        need(hv['hash'].upper() == before and (type(hv.get('revision', len(out))) is int and hv.get('revision', len(out)) == len(out)), f'HISTORY_CHAIN_HEAD_DIFFERS: {what} head does not name the last event of the chain')
         head = c['head']
     versions = []
     for k, vv in enumerate(_list(c.get('versions'), what + '.versions')):
@@ -127,7 +131,8 @@ def check_draft(d, evidence, ids, own_id, i):
     need(e['matched_convention'] == 'RAW_BYTES', f'HISTORY_DRAFT_NOT_RAW_BYTES: {what}')
     try: text = e['bytes'].decode('utf-8', 'strict')
     except UnicodeDecodeError: raise ic.ImportContractError(f'IMPORT_TEXT_NOT_UTF8: {what}') from None
-    lines = [x for x in text.split('\n') if x]; need(0 < len(lines) <= MAX_DRAFT_LINES and text.endswith('\n'), f'HISTORY_DRAFT_INVALID: {what} needs whole lines')
+    need('\r' not in text and text.endswith('\n') and '\n\n' not in text, f'HISTORY_DRAFT_INVALID: {what} needs whole lines, each ended by one LF')
+    lines = text.split('\n')[:-1]; need(0 < len(lines) <= MAX_DRAFT_LINES, f'HISTORY_DRAFT_INVALID: {what} has no lines or too many')
     steps = []
     for n, line in enumerate(lines):
         v = ic.json_of(line.encode('utf-8'), f'{what} line {n + 1}')
@@ -146,7 +151,7 @@ def check_draft(d, evidence, ids, own_id, i):
     head = None
     if 'head' in d:
         _, hv = _json_evidence(evidence, d['head'], f'{what}.head')
-        need(isinstance(hv, dict) and hv.get('hash') == steps[-1]['new_hash'], f'HISTORY_DRAFT_HEAD_DIFFERS: {what} head does not name the last state of the history')
+        need(isinstance(hv, dict) and isinstance(hv.get('hash'), str) and hv['hash'].upper() == steps[-1]['new_hash'].upper(), f'HISTORY_DRAFT_HEAD_DIFFERS: {what} head does not name the last state of the history')
         head = d['head']
     return {'id': d['id'], 'subject': subject, 'history': d['history'], 'head': head, 'steps': len(steps), 'states': len(set(named)), 'first': steps[0]['base_hash'], 'last': steps[-1]['new_hash'],
             'snapshots': len(snaps), 'states_without_snapshot': len(set(named) - set(snaps)), 'note': d.get('note'), 'verified': True}
@@ -174,8 +179,12 @@ def evidence_path(e): return f'{STORE}/evidence/{e["raw_sha256"]}{e["ext"]}'
 
 def import_history(root, folder):
     w = authoring.open_project(root); plan = validate(folder)
-    rec_dir = w.root / STORE / 'imports' / plan['history_id']
+    store = w.root / STORE; rec_dir = store / 'imports' / plan['history_id']
+    for q in (w.root / 'sources', store, store / 'evidence', store / 'imports'):
+        need(not safe_files.is_link(q), 'IMPORT_LINK_REFUSED: ' + q.relative_to(w.root).as_posix() + ' is a link; the store is never written through a link')
+        need(not q.exists() or q.is_dir(), 'HISTORY_STORE_INVALID: ' + q.relative_to(w.root).as_posix() + ' is not a folder')
     need(not rec_dir.exists(), 'HISTORY_ALREADY_IMPORTED: this exact package was imported before (its record is kept)')
+    new_dirs = [q for q in (store, store / 'evidence', store / 'imports') if not q.exists()]
     made = []
     try:
         for e in sorted(plan['evidence'].values(), key=lambda e: e['id']):
@@ -190,6 +199,9 @@ def import_history(root, folder):
             try:
                 if p.is_dir(): [q.unlink() for q in p.iterdir() if q.is_file()]; p.rmdir()
                 else: p.unlink()
+            except OSError: pass
+        for q in reversed(new_dirs):  # folders this attempt made, when they are empty again
+            try: q.rmdir()
             except OSError: pass
         if isinstance(ex, (OSError, ValueError)): raise ic.ImportContractError(('HISTORY_NOT_DONE: nothing was added. ' + problems.explain(ex))[:700]) from None
         raise
@@ -237,8 +249,32 @@ def _records(root):
                 f = root / ep
                 if not f.is_file() or safe_files.is_link(f) or safe_files.is_link(f.parent): problems_.append({'problem': 'HISTORY_EVIDENCE_MISSING', 'record': rel, 'file': ep})
                 elif ws.sha(f) != e.get('raw_sha256'): problems_.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': ep})
+            if kind == 'HISTORY_IMPORT' and not [x for x in problems_ if x.get('record') == rel]:
+                why = _rebuilt_differs(root, man, rec)
+                if why: problems_.append({'problem': 'HISTORY_RECORD_CHANGED', 'record': rel, 'detail': why}); continue  # a changed record is not shown
             out.append((kind, rel, rec))
     return out, problems_
+
+
+class _Stored(ic.Package):
+    """A history package as the store keeps it: its manifest copy, and its evidence files found by their ids."""
+    def __init__(self, manifest_bytes, files):
+        self.root = None; self.manifest_name = MANIFEST; self.files = dict(files); self.total = 0; self.manifest_bytes = manifest_bytes
+        self.manifest = json.loads(manifest_bytes.decode('utf-8'), object_pairs_hook=ic.unique)
+    def read(self, rel, limit=ic.MAX_FILE):
+        need(rel in self.files, 'HISTORY_EVIDENCE_MISSING: ' + str(rel)[:80]); return self.files[rel]
+
+
+def _rebuilt_differs(root, man, rec):
+    """None when the record is exactly what its stored manifest and evidence make; otherwise why not."""
+    try:
+        mb = man.read_bytes(); m = json.loads(mb.decode('utf-8'), object_pairs_hook=ic.unique)
+        by_id = {e['id']: e['path'] for e in rec['evidence']}
+        files = {e['file']: (root / by_id[e['id']]).read_bytes() for e in m.get('evidence') or []}
+        again = make_record(_validate(None, _Stored(mb, files)))
+    except Exception as ex:  # any refusal or wrong shape: the record cannot be rebuilt from what is stored
+        return 'it cannot be rebuilt from its stored package: ' + (said(ex) or type(ex).__name__)[:200]
+    return None if again == rec else 'it differs from what its stored package and evidence make'
 
 
 def view(root, subject=None):
@@ -249,19 +285,34 @@ def view(root, subject=None):
     recs, probs = _records(root); subjects = {}
     def add(key, item):
         if want is None or key == want: subjects.setdefault(key, {'type': key[0], 'id': key[1], 'entries': [], 'chains': [], 'draft_histories': []})[item[0]].append(item[1])
+    shown, oq = 0, []
     for kind, rel, rec in recs:
-        src = {'record': rel, 'record_kind': kind, 'source': rec.get('source', {}).get('label')}
-        for h in rec.get('history') or []:
-            e = {k: h.get(k) for k in ('id', 'kind', 'role', 'historical_label', 'authority_status', 'decision_ref', 'evidence_status', 'evidence', 'relations', 'note')}
-            e.update(subjects=h.get('subjects'), shared=len(h.get('subjects') or []) > 1, label=LABEL, **src)
-            for s in h.get('subjects') or []: add((s['type'], s['id']), ('entries', e))
-        for c in rec.get('chains') or []:
-            add((c['subject']['type'], c['subject']['id']), ('chains', {'id': c['id'], 'events': len(c['events']), 'labels': [x['label'] for x in c['events']], 'head': c['head'], 'versions': len(c['versions']), 'label': LABEL, **src}))
-        for d in rec.get('draft_histories') or []:
-            add((d['subject']['type'], d['subject']['id']), ('draft_histories', {k: d[k] for k in ('id', 'steps', 'states', 'snapshots', 'states_without_snapshot', 'note')} | {'label': LABEL, **src}))
-    oq = [dict(q, record=rel) for _, rel, rec in recs for q in rec.get('open_questions') or [] if 'history' in q or 'evidence' in q or 'chain' in q or 'draft_history' in q or 'provenance' in q]
-    return {'label': LABEL, 'records': len(recs), 'subjects': [subjects[k] for k in sorted(subjects)], 'open_questions': oq, 'problems': probs,
+        try: items, qs = _items(kind, rel, rec)
+        except (TypeError, KeyError, AttributeError, ValueError, IndexError):  # a record of the wrong shape is reported, never half shown
+            probs.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': rel}); continue
+        for key, item in items: add(key, item)
+        oq += qs; shown += 1
+    return {'label': LABEL, 'records': shown, 'subjects': [subjects[k] for k in sorted(subjects)], 'open_questions': oq, 'problems': probs,
             'ok': not probs, 'note': 'Read only. History is evidence of earlier decisions; it is never a Studio approval, selection, FINAL record, appointment or decision.'}
+
+
+def _items(kind, rel, rec):
+    """What one record shows, by subject, and its open questions."""
+    src = {'record': rel, 'record_kind': kind, 'source': str((rec.get('source') or {}).get('label'))}; items = []
+    def key(s):
+        k = (s['type'], s['id'])
+        if not all(isinstance(x, str) for x in k): raise TypeError('subject')
+        return k
+    for h in rec.get('history') or []:
+        e = {k: h.get(k) for k in ('id', 'kind', 'role', 'historical_label', 'authority_status', 'decision_ref', 'evidence_status', 'evidence', 'relations', 'note')}
+        e.update(subjects=list(h.get('subjects') or []), shared=len(h.get('subjects') or []) > 1, label=LABEL, **src)
+        items += [(key(s), ('entries', e)) for s in h.get('subjects') or []]
+    for c in rec.get('chains') or []:
+        items.append((key(c['subject']), ('chains', {'id': c['id'], 'events': len(c['events']), 'labels': [x['label'] for x in c['events']], 'head': c['head'], 'versions': len(c['versions']), 'label': LABEL, **src})))
+    for d in rec.get('draft_histories') or []:
+        items.append((key(d['subject']), ('draft_histories', {k: d[k] for k in ('id', 'steps', 'states', 'snapshots', 'states_without_snapshot', 'note')} | {'label': LABEL, **src})))
+    qs = [dict(q, record=rel) for q in rec.get('open_questions') or [] if 'history' in q or 'evidence' in q or 'chain' in q or 'draft_history' in q or 'provenance' in q]
+    return items, qs
 
 
 def status(root):

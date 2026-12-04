@@ -32,8 +32,15 @@ sources/history/imports/<HISTORY_ID>/HISTORY_PACKAGE.json the package manifest a
   and a relation to the old one.
 - **Content-addressed.** The same bytes are stored once, whichever package or id names them.
 - **Verified every time it is read.** A changed or missing file is reported as `HISTORY_EVIDENCE_CHANGED` or
-  `HISTORY_EVIDENCE_MISSING`. It is never repaired and never deleted. Restore the project from a backup.
-- **A failed import leaves the store as it was.** Files that were already there are never touched.
+  `HISTORY_EVIDENCE_MISSING`. Each record is also made again from its stored package manifest and evidence; a record that
+  differs is reported as `HISTORY_RECORD_CHANGED` and not shown, and one of the wrong form as `HISTORY_RECORD_UNREADABLE`.
+  Nothing is repaired or deleted. Restore the project from a backup. A damaged store never stops `project.status` or
+  `doctor`.
+- **Only its own files.** Reading the store opens only its own content-addressed evidence files (and a page import's own
+  evidence folder); a record that names any other path is reported, never opened. The store is never read or written
+  through a link.
+- **A failed import leaves the store as it was.** Files that were already there are never touched, and folders the
+  attempt made are removed again.
 - **Backups, restores and upgrade snapshots** include the store, like every other durable file. The feedback check
   treats the store, and a history package, as comic material.
 - The history of a page import (`sources/imports/*/IMPORT_RECORD.json`, see `IMPORT-CONTRACT.md`) is shown in the same
@@ -96,7 +103,8 @@ Each event is a JSON evidence file bound by `RAW_BYTES` with a `recorded_path`. 
   the manifest names but the package does not hold are an open question.
 - `history` may name the history entry the chain supports.
 
-Any other order, a changed event, a broken link, a gap or another head is refused.
+Any other order, a changed event, a broken link, a gap or another head is refused. An evidence file plays one part in
+one chain: it is never an event twice, or an event and a head.
 
 ### Draft histories
 
@@ -105,7 +113,7 @@ Any other order, a changed event, a broken link, a gap or another head is refuse
 ```
 
 The draft history is `history.jsonl` in the Studio's draft format: one JSON line per step with `base_hash` and
-`new_hash`. The import replays it:
+`new_hash`, each line ended by one LF (no CR, no empty lines). The import replays it:
 
 - **Each line starts where the line before it ended** (`base_hash` equals the previous `new_hash`). Revision numbers
   (`base_revision`, `revision`, the head's `revision`) are kept as given and not used: older editors counted undo and redo
