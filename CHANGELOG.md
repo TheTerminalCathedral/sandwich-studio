@@ -13,7 +13,7 @@ were private beta candidates/pre-releases kept for historical provenance.
     lettering byte for byte as it did in its source.
   - Every file is hash-bound. Evidence may use the canonical-LF text convention, and the historical CRLF exception
     only for historical records.
-  - A live path, a link or an undeclared binding is refused.
+  - A binding to a live path, a link or an undeclared binding is refused.
   - One documented research record conversion is recomputed on every import.
   - History (earlier approvals, selections, FINAL records, appointments, versions) is recorded as evidence, with its
     roles, relations and evidence quality, and never becomes a Studio decision. Missing or conflicting evidence stays

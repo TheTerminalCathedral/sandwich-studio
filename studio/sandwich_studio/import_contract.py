@@ -96,9 +96,11 @@ def relative_record_path(v, what):
     """A path kept only as information: relative, inside its source, never a drive, a device, a user or home folder,
     nor a shell or environment form of one (~, $HOME, %USERPROFILE%)."""
     import unicodedata
-    text(v, what, 240); rp = PurePosixPath(v); parts = [unicodedata.normalize('NFKC', x).casefold().rstrip('. ') for x in (v[:-1] if v.endswith('/') else v).split('/')]  # a folder may end in one /
-    need(not rp.is_absolute() and '\\' not in v and ':' not in v and not any(c in v for c in '~$%') and all(x not in ('', '.', '..') for x in parts)
-         and parts[0] not in HOME_PARTS and not any(x.split('.')[0] in DEVICE_NAMES for x in parts),
+    text(v, what, 240); n = unicodedata.normalize('NFKC', v); rp = PurePosixPath(n)
+    parts = [x.casefold().rstrip('. ') for x in (n[:-1] if n.endswith('/') else n).split('/')]  # a folder may end in one /
+    shell = n.startswith('~') or re.search(r'\$\{?[A-Za-z_]|%[A-Za-z_][A-Za-z0-9_]*%', n)  # ~/x, $HOME, ${HOME}, %USERPROFILE%; a name may still hold ~, $ or %
+    need(not rp.is_absolute() and '\\' not in n and ':' not in n and not shell and all(x not in ('', '.', '..') for x in parts)
+         and parts[0] not in HOME_PARTS and not any(x.split('.')[0].strip() in DEVICE_NAMES for x in parts),
          f'IMPORT_RECORDED_PATH_NOT_RELATIVE: {what} (a recorded path is kept as information and must not name a folder outside its source)')
     return v
 
@@ -277,7 +279,8 @@ def _validate(folder):
     def resolve(ref, where, kept=False):
         need(isinstance(ref.get('path'), str) and is_hash(ref.get('sha256')), f'IMPORT_BINDING_INVALID: {where[:120]}')
         p = ref['path']; d = provenance.get(where) if kept else None
-        if (p == art['path'] and ref['sha256'] == art['sha256']) or p in page_files:  # a binding is its path and hash; other fields (dimensions, ...) are information
+        if p == art['path'] or p in page_files:  # a binding is its path and hash; other fields (dimensions, ...) are information
+            if p == art['path']: need(d is None and ref['sha256'] == art['sha256'], f'IMPORT_BINDING_NOT_IN_PACKAGE: {where[:120]} names the artwork path with another hash' if d is None else f'IMPORT_PROVENANCE_REFERENCE_IS_A_PACKAGE_FILE: {where[:120]} names the package artwork path, so it is a binding, not provenance (leave out the declaration)')
             need(d is None, f'IMPORT_PROVENANCE_REFERENCE_IS_A_PACKAGE_FILE: {where[:120]} names a file of the package, so it is a binding, not provenance (leave out the declaration)')
             if p in page_files: need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}')
             return

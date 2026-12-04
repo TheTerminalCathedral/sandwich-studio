@@ -223,12 +223,14 @@ class ImportContract(unittest.TestCase):
             k = self.legacy_binding(self.pkg(name), **binding); k.extra['provenance_references'] = decl; return k.write()
         bad = ('C:/legacy/SCRIPT.md', '/legacy/SCRIPT.md', '../SCRIPT.md', 'Users/someone/SCRIPT.md', 'legacy\\SCRIPT.md', '//server/share/SCRIPT.md', 'C:legacy/SCRIPT.md',
                '~/SCRIPT.md', '$HOME/SCRIPT.md', '%USERPROFILE%/SCRIPT.md', 'Users./someone/SCRIPT.md', 'Documents and Settings/someone/SCRIPT.md', 'home/someone/x.md',
-               'a/./SCRIPT.md', 'a//SCRIPT.md', '.', 'con', 'legacy/aux.md', 'ＵＳＥＲＳ/someone/x.md')
+               'a/./SCRIPT.md', 'a//SCRIPT.md', '.', 'con', 'legacy/aux.md', 'ＵＳＥＲＳ/someone/x.md', '${HOME}/x.md', 'C：/x.md', 'legacy/con .md')
         for n, bad_path in enumerate(bad):
             with self.subTest(path=bad_path), self.assertRaisesRegex(ValueError, 'IMPORT_RECORDED_PATH_NOT_RELATIVE'):
                 ic.validate(case(f'path {n}', [dict(src, path=bad_path, where='dialogue_binding.source')], source=dict(src, path=bad_path)))
-        ok = dict(src, path='LEGACY/SCRIPTS/')  # a folder: one trailing slash
-        ic.validate(case('folder', [dict(ok, where='dialogue_binding.source')], source=ok))
+        for n, good in enumerate(('LEGACY/SCRIPTS/', 'LEGACY/SCRIPT~1.md', 'LEGACY/notes.md~', 'LEGACY/100%_final.md', 'LEGACY/v1.2/contract.md', 'LEGACY/console/Åse.md')):  # a folder with one /; names may hold ~ $ %
+            with self.subTest(path=good): ok = dict(src, path=good); ic.validate(case(f'good {n}', [dict(ok, where='dialogue_binding.source')], source=ok))
+        k = self.pkg('art path other hash'); art = k.state['registration']['source']; k = self.legacy_binding(k, source=dict(art, sha256='E' * 64)); k.extra['provenance_references'] = [dict(art, sha256='E' * 64, where='dialogue_binding.source')]
+        with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_IS_A_PACKAGE_FILE'): ic.validate(k.write())
         with self.assertRaisesRegex(ValueError, 'IMPORT_PROVENANCE_REFERENCE_PLACE_INVALID'): ic.validate(case('place', [dict(src, where='dialogue_binding.a b')], **{'a b': src}))
         with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_PLACE_AMBIGUOUS'): ic.validate(case('ambiguous', [dict(src, where='dialogue_binding.a.b')], **{'a.b': src, 'a': {'b': src}}))
         k = self.pkg('package file'); ref = k.page_file('NOTE.txt', b'synthetic note\n'); k = self.legacy_binding(k, source=ref); k.extra['provenance_references'] = [dict(ref, where='dialogue_binding.source')]

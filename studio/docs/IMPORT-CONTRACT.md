@@ -68,7 +68,7 @@ The state may refer to files in only two ways:
 
 The same rule applies to every `path`/`sha256` binding inside the page files that are JSON, whatever their file name, and inside the dialogue binding. A record is read by its binding, not by its extension.
 
-A binding to any other place is refused: an absolute path, a path into another folder or worktree, or a file the package does not hold. A live path never survives an import.
+A binding to any other place is refused: an absolute path, a path into another folder or worktree, or a file the package does not hold. No binding to a live path survives an import. A historical reference kept inside the dialogue binding is provenance and is never followed (see Provenance references).
 
 The state's style and font must be the project's own lettering bindings.
 
@@ -108,7 +108,7 @@ Whatever the convention, the file is stored byte for byte, and the record names 
   A version history may branch and run in parallel, but a cycle is refused.
 - **A superseded entry is not current.** An entry that claims to be current while another entry supersedes it is refused, unless it is marked `CONFLICTING`.
 - **The CRLF exception is never enough for a current entry.** A current entry may not rest only on evidence bound by the historical CRLF convention.
-- **Recorded paths stay relative.** A `recorded_path` is kept as information. It follows the same rule as a provenance path (see Provenance references): relative, no drive, device, `~`, `$` or `%`, and no user or home folder.
+- **Recorded paths stay relative.** A `recorded_path` is kept as information. It follows the same rule as a provenance path (see Provenance references): relative, no drive, device, shell or environment form, and no user or home folder.
 
 ### Provenance references
 
@@ -116,7 +116,7 @@ A dialogue binding written by an older editor may name the files it came from: i
 
 - **Declared one by one.** Each one is declared under `provenance_references` with `where`, the `path` and the `sha256` it holds. `where` is its place in the binding: `dialogue_binding` followed by keys and list indexes, for example `dialogue_binding.source` or `dialogue_binding.history[2].closure` (keys of letters, digits, `_` and `-`). The import refuses a declaration that does not match the binding exactly, one that is declared twice, one whose place holds no such reference, one that names a file of the package (that is a binding), and a binding in which two references have the same place.
 - **Only where the Studio does not read.** A provenance reference may only be in the dialogue binding, and never inside `entries` or `story_source`, the parts the Studio reads. A reference in the state or in a page file is a binding and must be a file of the package. An undeclared reference is still refused.
-- **Never a live path.** The path must be relative, like a `recorded_path`: no drive, no absolute or network path, no backslash, no empty, `.` or `..` part, no device name (`con`, `nul`, ...), no `~`, `$` or `%` (shell and environment forms), and no user or home folder as its first part. A folder may end in one `/`. Nothing is made at that path in the project.
+- **Never a live path.** The path must be relative, like a `recorded_path`: no drive, no absolute or network path, no backslash, no empty, `.` or `..` part, no device name (`con`, `nul`, ...), no `~` at the start and no `$NAME`, `${NAME}` or `%NAME%` (shell and environment forms; a name may still hold `~`, `$` or `%`), and no user or home folder as its first part. A folder may end in one `/`. Nothing is made at that path in the project.
 - **Text stays text.** Fields of the binding that are not `{path, sha256}` references are kept as they are, byte for byte, and never read as paths.
 - **Its file, when the package holds it.** `evidence` may name an evidence entry with the same hash; the record then points to that stored copy. Without it, the record says `NOT_IN_PROJECT` and the reference is an open question.
 - **In the record.** Each reference is listed under `provenance_references` with `active: false`, its target and the sentence that it is never followed.
