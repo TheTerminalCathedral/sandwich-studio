@@ -442,8 +442,23 @@ def _simp(c, package):
     return story.Store(c.w.root).propose(package, actor='AGENT_ACTION')
 
 
-@op('masters.list', READ, 'Characters and reference images.', ['Masters'])
+@op('masters.list', READ, 'Characters and reference images, every file with its role, status and where its status came from.', ['Masters'])
 def _mast(c): return c.w.masters()
+
+
+@op('master.import_check', READ, 'Check a master package (reads only; see docs/MASTERS.md).', package='text*')
+def _mchk(c, package):
+    from . import masters
+    return masters.report(masters.validate(plain_path(package, 'package')))
+
+
+@op('master.import', IMPORT, 'Import characters and their files with roles, byte for byte. SELECTED and APPROVED are imported labels with their source; nothing is decided.', package='text*')
+def _mimp(c, package):
+    from . import authoring, masters
+    with authoring.held(c.w.root): r = masters.import_masters(c.w.root, plain_path(package, 'package'))
+    try: c.reload()
+    except (OSError, ValueError): r['note'] += ' The project could not be read again at this moment. Run status.'
+    return r
 
 
 @op('character.add', IMPORT, 'Add a character (never overwrites).', id='text*', name='text*', role='text', description='text')
@@ -464,10 +479,10 @@ def _cfs(c):
     return r
 
 
-@op('reference.add', IMPORT, 'Copy a reference image for a character.', character='text*', file='text*')
-def _radd(c, character, file):
+@op('reference.add', IMPORT, 'Copy a reference image for a character; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN).', character='text*', file='text*', role='text', label='text')
+def _radd(c, character, file, role=None, label=None):
     from . import authoring
-    with authoring.held(c.w.root): r = authoring.add_reference(c.w.root, character, file)
+    with authoring.held(c.w.root): r = authoring.add_reference(c.w.root, character, file, role, label)
     try: c.reload()
     except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
     return r

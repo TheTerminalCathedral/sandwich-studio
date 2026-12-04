@@ -5,7 +5,7 @@ import argparse, json, os, sys
 from pathlib import Path
 from . import problems
 
-COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'history', 'document', 'work-order', 'version', 'upgrade', 'project-note', 'agent', 'backup', 'import', 'handoff', 'layer1', 'feedback')
+COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'history', 'document', 'master', 'work-order', 'version', 'upgrade', 'project-note', 'agent', 'backup', 'import', 'handoff', 'layer1', 'feedback')
 
 
 def main(argv):
@@ -22,7 +22,10 @@ def main(argv):
     x = ch.add_parser('add'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--name', required=True); x.add_argument('--role'); x.add_argument('--description')
     x = ch.add_parser('from-story', help='add the appointed story\'s characters that are missing (never overwrites)'); x.add_argument('--project', required=True)
     rf = sub.add_parser('reference', help='character reference images').add_subparsers(dest='sub', required=True)
-    x = rf.add_parser('add'); x.add_argument('--project', required=True); x.add_argument('--character', required=True); x.add_argument('--file', required=True)
+    x = rf.add_parser('add'); x.add_argument('--project', required=True); x.add_argument('--character', required=True); x.add_argument('--file', required=True); x.add_argument('--role', help='for example IDENTITY or DESIGN: the file is a CANDIDATE for it'); x.add_argument('--label')
+    ms = sub.add_parser('master', help='characters and their files with roles (see docs/MASTERS.md)').add_subparsers(dest='sub', required=True)
+    x = ms.add_parser('import-check', help='check a master package (reads only)'); x.add_argument('--package', required=True)
+    x = ms.add_parser('import', help='import characters and files with roles (decides nothing)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
     ar = sub.add_parser('art', help='local artwork').add_subparsers(dest='sub', required=True)
     x = ar.add_parser('import', help='copy a local PNG/JPEG into the project (the original is never changed)'); x.add_argument('--project', required=True); x.add_argument('--file', required=True)
     pg = sub.add_parser('page', help='pages').add_subparsers(dest='sub', required=True)
@@ -51,7 +54,7 @@ def main(argv):
         x = wo.add_parser(name); x.add_argument('--project', required=True)
         if name != 'list': x.add_argument('--id', required=True)
     x = wo.add_parser('submit'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--result', required=True)
-    for g, names in ((st, ('import',)), (ch, ('add', 'from-story')), (rf, ('add',)), (ar, ('import',)), (pg, ('add', 'import-existing')), (hi, ('import',)), (dc, ('import',)), (wo, ('prepare', 'start', 'submit', 'validate'))):
+    for g, names in ((st, ('import',)), (ch, ('add', 'from-story')), (rf, ('add',)), (ar, ('import',)), (pg, ('add', 'import-existing')), (hi, ('import',)), (dc, ('import',)), (ms, ('import',)), (wo, ('prepare', 'start', 'submit', 'validate'))):
         for name in names: g.choices[name].add_argument('--connection', help='the code from Connect Codex in the Studio: it names the project this may change')
     ag = sub.add_parser('agent', help='project operations for Codex and other agents (use scripts/studio.ps1)'); ag.add_argument('--started-in', required=True); ag.add_argument('--project', help='project folder name, when several are here'); ag.add_argument('--connection', help='the code from Connect Codex in the Studio')
     agx = ag.add_subparsers(dest='sub', required=True); agx.add_parser('status', help='where this project stands and what is waiting'); agx.add_parser('list', help='every operation')
@@ -152,7 +155,9 @@ def run(a):
     if a.cmd == 'character':
         if a.sub == 'add': return authoring.add_character(a.project, a.id, a.name, a.role, a.description)
         return authoring.characters_from_story(a.project)
-    if a.cmd == 'reference': return authoring.add_reference(a.project, a.character, a.file)
+    if a.cmd == 'reference': return authoring.add_reference(a.project, a.character, a.file, a.role, a.label)
+    if a.cmd == 'master':
+        from . import masters; return masters.run(a)
     if a.cmd == 'art': return authoring.import_art(a.project, a.file)
     if a.cmd == 'page' and a.sub in ('import-check', 'import-existing'):
         from . import import_contract; return import_contract.run(a)

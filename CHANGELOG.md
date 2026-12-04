@@ -30,6 +30,11 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **Masters with roles** (`studio/docs/MASTERS.md`): several files per character, each with a role (for example
+  IDENTITY, DESIGN), a status (CANDIDATE, SELECTED, APPROVED) and where that status came from; all are shown, none is
+  chosen. The masters catalog is extended, never replaced; a shared file is stored once. An agent adds only candidates
+  (`reference.add role=…`); SELECTED and APPROVED come only from an import (`master.import`, `master import`), as imported
+  labels with their source. 85 operations.
 - **Documents** (`studio/docs/DOCUMENTS.md`): versioned scene scripts, story bible, outline, scene and page maps, project
   documents, notes and CANON documents.
   - Every version is kept byte for byte; an edit is a new version. Line differences between versions.

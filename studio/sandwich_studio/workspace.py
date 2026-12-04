@@ -125,9 +125,14 @@ class Workspace:
         _, ref = self.bound_source(self.studio['masters'], 'masters catalog')
         cat = read_json(self.path(self.studio['masters']['path'])); out = []
         assigned = {m: [p for p in self.page_ids() if m in self.config['pages'][p].get('masters', [])] for m in cat['masters']}
+        shared = {}
         for mid, m in cat['masters'].items():
-            assets = [self.bound_source(a, f'master {mid} asset')[1] for a in m['assets']]
+            for a in m['assets']: shared.setdefault(a['sha256'], set()).add(mid)
+        for mid, m in cat['masters'].items():
+            assets = [dict(self.bound_source(a, f'master {mid} asset')[1], **{k: a[k] for k in ('role', 'label', 'status', 'authority') if k in a}, shared_with=sorted(shared[a['sha256']] - {mid})) for a in m['assets']]
+            roles = sorted({(a['role'], a['status']) for a in assets if a.get('role')})
             out.append({'id': mid, 'name': m['name'], 'role': m.get('role', ''), 'description': m.get('description', ''), 'assets': assets,
+                        'roles': [{'role': r, 'status': s, 'files': sum(1 for a in assets if (a.get('role'), a.get('status')) == (r, s))} for r, s in roles],
                         'assigned_pages': assigned[mid], 'state': 'CURRENT' if all(a['current'] for a in assets) else 'STALE_ASSET'})
         for p in self.page_ids():
             for m in self.config['pages'][p].get('masters', []): need(m in cat['masters'], 'PAGE_ASSIGNS_UNKNOWN_MASTER: ' + p)
