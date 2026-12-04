@@ -9,6 +9,7 @@ the record is deterministic; absolute, outside and undeclared bindings, links, c
 documented record conversion is recomputed; import packages are protected by the feedback check."""
 import copy, hashlib, json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 from support import PRODUCT, PY, Service
 from sandwich_studio import project_init, import_contract as ic, workspace as ws, approvals, feedback, actions
 from sandwich_lettering import dialogue_extensions as dx
@@ -156,6 +157,17 @@ class ImportContract(unittest.TestCase):
         r = ic.import_page(root, k.write()); self.assertEqual((root / 'pages' / P / 'DIALOGUE_BINDING.json').read_bytes(), k.binding); self.assertEqual(r['page'], P)
         k2 = self.pkg('binding of another page'); b['page'] = 'PAGE_999'; k2.binding = jb(b)
         with self.assertRaisesRegex(ValueError, 'IMPORT_DIALOGUE_BINDING_INVALID'): ic.validate(k2.write())
+        k3 = self.pkg('binding with no page'); b['page'] = None; k3.binding = jb(b)
+        with self.assertRaisesRegex(ValueError, 'IMPORT_DIALOGUE_BINDING_INVALID'): ic.validate(k3.write())
+
+    def test_the_studios_own_node_is_used_when_it_is_not_on_the_path(self):
+        # the Studio passes its configured Node.js (agent context / --node); the check must not depend on PATH
+        node = shutil.which('node'); self.assertTrue(node); k = self.pkg('explicit node'); root = self.target()
+        path = os.pathsep.join(p for p in os.environ['PATH'].split(os.pathsep) if not (Path(p) / Path(node).name).is_file())
+        with mock.patch.dict(os.environ, {'PATH': path}):
+            os.environ.pop('SANDWICH_STUDIO_NODE', None); self.assertIsNone(shutil.which('node'))
+            with self.assertRaisesRegex(ValueError, 'IMPORT_PAGE_INVALID: import check: NODE_REQUIRED'): ic.import_page(root, k.write())
+            self.assertEqual(ic.import_page(self.target(), k.dir, node=node)['page'], P)
 
     def test_a_binding_to_the_artwork_is_its_path_and_hash(self):
         # a record may describe the artwork with more fields (its dimensions); only the path and the hash bind
@@ -166,6 +178,9 @@ class ImportContract(unittest.TestCase):
         k2 = self.pkg('art with another hash'); rec['authorization'] = dict(art, sha256='B' * 64)
         k2.state['panel_dialogue_extension'] = k2.page_file('EXTENSION.json', jb(rec))
         with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k2.write())
+        k3 = self.pkg('art hash under another path'); rec['authorization'] = dict(art, path='assets/art/' + 'C' * 64 + '.png')
+        k3.state['panel_dialogue_extension'] = k3.page_file('EXTENSION.json', jb(rec))
+        with self.assertRaisesRegex(ValueError, 'IMPORT_BINDING_NOT_IN_PACKAGE'): ic.validate(k3.write())
 
     def test_research_features_extension_border_layer_and_converted_record(self):
         k = self.pkg(); st = k.state

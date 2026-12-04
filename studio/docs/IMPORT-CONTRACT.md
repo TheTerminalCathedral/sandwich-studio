@@ -62,7 +62,7 @@ Both take `package=<folder>` (see `AGENT-ACTIONS.md`).
 
 The state may refer to files in only two ways:
 
-- to the artwork, as `assets/art/<SHA256>.<ext>` (a binding is its `path` and `sha256`; a record may add information such as the dimensions);
+- to the artwork, as `assets/art/<SHA256>.<ext>`. In a page file or the dialogue binding, a binding to the artwork is its `path` and `sha256`; a record may add information such as the dimensions. The state's own `registration.source` must still be exactly the package artwork;
 - to package files, under the path they will have in the project: `pages/<PAGE>/imported/<SHA256><ext>`.
 
 The same rule applies to every `path`/`sha256` binding inside the page files that are JSON, whatever their file name, and inside the dialogue binding. A record is read by its binding, not by its extension.
@@ -123,7 +123,7 @@ Whatever the convention, the file is stored byte for byte, and the record names 
 
 1. **It checks everything, and writes nothing yet.** This covers the manifest, every hash, paths and links, the state's shape and features, every binding, the conversions, the evidence conventions, the history, and the project's page id and typography.
 2. **It copies the files.** The artwork is copied into `assets/art/` (content-addressed). The page files go into `pages/<PAGE>/imported/`, and the binding and state into `pages/<PAGE>/`.
-3. **It qualifies the fonts and runs the editor's validation.** It runs the same face qualification as a new page. Then, in a separate copy of the page, it runs the editor's own validation and scene (`sandwich_lettering.import_check`), bound as the editor binds itself, with Node.js for connected balloons. A validation error refuses the import.
+3. **It qualifies the fonts and runs the editor's validation.** It runs the same face qualification as a new page. Then, in a separate copy of the page, it runs the editor's own validation and scene (`sandwich_lettering.import_check`), bound as the editor binds itself: like the editor, it needs the Studio's Node.js, which draws connected balloons. A validation error refuses the import.
 4. **It compares the drawing.**
    - With a `reference`, the lettering SVG must be byte-identical; otherwise the import is refused.
    - A different `scene_sha256` (the canonical scene without its timings) does not refuse the import. It is recorded as an open question, because the drawing can match while the diagnostics differ.
