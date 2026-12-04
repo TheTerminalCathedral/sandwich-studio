@@ -214,6 +214,18 @@ class HistoryStore(unittest.TestCase):
         d = doctor.run(str(root)); c = next(x for x in d['checks'] if x['check'] == 'historical evidence')
         self.assertEqual((c['status'], c['required']), ('CONFIGURATION_REQUIRED', False))
 
+    def test_a_planted_record_never_makes_the_store_read_outside_itself(self):
+        root = self.project(); r = self.imp(root, self.full().write()); p = root / r['record']; rec = json.loads(p.read_text(encoding='utf-8'))
+        outside = self.tmp / 'outside.txt'; outside.write_bytes(b'not part of the comic')
+        rec['evidence'][0]['path'] = '../' + outside.name; rec['evidence'][1]['path'] = str(outside); rec['evidence'][2]['path'] = 'sandwich-project.json'
+        p.write_bytes(jb(rec)); read = []
+        real = history.ws.sha
+        with mock.patch.object(history.ws, 'sha', side_effect=lambda f: read.append(Path(f).resolve()) or real(f)):
+            v = history.view(root)
+        self.assertFalse(any(not q.is_relative_to(root.resolve()) for q in read), 'no file outside the project is read')
+        self.assertFalse(any(q.name == 'sandwich-project.json' for q in read), 'only the store\'s own evidence files are read')
+        self.assertEqual(sum(x['problem'] == 'HISTORY_RECORD_UNREADABLE' for x in v['problems']), 3); self.assertFalse(v['ok'])
+
     def test_a_failed_import_leaves_the_store_as_it_was(self):
         root = self.project(); self.imp(root, self.full('first').write()); before = tree(root)
         k = self.full('second'); k.chain('SECOND_CHAIN', 'PAGE_002')

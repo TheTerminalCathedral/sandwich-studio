@@ -216,6 +216,9 @@ def _records(root):
     root = Path(root); out, problems_ = [], []
     for kind, base, name in (('HISTORY_IMPORT', root / STORE / 'imports', 'HISTORY_RECORD.json'), ('PAGE_IMPORT', root / 'sources' / 'imports', 'IMPORT_RECORD.json')):
         if not base.is_dir(): continue
+        if any(safe_files.is_link(q) for q in (base, base.parent, base.parent.parent)):  # a store that is a link is never followed
+            problems_.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': base.relative_to(root).as_posix()}); continue
+        own = f'{STORE}/evidence/' if kind == 'HISTORY_IMPORT' else None
         for d in sorted(base.iterdir()):
             p = d / name
             if not d.is_dir() or safe_files.is_link(d): continue
@@ -223,12 +226,17 @@ def _records(root):
             if not p.is_file() or safe_files.is_link(p): problems_.append({'problem': 'HISTORY_RECORD_MISSING', 'record': rel}); continue
             try: rec = json.loads(p.read_text(encoding='utf-8'))
             except (OSError, UnicodeDecodeError, ValueError): problems_.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': rel}); continue
+            if not isinstance(rec, dict) or not isinstance(rec.get('evidence', []), list): problems_.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': rel}); continue
             man = d / (MANIFEST if kind == 'HISTORY_IMPORT' else ic.MANIFEST)
-            if not man.is_file() or ws.sha(man) != rec.get('package_manifest_sha256'): problems_.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': man.relative_to(root).as_posix()})
-            for e in rec.get('evidence') or []:
-                f = root / e['path']
-                if not f.is_file() or safe_files.is_link(f): problems_.append({'problem': 'HISTORY_EVIDENCE_MISSING', 'record': rel, 'file': e['path']})
-                elif ws.sha(f) != e['raw_sha256']: problems_.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': e['path']})
+            if not man.is_file() or safe_files.is_link(man) or ws.sha(man) != rec.get('package_manifest_sha256'): problems_.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': man.relative_to(root).as_posix()})
+            prefix = own or f'sources/imports/{d.name}/evidence/'
+            for e in rec['evidence']:
+                ep = e.get('path') if isinstance(e, dict) else None
+                if not (isinstance(ep, str) and ep.startswith(prefix) and re.fullmatch(r'[0-9A-F]{64}\.[a-z0-9]{1,8}', ep[len(prefix):])):  # only the store's own evidence files are ever read
+                    problems_.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': rel, 'file': str(ep)[:120]}); continue
+                f = root / ep
+                if not f.is_file() or safe_files.is_link(f) or safe_files.is_link(f.parent): problems_.append({'problem': 'HISTORY_EVIDENCE_MISSING', 'record': rel, 'file': ep})
+                elif ws.sha(f) != e.get('raw_sha256'): problems_.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': ep})
             out.append((kind, rel, rec))
     return out, problems_
 
