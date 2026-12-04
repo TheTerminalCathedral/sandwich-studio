@@ -131,7 +131,8 @@ class Workspace:
         for mid, m in cat['masters'].items():
             assets = [dict(self.bound_source(a, f'master {mid} asset')[1], **{k: a[k] for k in ('role', 'label', 'status', 'authority') if k in a}, shared_with=sorted(shared[a['sha256']] - {mid})) for a in m['assets']]
             roles = sorted({(a['role'], a.get('status') or 'CANDIDATE') for a in assets if a.get('role')})
-            issues = [f"{a.get('role')} {a.get('status')} has no source: it is not an imported label" for a in assets if a.get('status') in ('SELECTED', 'APPROVED') and not (a.get('authority') or {}).get('by') == 'IMPORTED_LABEL']
+            issues = [f"{a.get('role')} {a.get('status')} has no source: it is not an imported label" for a in assets if a.get('status') in ('SELECTED', 'APPROVED') and not (a.get('authority') or {}).get('by') == 'IMPORTED_LABEL'] \
+                + [f"{a.get('role')} has the unknown status {a.get('status')}" for a in assets if a.get('status') not in (None, 'CANDIDATE', 'SELECTED', 'APPROVED')]
             out.append({'id': mid, 'name': m['name'], 'role': m.get('role', ''), 'description': m.get('description', ''), 'assets': assets,
                         'roles': [{'role': r, 'status': s, 'files': sum(1 for a in assets if (a.get('role'), a.get('status') or 'CANDIDATE') == (r, s))} for r, s in roles], **({'issues': issues} if issues else {}),
                         'assigned_pages': assigned[mid], 'state': 'CURRENT' if all(a['current'] for a in assets) else 'STALE_ASSET'})

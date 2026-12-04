@@ -44,8 +44,12 @@ A file without a role is a plain reference, as before.
 
 - Images are checked like every other image (format, size, upright) and stored byte for byte in `assets/masters/`.
 - A character that exists keeps its name and description; only new file entries are added, and a package that gives the
-  same id another name is refused. Importing again adds nothing.
-- The Masters view warns about a `SELECTED` or `APPROVED` entry without an imported label (one written by hand).
+  same id another name is refused before anything is stored. Importing again adds nothing, also when the manifest of
+  the same registry was written again (another `import_id`).
+- The Masters view warns about a `SELECTED` or `APPROVED` entry without an imported label (one written by hand), and
+  about a status it does not know.
+- `import_id` and `package_source` say which import brought a label in; they do not say who made the package. A label
+  from a package an agent made looks the same in the catalog as one from an older tool's registry.
 - `status` is `CANDIDATE` by default; `SELECTED` or `APPROVED` needs `authority`.
 
 ## Limits of this version

@@ -47,9 +47,15 @@ def entry(path, sha256, role=None, label=None, status=None, authority=None):
 
 
 def add(m, cid, e):
-    """Append an entry to a character (never changes one); an identical entry is not added twice."""
-    if e not in m['masters'][cid]['assets']: m['masters'][cid]['assets'].append(e); return True
+    """Append an entry to a character (never changes one); an entry that is already there is not added twice, even when a
+    later import of the same registry (another import_id) says it again."""
+    if _same(e) not in [_same(x) for x in m['masters'][cid]['assets']]: m['masters'][cid]['assets'].append(e); return True
     return False
+
+
+def _same(e):
+    a = e.get('authority')
+    return dict(e, authority={k: v for k, v in a.items() if k not in ('import_id', 'package_source')}) if isinstance(a, dict) else e
 
 
 # ---- import of an existing registry (a package; image bytes kept) --------------------------------------------------
@@ -94,9 +100,10 @@ def report(plan):
 
 def import_masters(root, folder):
     w = authoring.open_project(root); plan = validate(folder); _, m = authoring._masters(w); out = []
+    for c in plan['characters']:  # every check before anything is written
+        need(c['id'] not in m['masters'] or m['masters'][c['id']]['name'] == c['name'], f"MASTER_CHARACTER_DIFFERS: {c['id']} is {m['masters'].get(c['id'], {}).get('name')} in this comic, not {c['name']}; nothing was imported")
     for c in plan['characters']:
         new = c['id'] not in m['masters']
-        need(new or m['masters'][c['id']]['name'] == c['name'], f"MASTER_CHARACTER_DIFFERS: {c['id']} is {m['masters'][c['id']]['name'] if not new else ''} in this comic, not {c['name']}; nothing was imported")
         if new: m['masters'][c['id']] = {'name': c['name'], 'role': c['role'] or '', 'description': c['description'] or '', 'assets': []}
         added = 0
         for f in c['files']:

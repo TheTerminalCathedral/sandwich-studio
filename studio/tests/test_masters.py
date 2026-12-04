@@ -80,6 +80,22 @@ class Masters(unittest.TestCase):
         (pk / mm.MANIFEST).write_text(json.dumps(man)); self.assertIn('MASTER_CHARACTER_DIFFERS', agent(self.proj, 'master.import', ok=False, project_id=PID, package=str(pk)))
         self.assertEqual(sorted(a.get('role') or '' for a in next(m for m in self.catalog()['masters'] if m['id'] == 'DORA')['assets']), ['', 'DESIGN', 'LOOK'], 'nothing was added to Dora')
 
+    def test_a_refused_import_writes_nothing_and_a_reformatted_registry_adds_nothing(self):
+        agent(self.proj, 'character.add', project_id=PID, id='DORA', name='Dora')
+        before = sorted(p.name for p in (self.proj / 'assets/masters').glob('*'))
+        pk = package(self.tmp / 'two', [('ANNA', [('id', png('red'), dict({'role': 'IDENTITY'}, **APPROVED))]), ('DORA', [('id', png('blue'), {'role': 'IDENTITY'})])])
+        man = json.loads((pk / mm.MANIFEST).read_text()); man['characters'][1]['name'] = 'Somebody Else'; (pk / mm.MANIFEST).write_text(json.dumps(man))
+        self.assertIn('MASTER_CHARACTER_DIFFERS', agent(self.proj, 'master.import', ok=False, project_id=PID, package=str(pk)))
+        self.assertNotIn('ANNA', {m['id'] for m in self.catalog()['masters']}, 'the first character was not added either')
+        self.assertEqual(sorted(p.name for p in (self.proj / 'assets/masters').glob('*')), before, 'no image was stored')
+        pk = package(self.tmp / 'ok', [('ANNA', [('id', png('red'), dict({'role': 'IDENTITY'}, **APPROVED))])]); r1 = agent(self.proj, 'master.import', project_id=PID, package=str(pk))
+        (pk / mm.MANIFEST).write_text(json.dumps(json.loads((pk / mm.MANIFEST).read_text()), indent=4))  # the same registry, another manifest
+        r2 = agent(self.proj, 'master.import', project_id=PID, package=str(pk)); self.assertNotEqual(r1['import_id'], r2['import_id'])
+        self.assertEqual(r2['characters'][0]['files_added'], 0, 'the same file with the same label is not added again')
+        p = self.proj / 'sources/masters/MASTERS.json'; m = json.loads(p.read_text(encoding='utf-8'))
+        m['masters']['ANNA']['assets'].append(dict(m['masters']['ANNA']['assets'][0], status='FINAL')); p.write_text(json.dumps(m), encoding='utf-8')
+        self.assertTrue(any('unknown status FINAL' in i for i in next(x for x in self.catalog()['masters'] if x['id'] == 'ANNA')['issues']))
+
     def test_an_upgrade_still_accepts_the_extended_catalog(self):
         before = (self.proj / 'sources/masters/MASTERS.json').read_bytes()
         pk = package(self.tmp / 'pkg', [('ANNA', [('id', png('red'), dict({'role': 'IDENTITY'}, **APPROVED))])]); agent(self.proj, 'master.import', project_id=PID, package=str(pk))
