@@ -18,6 +18,7 @@ from . import engine as e
 from . import project as project_config
 from . import panel_borders
 from . import dialogue_extensions
+from . import finding_review
 from . import draft_store
 from . import safe_files
 from . import export_store
@@ -38,7 +39,7 @@ def scene_for(s):
     if key not in SCENE_CACHE:
         if len(SCENE_CACHE) >= 8: SCENE_CACHE.pop(next(iter(SCENE_CACHE)))
         SCENE_CACHE[key] = panel_borders.decorate(s, dialogue_extensions.decorate(s, e.xp.scene(s), e.ROOT), e.ROOT)  # successor findings last
-    return dict(SCENE_CACHE[key], state_hash=e.digest(s))
+    return dict(finding_review.decorate(s, SCENE_CACHE[key]), state_hash=e.digest(s))  # WP05: review state of each finding
 
 
 def payload(s, h, sc=None):
@@ -222,6 +223,8 @@ def bounded_command(q, origin='AGENT'):
         if op == 'APPLY_COMPACT_BALLOON':  # Phase 2C: original apply path (HUMAN only, proposal hash must match a fresh preview)
             from . import compact_balloon
             provenance = recorded(compact_balloon.apply(s, q, e, e.xp, scene_for, 'HUMAN_UI' if allowed else origin)); nh = commit(s, q, provenance, h); return payload(state(), nh)
+        if op in finding_review.OPS:  # WP05: HUMAN only; changes no geometry, accepts nothing, waives nothing
+            provenance = finding_review.mutate(s, q, scene_for(s), origin); nh = commit(s, q, provenance, h); return payload(state(), nh)
         if op not in ('MOVE', 'RESIZE', 'SET_LOCK', 'TAIL_TIP', 'TAIL_ATTACHMENT', 'BODY_SCALE'): raise ValueError('OPERATION_NOT_ALLOWED')
         b = next((b for b in s['balloons'] if b['id'] == q.get('balloon_id')), None)
         if b is None: raise ValueError('BALLOON_NOT_FOUND')
