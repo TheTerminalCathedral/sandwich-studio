@@ -265,8 +265,8 @@ def _records(root):
                     except OSError: mine.append({'problem': 'HISTORY_EVIDENCE_MISSING', 'record': rel, 'file': ep}); continue
                 if ic.sha(b) != e.get('raw_sha256'): mine.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': ep})
             if kind == 'HISTORY_IMPORT' and not mine:
-                why = _rebuilt_differs(mb, rec, data)
-                if why: mine.append({'problem': 'HISTORY_RECORD_CHANGED', 'record': rel, 'detail': why})
+                code, why = _rebuilt_differs(mb, rec, data)
+                if why: mine.append({'problem': code, 'record': rel, 'detail': why})
             if mine: problems_ += mine; continue
             out.append((kind, rel, rec))
     return out, problems_
@@ -285,13 +285,13 @@ def _rebuilt_differs(mb, rec, data):
     """None when the record is exactly what its stored manifest and evidence make, built by the builder of its own schema;
     otherwise why not."""
     build = BUILDERS.get(rec.get('schema'))
-    if build is None: return 'its schema is not one this version can verify (a newer Sandwich Studio may have made it)'
+    if build is None: return 'HISTORY_RECORD_NOT_VERIFIABLE', 'its schema is not one this version can verify (a newer Sandwich Studio may have made it)'
     try:
         m = json.loads(mb.decode('utf-8'), object_pairs_hook=ic.unique); by_id = {e['id']: e['path'] for e in rec['evidence']}
         again = build(_validate(None, _Stored(mb, {e['file']: data[by_id[e['id']]] for e in m.get('evidence') or []})))
-    except Exception as ex:  # any refusal or wrong shape: the record cannot be rebuilt from what is stored
-        return 'it cannot be rebuilt from its stored package: ' + (said(ex) or type(ex).__name__)[:200]
-    return None if again == rec else 'it differs from what its stored package and evidence make'
+    except Exception as ex:  # its files are unchanged, but this version's checks refuse its package: not a sign of change
+        return 'HISTORY_RECORD_NOT_VERIFIABLE', 'its files are unchanged, but this version cannot build it again from them: ' + (said(ex) or type(ex).__name__)[:200]
+    return (None, None) if again == rec else ('HISTORY_RECORD_CHANGED', 'it differs from what its stored package and evidence make')
 
 
 def view(root, subject=None):

@@ -281,6 +281,14 @@ class HistoryStore(unittest.TestCase):
         v = history.view(root); self.assertEqual(v['subjects'], [], 'nothing of a record with a problem is shown'); self.assertEqual(v['records'], 0)
         self.assertIn('HISTORY_EVIDENCE_MISSING', {x['problem'] for x in v['problems']})
 
+    def test_a_record_this_version_cannot_build_again_is_not_called_changed(self):
+        root = self.project(); r = self.imp(root, self.full().write())
+        with mock.patch.object(history, '_validate', side_effect=ic.ImportContractError('IMPORT_TEXT_INVALID: a stricter later rule')):
+            v = history.view(root)
+        self.assertEqual([x['problem'] for x in v['problems']], ['HISTORY_RECORD_NOT_VERIFIABLE']); self.assertIn('files are unchanged', v['problems'][0]['detail'])
+        rec = json.loads((root / r['record']).read_text(encoding='utf-8')); (root / r['record']).write_bytes(jb(dict(rec, schema='HISTORY_RECORD/v9')))
+        self.assertEqual([x['problem'] for x in history.view(root)['problems']], ['HISTORY_RECORD_NOT_VERIFIABLE'])
+
     def test_a_record_belongs_to_its_folder(self):
         root = self.project(); r = self.imp(root, self.full().write()); d = (root / r['record']).parent
         d.rename(d.with_name('HIS_' + 'A' * 24)); v = history.view(root)
@@ -288,9 +296,9 @@ class HistoryStore(unittest.TestCase):
 
     def test_the_v1_record_builder_is_frozen(self):
         # a stored record is verified by building it again: the v1 builder's output for a package must never change
-        rec = history.make_record(history.validate(self.full('golden').write())); self.assertEqual(rec['schema'], 'HISTORY_RECORD/v1')
+        k = self.full('golden'); self.drafts(k, snapshot=lambda i: i != 1); rec = history.make_record(history.validate(k.write())); self.assertEqual(rec['schema'], 'HISTORY_RECORD/v1')
         self.assertEqual(hashlib.sha256(json.dumps(rec, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest().upper(),
-                         '7ACFC797BC5F02DCFE4F71CD9F771DCD38E7D1A057A3CF32180D351A5BC4C164', 'a different record needs a new schema and its own builder; v1 records keep this one')
+                         '1BE0D90C85E9D09B9D336C90A4104D66B180B07EE9749758854177A116BE972F', 'a different record needs a new schema and its own builder; v1 records keep this one')
         self.assertIs(history.BUILDERS['HISTORY_RECORD/v1'], history._record_v1)
 
     def test_a_link_in_the_store_is_refused_and_a_failed_first_import_leaves_no_folders(self):
