@@ -160,6 +160,7 @@ class Documents(unittest.TestCase):
         entries = [{'entry_id': 'E1', 'text': 'Hold the door'}, {'entry_id': 'E2', 'text': 'Two\nlines'}]
         self.assertEqual(dm.missing_lines(entries, '**A:** Hold the door\n**B:** Two\nlines\n'), [])
         self.assertEqual(dm.missing_lines(entries, '**A:** Hold the\n\ndoor\n**B:** Two lines\n'), ['E1'], 'a line split by a blank line is not that line')
+        self.assertEqual(dm.missing_lines(entries, '**A:** Hold\nthe door\n**B:** Two lines\n'), [], 'a line the script wraps over two lines is still found')
         self.assertEqual(dm.page_map('| PAGE | BOOK PAGE | PANELS |\n|---|---|---|\n| 9 | 1 | 4 |\n')['pages'][0]['page'], 1, 'BOOK PAGE is preferred over PAGE')
 
     def test_studio_routes_keep_the_human_channel(self):
@@ -168,6 +169,8 @@ class Documents(unittest.TestCase):
         v = s.version('NOTES', r['version_id']); self.assertEqual((v['file'], v['data']), ('CONTENT.txt', b'a\r\nc\r\n'), 'a browser edit keeps the line ends and the file type')
         c, e = st.nav('/human/document-appoint-request', {'id': 'NOTES', 'version_id': v1, 'actor': 'AGENT'}); self.assertNotEqual(c, 200)
         h = st.http; c, _ = h.req('POST', '/human/document-version', {'id': 'NOTES', 'label': 'v3', 'text': 'x'}, {'X-Session': 'wrong'}); self.assertNotEqual(c, 200)
+        c, _ = h.req('POST', '/human/document-version', {'id': 'NOTES', 'label': 'v3', 'text': 'x'}, {'X-Session': st.token, 'Origin': 'http://evil.example', 'Sec-Fetch-Site': 'cross-site'}); self.assertNotEqual(c, 200)
+        c, _ = h.req('POST', '/human/document-appoint-request', {'id': 'NOTES', 'version_id': v1}, {'X-Session': st.token, 'Origin': 'http://evil.example', 'Sec-Fetch-Site': 'cross-site'}); self.assertNotEqual(c, 200)
         self.assertEqual([v['label'] for v in s.versions('NOTES')], ['v1', 'v2'])
 
     def test_an_imported_label_never_replaces_an_appointment(self):

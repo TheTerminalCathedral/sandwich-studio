@@ -92,7 +92,8 @@ class Store:
         out, prev = [], None
         d = self.dir(doc) / 'events'
         for p in sorted(plain(d, doc).glob('*.json')) if d.is_dir() else []:
-            e = ws.read_json(plain(p, doc)); h = e.pop('hash', None); need(e.get('previous') == prev and ws.digest(e) == h, 'DOCUMENT_EVENT_CHAIN_BROKEN: ' + doc); e['hash'] = prev = h; out.append(e)
+            e = ws.read_json(plain(p, doc)); h = e.pop('hash', None)
+            need(e.get('previous') == prev and ws.digest(e) == h and e.get('n') == len(out) + 1 and p.name == f'{len(out) + 1:06d}.json', 'DOCUMENT_EVENT_CHAIN_BROKEN: ' + doc); e['hash'] = prev = h; out.append(e)
         return out
 
     def current(self, doc):
@@ -320,9 +321,9 @@ def missing_lines(entries, script_text):
     """The entries whose text is not in the script: inside one of its lines or, for a text of n lines, inside at most n
     consecutive lines (spaces and line breaks normalised)."""
     lines = [normalise(l) for l in script_text.replace('\r\n', '\n').split('\n')]
-    def found(raw):
-        t = normalise(raw); span = raw.count('\n') + 1
-        return any(t in ' '.join(lines[i:i + k]) for k in range(1, span + 1) for i in range(len(lines)) if lines[i])
+    def found(raw):  # a few consecutive lines, never across a blank line: a dialogue line the script wraps is still that line
+        t = normalise(raw); span = raw.count('\n') + 3
+        return any(t in ' '.join(lines[i:i + k]) for i in range(len(lines)) if lines[i] for k in range(1, span + 1) if all(lines[i:i + k]))
     return [e['entry_id'] for e in entries if not found(e['text'])]
 
 
