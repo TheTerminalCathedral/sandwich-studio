@@ -20,6 +20,10 @@ were private beta candidates/pre-releases kept for historical provenance.
     an open question.
   - A failed import leaves the project as it was, apart from the content-addressed artwork copy.
   - The feedback check treats import packages as comic material.
+  - Found while importing a real page with connected balloons: the import's editor check now binds Node.js as the
+    editor does (a page with connected balloons was refused with `NODE_REQUIRED_FOR_CONNECTED_BALLOONS`); a dialogue
+    binding written by an older editor may leave out its page id; a binding to the artwork is its path and hash, so a
+    record that also gives the artwork's dimensions is no longer refused.
 
 ## 0.5.0-beta.3 (public pre-release)
 

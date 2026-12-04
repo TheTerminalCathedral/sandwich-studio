@@ -231,7 +231,8 @@ def _validate(folder):
     need(state['registration'].get('source') == art, 'IMPORT_STATE_ARTWORK_NOT_THE_PACKAGE_ARTWORK: the state must name ' + art['path'])
     need(state['registration'].get('source_dimensions') == list(size), 'IMPORT_STATE_ARTWORK_DIMENSIONS_DIFFER')
     need(ws.digest(state['registration']) == state['registration_hash'], 'IMPORT_STATE_REGISTRATION_HASH_STALE')
-    need(isinstance(binding, dict) and binding.get('page') == pid and isinstance(binding.get('entries'), list), 'IMPORT_DIALOGUE_BINDING_INVALID')
+    # a binding kept byte for byte from an older editor may not name its page; one that does must name this page
+    need(isinstance(binding, dict) and binding.get('page', pid) == pid and isinstance(binding.get('entries'), list), 'IMPORT_DIALOGUE_BINDING_INVALID')
 
     page_files = {}  # project path -> {file, sha256, bytes}
     for i, f in enumerate(m.get('page_files') or []):
@@ -242,7 +243,7 @@ def _validate(folder):
     def resolve(ref, where):
         need(isinstance(ref.get('path'), str) and is_hash(ref.get('sha256')), f'IMPORT_BINDING_INVALID: {where[:120]}')
         p = ref['path']
-        if ref == art: return
+        if p == art['path'] and ref['sha256'] == art['sha256']: return  # the binding is its path and hash; other fields (dimensions, ...) are information
         need(p in page_files, f'IMPORT_BINDING_NOT_IN_PACKAGE: {where[:120]} names a file the package does not contain under {page_file_path(pid, "<SHA256>", "<ext>")}')
         need(page_files[p]['sha256'] == ref['sha256'], f'IMPORT_BINDING_HASH_MISMATCH: {where[:120]}')
     for where, r in refs({k: v for k, v in state.items() if k not in ('style', 'font')}, []): resolve(r, 'state' + where)
