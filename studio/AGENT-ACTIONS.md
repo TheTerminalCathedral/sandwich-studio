@@ -87,6 +87,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `guide.list` | The product guides. | - |
 | `guide.read` | Read one product guide. | name* |
 | `lettering.show` | Balloons, positions, styles, locks, findings and the current state_hash + revision of a page draft (starts the draft at revision 0 if there is none). | page* |
+| `history.import_check` | Check a history package (reads only; see docs/HISTORY-STORE.md). | package* |
+| `history.show` | The historical evidence of this project by subject (page, character, document, ...), verified again now. Historical, not a Studio decision. | subject |
 | `masters.list` | Characters and reference images. | - |
 | `page.history` | All revisions and decisions of a page. | page* |
 | `page.list` | The pages. | - |
@@ -153,6 +155,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `character.add` | Add a character (never overwrites). | id*, name*, role, description |
 | `character.from_story` | Add the appointed story's missing characters. | - |
 | `page.add` | New page from artwork and dialogue of the appointed story. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign |
+| `history.import` | Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing. | package* |
 | `page.import_existing` | Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence. | package* |
 | `reference.add` | Copy a reference image for a character. | character*, file* |
 | `story.import` | Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT). | package* |
@@ -197,6 +200,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Story | read, differences, scene text, history | `story.show`, `story.read_file`, `story.validate` | both |
 | Story | Appoint this proposal | `decision.request` | HUMAN decides; agent asks |
 | Masters | look | `masters.list` | both |
+| History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
 | Work orders | Prepare, with result language | `workorder.prepare` | both |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
 | Work orders | Mark reviewed, Authorize, Accept, Reject | `decision.request` | HUMAN decides; agent asks |
@@ -218,6 +222,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Editor | Reload, zoom, selection, read balloons and findings | `lettering.show` | both (what is on screen is not data) |
 | command line | import a story, characters, references, pages | `story.import`, `character.add`, `character.from_story`, `reference.add`, `page.add` | agent; HUMAN on the command line |
 | command line | import an existing lettering page from an import package (`docs/IMPORT-CONTRACT.md`) | `page.import_check`, `page.import_existing` | agent; HUMAN on the command line |
+| command line | keep a comic's earlier history as evidence (`docs/HISTORY-STORE.md`) | `history.import_check`, `history.import`, `history.show` | agent; HUMAN on the command line |
 | command line | start, submit, validate a work order | `workorder.start`, `workorder.submit`, `workorder.validate` | agent |
 | command line | upgrade | `upgrade.preflight`, upgrade.verify; the rest: `UPGRADE.md` | HUMAN says yes |
 | engine | balloon style, text size, font, project language, journal | `lettering.balloon_style`, `lettering.font_size`, `lettering.font_family`, `project.set_language`, `agent.journal` | agent (no button yet) |

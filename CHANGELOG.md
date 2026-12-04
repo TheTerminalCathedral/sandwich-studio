@@ -30,6 +30,19 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **History store** (`studio/docs/HISTORY-STORE.md`): a comic's earlier history kept as evidence in the project.
+  - New commands `history import-check`, `history import` and `history show`, agent operations `history.import_check`,
+    `history.import` and `history.show` (72 operations), and a read-only **History** view in the Studio.
+  - A history package (`SANDWICH_HISTORY_PACKAGE/v1`) follows the rules of the import contract and carries evidence,
+    history entries, hash-chained event logs (file name = hash, `previous` links, no gaps, head) with their version
+    manifests, and draft histories in the Studio's draft format, which are replayed.
+  - Kept write-once in `sources/history/`, verified again every time it is read and reported by `project.status` and
+    `doctor`; changed or missing evidence is reported, never repaired. Backups and snapshots include it; the feedback
+    check treats it as comic material.
+  - History is never a Studio decision: nothing is approved, selected, finalized, appointed or made current.
+  - Four history kinds are added to the import contract: `REVIEW_VERSION`, `DRAFT_HISTORY`, `HUMAN_ORDER`,
+    `PRESERVATION_RECEIPT`.
+
 ## 0.5.0-beta.3 (public pre-release)
 
 Identity `d565da46fec175d70539d2e1107ebda8c1cdbb06511e7139c57b2af6405aba54` (308 files).
