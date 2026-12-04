@@ -210,7 +210,10 @@ def import_history(root, folder):
             'note': 'Kept as evidence. Nothing was approved, selected, finalized, appointed or made current.'}
 
 
-def make_record(plan):
+def _record_v1(plan):
+    """HISTORY_RECORD/v1. FROZEN: a stored record is verified by building it again with this function, so its output for
+    a given package must never change (tests pin it). A different record is a new schema with its own builder; v1
+    records keep being verified with this one."""
     content = {}
     for e in plan['evidence'].values(): content.setdefault(e['raw_sha256'], []).append(e['id'])
     return {'schema': RECORD_SCHEMA, 'history_id': plan['history_id'], 'package_manifest_sha256': sha(plan['package'].manifest_bytes), 'source': plan['source'],
@@ -220,6 +223,10 @@ def make_record(plan):
             'same_content': {k: sorted(v) for k, v in sorted(content.items()) if len(v) > 1},
             'history': [dict(h, meaning=ic.NOT_A_DECISION) for h in plan['history']],
             'chains': plan['chains'], 'draft_histories': plan['draft_histories'], 'open_questions': open_questions(plan)}
+
+
+make_record = _record_v1
+BUILDERS = {RECORD_SCHEMA: _record_v1}  # every record schema this version can verify
 
 
 # ---- reading the store (re-verified every time) -------------------------------------------------------------------
@@ -239,19 +246,28 @@ def _records(root):
             try: rec = json.loads(p.read_text(encoding='utf-8'))
             except (OSError, UnicodeDecodeError, ValueError): problems_.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': rel}); continue
             if not isinstance(rec, dict) or not isinstance(rec.get('evidence', []), list): problems_.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': rel}); continue
+            mine = []  # this record's problems: a record with any problem is reported and not shown
             man = d / (MANIFEST if kind == 'HISTORY_IMPORT' else ic.MANIFEST)
-            if not man.is_file() or safe_files.is_link(man) or ws.sha(man) != rec.get('package_manifest_sha256'): problems_.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': man.relative_to(root).as_posix()})
-            prefix = own or f'sources/imports/{d.name}/evidence/'
+            mb = man.read_bytes() if man.is_file() and not safe_files.is_link(man) else None
+            if mb is None or ic.sha(mb) != rec.get('package_manifest_sha256'): mine.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': man.relative_to(root).as_posix()})
+            if kind == 'HISTORY_IMPORT' and mb is not None and not (rec.get('history_id') == d.name == 'HIS_' + ic.sha(mb)[:24]):
+                mine.append({'problem': 'HISTORY_RECORD_CHANGED', 'record': rel, 'detail': 'its folder, its id and its stored package do not belong together'})
+            prefix = own or f'sources/imports/{d.name}/evidence/'; data = {}
             for e in rec['evidence']:
                 ep = e.get('path') if isinstance(e, dict) else None
                 if not (isinstance(ep, str) and ep.startswith(prefix) and re.fullmatch(r'[0-9A-F]{64}\.[a-z0-9]{1,8}', ep[len(prefix):])):  # only the store's own evidence files are ever read
-                    problems_.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': rel, 'file': str(ep)[:120]}); continue
+                    mine.append({'problem': 'HISTORY_RECORD_UNREADABLE', 'record': rel, 'file': str(ep)[:120]}); continue
                 f = root / ep
-                if not f.is_file() or safe_files.is_link(f) or safe_files.is_link(f.parent): problems_.append({'problem': 'HISTORY_EVIDENCE_MISSING', 'record': rel, 'file': ep})
-                elif ws.sha(f) != e.get('raw_sha256'): problems_.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': ep})
-            if kind == 'HISTORY_IMPORT' and not [x for x in problems_ if x.get('record') == rel]:
-                why = _rebuilt_differs(root, man, rec)
-                if why: problems_.append({'problem': 'HISTORY_RECORD_CHANGED', 'record': rel, 'detail': why}); continue  # a changed record is not shown
+                if not f.is_file() or safe_files.is_link(f) or safe_files.is_link(f.parent): mine.append({'problem': 'HISTORY_EVIDENCE_MISSING', 'record': rel, 'file': ep}); continue
+                b = data.get(ep)
+                if b is None:
+                    try: b = data[ep] = f.read_bytes()  # each file read once, for its hash and for the rebuild
+                    except OSError: mine.append({'problem': 'HISTORY_EVIDENCE_MISSING', 'record': rel, 'file': ep}); continue
+                if ic.sha(b) != e.get('raw_sha256'): mine.append({'problem': 'HISTORY_EVIDENCE_CHANGED', 'record': rel, 'file': ep})
+            if kind == 'HISTORY_IMPORT' and not mine:
+                why = _rebuilt_differs(mb, rec, data)
+                if why: mine.append({'problem': 'HISTORY_RECORD_CHANGED', 'record': rel, 'detail': why})
+            if mine: problems_ += mine; continue
             out.append((kind, rel, rec))
     return out, problems_
 
@@ -265,13 +281,14 @@ class _Stored(ic.Package):
         need(rel in self.files, 'HISTORY_EVIDENCE_MISSING: ' + str(rel)[:80]); return self.files[rel]
 
 
-def _rebuilt_differs(root, man, rec):
-    """None when the record is exactly what its stored manifest and evidence make; otherwise why not."""
+def _rebuilt_differs(mb, rec, data):
+    """None when the record is exactly what its stored manifest and evidence make, built by the builder of its own schema;
+    otherwise why not."""
+    build = BUILDERS.get(rec.get('schema'))
+    if build is None: return 'its schema is not one this version can verify (a newer Sandwich Studio may have made it)'
     try:
-        mb = man.read_bytes(); m = json.loads(mb.decode('utf-8'), object_pairs_hook=ic.unique)
-        by_id = {e['id']: e['path'] for e in rec['evidence']}
-        files = {e['file']: (root / by_id[e['id']]).read_bytes() for e in m.get('evidence') or []}
-        again = make_record(_validate(None, _Stored(mb, files)))
+        m = json.loads(mb.decode('utf-8'), object_pairs_hook=ic.unique); by_id = {e['id']: e['path'] for e in rec['evidence']}
+        again = build(_validate(None, _Stored(mb, {e['file']: data[by_id[e['id']]] for e in m.get('evidence') or []})))
     except Exception as ex:  # any refusal or wrong shape: the record cannot be rebuilt from what is stored
         return 'it cannot be rebuilt from its stored package: ' + (said(ex) or type(ex).__name__)[:200]
     return None if again == rec else 'it differs from what its stored package and evidence make'
@@ -298,7 +315,7 @@ def view(root, subject=None):
 
 def _items(kind, rel, rec):
     """What one record shows, by subject, and its open questions."""
-    src = {'record': rel, 'record_kind': kind, 'source': str((rec.get('source') or {}).get('label'))}; items = []
+    label = (rec.get('source') or {}).get('label'); src = {'record': rel, 'record_kind': kind, 'source': label if isinstance(label, str) else None}; items = []
     def key(s):
         k = (s['type'], s['id'])
         if not all(isinstance(x, str) for x in k): raise TypeError('subject')

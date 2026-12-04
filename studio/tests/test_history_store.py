@@ -274,6 +274,25 @@ class HistoryStore(unittest.TestCase):
                 d = doctor.run(str(root)); c = next(x for x in d['checks'] if x['check'] == 'historical evidence'); self.assertEqual((c['status'], c['required']), ('CONFIGURATION_REQUIRED', False))
         p.write_bytes(good); self.assertTrue(history.view(root)['ok'], 'the original record is whole again')
 
+    def test_a_record_with_any_problem_is_not_shown(self):
+        root = self.project(); r = self.imp(root, self.full().write()); p = root / r['record']; rec = json.loads(p.read_text(encoding='utf-8'))
+        changed = dict(rec, history=[dict(h, authority_status='CURRENT_PER_HUMAN_DECISION') if h['id'] == 'FIN_P1' else h for h in rec['history']])
+        p.write_bytes(jb(changed)); (root / rec['evidence'][0]['path']).unlink()  # a changed record AND a missing file
+        v = history.view(root); self.assertEqual(v['subjects'], [], 'nothing of a record with a problem is shown'); self.assertEqual(v['records'], 0)
+        self.assertIn('HISTORY_EVIDENCE_MISSING', {x['problem'] for x in v['problems']})
+
+    def test_a_record_belongs_to_its_folder(self):
+        root = self.project(); r = self.imp(root, self.full().write()); d = (root / r['record']).parent
+        d.rename(d.with_name('HIS_' + 'A' * 24)); v = history.view(root)
+        self.assertEqual([x['problem'] for x in v['problems']], ['HISTORY_RECORD_CHANGED']); self.assertEqual(v['subjects'], [])
+
+    def test_the_v1_record_builder_is_frozen(self):
+        # a stored record is verified by building it again: the v1 builder's output for a package must never change
+        rec = history.make_record(history.validate(self.full('golden').write())); self.assertEqual(rec['schema'], 'HISTORY_RECORD/v1')
+        self.assertEqual(hashlib.sha256(json.dumps(rec, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest().upper(),
+                         '7ACFC797BC5F02DCFE4F71CD9F771DCD38E7D1A057A3CF32180D351A5BC4C164', 'a different record needs a new schema and its own builder; v1 records keep this one')
+        self.assertIs(history.BUILDERS['HISTORY_RECORD/v1'], history._record_v1)
+
     def test_a_link_in_the_store_is_refused_and_a_failed_first_import_leaves_no_folders(self):
         root = self.project(); k = self.full(); folder = k.write()
         with mock.patch.object(history.project_init, 'write', side_effect=OSError(28, 'No space left on device')):

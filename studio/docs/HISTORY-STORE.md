@@ -32,8 +32,10 @@ sources/history/imports/<HISTORY_ID>/HISTORY_PACKAGE.json the package manifest a
   and a relation to the old one.
 - **Content-addressed.** The same bytes are stored once, whichever package or id names them.
 - **Verified every time it is read.** A changed or missing file is reported as `HISTORY_EVIDENCE_CHANGED` or
-  `HISTORY_EVIDENCE_MISSING`. Each record is also made again from its stored package manifest and evidence; a record that
-  differs is reported as `HISTORY_RECORD_CHANGED` and not shown, and one of the wrong form as `HISTORY_RECORD_UNREADABLE`.
+  `HISTORY_EVIDENCE_MISSING`. Each record is also made again from its stored package manifest and evidence, by the
+  builder of its own schema; a record that differs, or whose folder, id and package do not belong together, is reported
+  as `HISTORY_RECORD_CHANGED`, and one of the wrong form as `HISTORY_RECORD_UNREADABLE`. **A record with any problem is
+  not shown at all**, so a changed claim is never displayed next to a missing file.
   Nothing is repaired or deleted. Restore the project from a backup. A damaged store never stops `project.status` or
   `doctor`.
 - **Only its own files.** Reading the store opens only its own content-addressed evidence files (and a page import's own
@@ -150,3 +152,9 @@ The draft history is `history.jsonl` in the Studio's draft format: one JSON line
 - **Chains in one format.** Event logs must use integer `revision` and `previous` as described; other event formats
   are kept as plain evidence with history entries.
 - **One package, one record.** A package cannot add to an earlier record; it adds a new one.
+- **A record schema is frozen.** `HISTORY_RECORD/v1` records are verified by building them again with the v1 builder,
+  whose output is pinned by a test. A later version that records more makes a new schema and keeps verifying v1 records
+  with the v1 builder; a record of a schema this version does not know is reported, not shown.
+- **Verification costs time.** Every read verifies every record in full: a store with long chains or many snapshots makes
+  `history show`, `project.status` and `doctor` slower (about 3 seconds for a 1000-event chain).
+- **Page-import records** (`IMPORT_RECORD/v1`) are verified by their files and manifest, not built again.
