@@ -196,15 +196,21 @@ def _bound(w, ref, code):
 def for_replacement(w, page, previous, new_state, check, decision, provenance):
     """The ARTWORK_SUCCESSOR/v1 that artwork.replace writes: the replacement's acceptance and the check it was based on
     as evidence; the regions kept from the earlier artwork are named. Called before the new draft revision is written.
-    Only a replacement by the HUMAN in the Studio is an acceptance: an agent's replacement writes no successor (None); the
-    HUMAN can record one with successor.create_artwork."""
-    if provenance.get('actor') != 'HUMAN': return None
-    d, _, base, _ = _page(w, page); art = new_state['registration']['source']
+    HUMAN authorization and agent execution are separate. A replacement by the HUMAN in the Studio is its own acceptance.
+    A replacement an agent carries out is accepted by a HUMAN authorization it names (provenance 'authorization': a
+    document whose CURRENT version the HUMAN appointed and that names the page and both artworks); that version is the
+    successor's acceptance, and the agent is recorded as the one who carried it out. An agent's replacement without one
+    writes no successor (None); an authorization that does not fit refuses the replacement."""
+    d, _, base, _ = _page(w, page); art = new_state['registration']['source']; auth = about = None
+    if provenance.get('actor') != 'HUMAN':
+        if not provenance.get('authorization'): return None
+        auth, about = authorization(w, provenance['authorization'], page, names=[previous['sha256'], art['sha256']])
     acc = put(w, 'ARTWORK_ACCEPTANCE', {'schema': ACCEPTANCE, 'page': page, 'decision': decision, 'phrase': check['phrase'], 'from': previous, 'to': art,
                                         'actor': provenance.get('actor'), 'channel': provenance.get('channel'), 'preview_digest': check['preview_digest'],
+                                        **({'carried_out_by': 'AGENT', 'authorization': auth, 'authorization_document': about} if auth else {}),
                                         **({'claimed_human_instruction': provenance['claimed_human_instruction']} if 'claimed_human_instruction' in provenance else {})})
     ev = put(w, 'ARTWORK_CHECK', {'schema': EVIDENCE, 'page': page, 'check': {k: v for k, v in check.items() if k not in ('svg', 'phrase')}})
-    rec = successor_record(art, previous['sha256'], acc, [ev], None, [r['id'] for r in new_state.get('regions', []) if isinstance(r, dict) and 'id' in r])
+    rec = successor_record(art, previous['sha256'], auth or acc, [ev] + ([acc] if auth else []), None, [r['id'] for r in new_state.get('regions', []) if isinstance(r, dict) and 'id' in r], about)
     return _check_successor(w, d, base, art, rec)['record']
 
 

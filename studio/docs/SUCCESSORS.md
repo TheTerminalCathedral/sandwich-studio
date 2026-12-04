@@ -53,8 +53,12 @@ An entry file for `extension.create` and `successor.create_dialogue` is a JSON l
   before the new draft revision. Its acceptance record is that replacement (the confirmation phrase, the preview it was
   based on). Its evidence is the check the replacement was based on, and it names the regions kept from the earlier
   artwork. The page does not appoint it: the lettering and regions are unchanged, as before.
-- **A replacement by an agent** (`artwork.replace`) is a draft edit on the agent's claimed instruction, not a HUMAN
-  acceptance, so it writes no successor. The HUMAN can record one with `successor.create_artwork` and an appointed order.
+- **A replacement an agent carries out under a HUMAN authorization** (`artwork.replace authorization=<document>`)
+  writes the successor too. HUMAN authorization and agent execution are separate: the authorization is a document whose
+  CURRENT version the HUMAN appointed and that names the page and both artworks; that version is the successor's
+  acceptance, and the replacement's own record (the agent, its claimed instruction, the preview) is kept as evidence with
+  `carried_out_by: AGENT`. An authorization that does not hold refuses the replacement. Without one, an agent's
+  replacement is a draft edit on its claimed instruction and writes no successor.
 - **Written once.** A record that exists is never changed or removed. A record whose check fails is removed only when
   the same call wrote it. A replacement that fails after its records were written leaves them unused; they appoint
   nothing.

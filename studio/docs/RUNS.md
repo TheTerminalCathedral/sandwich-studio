@@ -1,0 +1,49 @@
+# Production runs and attempts
+
+A page is made in tries: artwork is generated, checked, repaired and tried again. **Runs** keep every try of a page in
+an append-only archive, with what it produced and what was said about it, so no attempt is lost or overwritten.
+
+## The archive
+
+```
+sources/runs/<PAGE>/<RUN_ID>/RUN.json                       a run, written once
+sources/runs/<PAGE>/<RUN_ID>/attempts/<NNNN>/ATTEMPT.json   an attempt, written once
+sources/runs/<PAGE>/<RUN_ID>/attempts/<NNNN>/files/...      its files, byte for byte
+```
+
+Every file of an attempt has a **role**: `ART`, `RECEIPT`, `WORK_ORDER`, `QA`, `REVIEW`, `HUMAN_APPROVAL` (a HUMAN
+approval document of the past) or `OTHER`, with its sha256 and size.
+
+## The rules
+
+- **Never overwritten.** A run and an attempt are written once and never changed or removed.
+- **Beside the old ones.** A new attempt is numbered after the last one and names that attempt's hash. Reading a run
+  checks the numbers, the chain and every file's bytes, and reports any change, gap or later insertion. Nothing is
+  added to a run with a problem.
+- **From a work order.** A Studio attempt is archived from a work order of the page (`run.add_attempt`). It holds the
+  order, its event journal, its result receipt and its result files, each checked again against the hashes recorded
+  when the result was submitted. An image result is `ART`; the notes of a review work order are `REVIEW`. An agent never
+  adds a HUMAN approval document.
+- **Imported runs are read-only history.** `run.import_check` / `run.import` (CLI `runs import-check|import`) read a run
+  package (`RUN_PACKAGE.json`, schema `SANDWICH_RUN_PACKAGE/v1`) with the package rules of the import contract
+  (`IMPORT-CONTRACT.md`): files under `files/`, read once, hash-bound, no links. The files keep their bytes and hashes,
+  and no attempt is ever added to an imported run. Importing the same package again adds nothing.
+- **Nothing is decided.** Archiving changes no page, selects nothing and approves nothing. A HUMAN approval document in an
+  imported run is evidence of the past, not a Studio decision.
+
+```
+{schema, source: {label, tool}, page,
+ runs: [{label, purpose?, created_utc?, recorded_path?,
+         attempts: [{label?, created_utc?, note?, files: [{file, sha256, role, name?, recorded_path?}]}]}]}
+```
+
+## Reading
+
+`run.list` gives the runs of a page with their attempts and problems; `run.show` gives one run with every attempt and
+file. On the command line: `runs list|show --project … --page …`.
+
+## Limits of this version
+
+- Runs have no Studio view yet; the agent and the command line read them.
+- Attempts are archived from work orders. The production work orders that make them (image generation, panel repair,
+  normalization) come with the production pipeline work.
