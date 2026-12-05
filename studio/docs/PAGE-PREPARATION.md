@@ -23,7 +23,11 @@ for a run of pages, kept exactly as written.
   the scene and its restraints, not as image prompt text. A heading over every page is the pack itself, not a scene.
 - **No text is lost silently.** Text that is in no page section, scene or common part (for example a check record after
   the last page) is not given to a work order. `direction.list` names its lines and size, and the preparation of a page
-  from that pack warns about it.
+  from that pack notes it (`direction_notes`, outside the preparation's hash).
+- **Scene headings are higher than page headings.** A scene needs fewer `#` than its pages (`# SC012` over
+  `## BOOK PAGE 7`). A heading as deep as a page heading or deeper is part of the page section before it. A pack title
+  at the same level as the scenes that holds some of the pages is read as a scene: give the title a heading of its own
+  that holds no pages (as `# Pack title` followed by the contract sections, before the first scene).
 - **Only an appointed pack directs.** A pack directs pages only through a CURRENT version the HUMAN appointed in the
   Studio (decision `DOCUMENT_APPOINT`). A pack with no CURRENT version, or whose CURRENT is only an imported label,
   directs nothing until the HUMAN confirms it.

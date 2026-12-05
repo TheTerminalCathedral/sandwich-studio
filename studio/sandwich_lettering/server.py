@@ -227,6 +227,24 @@ def bounded_command(q, origin='AGENT'):
             provenance = recorded(compact_balloon.apply(s, q, e, e.xp, scene_for, 'HUMAN_UI' if allowed else origin)); nh = commit(s, q, provenance, h); return payload(state(), nh)
         if op in finding_review.OPS:  # WP05: HUMAN only; changes no geometry, accepts nothing, waives nothing
             provenance = finding_review.mutate(s, q, scene_for(s), origin); nh = commit(s, q, provenance, h); return payload(state(), nh)
+        if op == 'APPLY_REGION_PROPOSAL':  # WP06: regions from a work order the HUMAN accepted (checked here, from the project records)
+            if not allowed: raise ValueError('HUMAN_UI_AUTHORITY_REQUIRED')
+            from sandwich_studio import work_orders
+            props = work_orders.region_proposal_for(e.ROOT, e.PAGE, q.get('work_order'), s); replaceable = ('DEFAULT_PLACEHOLDER_NOT_REVIEWED', 'AUTO_DERIVED_PROPOSAL')
+            keep = [r for r in s['regions'] if r['kind'] == 'SPEAKER_TARGET' or r.get('authority') != 'AUTO_DERIVED_PROPOSAL']  # an earlier proposal is replaced, nothing else
+            for x in props:
+                pw, ph = s['registration']['panels'][x['panel']]['dimensions_pt']; bx = x['bbox_pt']
+                if bx[0] < -0.01 or bx[1] < -0.01 or bx[0] + bx[2] > pw + 0.01 or bx[1] + bx[3] > ph + 0.01: raise ValueError(f"REGION_OUTSIDE_PANEL: {x['id']}")
+                if x['kind'] == 'SPEAKER_TARGET':
+                    t = next((r for r in keep if r['id'] == x['id'] and r['kind'] == 'SPEAKER_TARGET' and r['panel'] == x['panel']), None)
+                    if t is None: raise ValueError(f"REGION_TARGET_UNKNOWN: {x['id']}")
+                    if t.get('authority') not in replaceable: raise ValueError(f"REGION_TARGET_NOT_REPLACEABLE: {x['id']} has authority {t.get('authority')}; a proposal replaces only placeholders and earlier proposals")
+                    t['bbox_pt'] = bx; t['authority'] = 'AUTO_DERIVED_PROPOSAL'
+                else:
+                    if any(r['id'] == x['id'] for r in keep): raise ValueError(f"REGION_ID_TAKEN: {x['id']}")
+                    keep.append({'id': x['id'], 'panel': x['panel'], 'kind': x['kind'], 'bbox_pt': bx, 'authority': 'AUTO_DERIVED_PROPOSAL'})
+            s['regions'] = keep
+            provenance = recorded({'operation': 'APPLY_REGION_PROPOSAL', 'work_order': q['work_order'], 'regions': [x['id'] for x in props]}); nh = commit(s, q, provenance, h); return payload(state(), nh)
         if op not in ('MOVE', 'RESIZE', 'SET_LOCK', 'TAIL_TIP', 'TAIL_ATTACHMENT', 'BODY_SCALE'): raise ValueError('OPERATION_NOT_ALLOWED')
         b = next((b for b in s['balloons'] if b['id'] == q.get('balloon_id')), None)
         if b is None: raise ValueError('BALLOON_NOT_FOUND')

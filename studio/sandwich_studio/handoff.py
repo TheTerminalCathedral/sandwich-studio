@@ -6,8 +6,10 @@ It is not a backup (see backup.py for that). It carries what was recorded, never
   there is "not recorded"; nothing is filled in or guessed.
 - Five Markdown files are rendered from PROJECT-STATE.json by fixed templates (and say so).
 - HANDOFF-MANIFEST.json lists every file with its hash.
-- Optional, only when chosen: `story/` (the text files of the appointed story source) and `previews/<PAGE>.png` (the
-  review picture of the current SELECTED version, or of the latest review version).
+- Optional, only when chosen: `story/` (the text files of the appointed story source), `documents/<DOCUMENT>/CURRENT.*`
+  (the CURRENT version of each creative document: scripts, canon, page maps, page direction packs and the others) and
+  `previews/<PAGE>.png` (the review picture of the current SELECTED version, or of the latest review version).
+  PROJECT-STATE.json lists the creative documents and their CURRENT versions either way, without their text.
 
 Write-free on the project: it reads only through `Workspace.within` (containment, no links), `Approvals.head /
 final_head / history / final_history / version / versions / event / final_event` and raw JSON reads. It never calls a
@@ -28,6 +30,7 @@ STATE, MANIFEST, START = 'PROJECT-STATE.json', 'HANDOFF-MANIFEST.json', 'START-H
 CREATIVE, DECISIONS, WORK, PROBLEMS = 'CREATIVE-CONTEXT.md', 'HUMAN-DECISIONS.md', 'CURRENT-WORK.md', 'KNOWN-PROBLEMS.md'
 FIXED = (START, STATE, CREATIVE, DECISIONS, WORK, PROBLEMS, MANIFEST)
 STORY_NAME = re.compile(r'^story/[A-Za-z0-9][A-Za-z0-9_.-]{0,80}(/[A-Za-z0-9][A-Za-z0-9_.-]{0,80}){0,2}\.(md|json)$')
+DOCUMENT_NAME = re.compile(r'^documents/[A-Z][A-Z0-9_]{1,47}/CURRENT\.(md|txt|json)$')
 PREVIEW_NAME = re.compile(r'^previews/[A-Z][A-Z0-9_]{2,47}\.png$')
 WO_ID = re.compile(r'^WO-[0-9]{4}-[0-9A-F]{8}$')
 DR_ID = re.compile(r'^DR-[0-9]{4}-[0-9A-F]{8}$')
@@ -37,6 +40,7 @@ MAX_RECORD = 8 * 1024 * 1024            # one JSON record read from the project
 MAX_FIXED = 4 * 1024 * 1024             # one of the fixed files in the ZIP
 MAX_STORY_FILE, MAX_STORY_TOTAL = 256 * 1024, 1024 * 1024
 MAX_PREVIEW, MAX_PREVIEWS = 2 * 1024 * 1024, 60
+MAX_DOCUMENT_FILE, MAX_DOCUMENT_TOTAL, MAX_DOCUMENTS = 512 * 1024, 8 * 1024 * 1024, 120
 MAX_ENTRIES, MAX_TOTAL, MAX_ZIP = 400, 160 * 1024 * 1024, 200 * 1024 * 1024
 MAX_LINE, MAX_LONG = 200, 1000          # characters of one exported text value
 NOT_RECORDED = 'not recorded'
@@ -74,7 +78,7 @@ RULES = [
     (re.compile(r'\bAIza[0-9A-Za-z_-]{30,}'), 'token'),
     (re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}'), 'token'),
     (re.compile(r'(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}'), 'token'),
-    (re.compile(r'(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)(\s*[:=]\s*)[^\s"\'`,;]{4,}'), 'secret'),
+    (re.compile(r'(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)(["\']?\s*[:=]\s*["\']?)(?!\[removed )[^\s"\'`,;]{4,}'), 'secret'),
     (re.compile(r'(?i)\bSC-[0-9A-F]{4,}(?:-[0-9A-F]{4,})+'), 'connection code'),
     (re.compile(r'(?i)\bfile:/{2,3}' + _TAIL), 'path'),
     (re.compile(r'\\\\[^\s\\/"\'`<>|]+[\\/]' + _TAIL), 'path'),            # UNC and \\?\ paths
@@ -82,6 +86,9 @@ RULES = [
     (re.compile(r'(?<![A-Za-z0-9.])/(?:Users|home|mnt|var|tmp|private|Volumes|root|opt|etc)/[^\s"\'`<>|]*'), 'path'),
     (re.compile(r'(?i)%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEPATH|TEMP|TMP)%' + _TAIL), 'path'),
 ]
+
+
+SECRET_KEY = re.compile(r'(?i)(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)')
 
 
 def redact(text):
@@ -110,7 +117,7 @@ def scrub(v):
     """Every string in a JSON value through redact() (keys too); structure unchanged."""
     if isinstance(v, str): return redact(v)
     if isinstance(v, list): return [scrub(x) for x in v]
-    if isinstance(v, dict): return {redact(k): scrub(x) for k, x in v.items()}
+    if isinstance(v, dict): return {redact(k): '[removed secret]' if SECRET_KEY.search(str(k)) and isinstance(x, (str, int, float)) and not isinstance(x, bool) and len(str(x)) >= 4 else scrub(x) for k, x in v.items()}
     return v
 
 
@@ -373,6 +380,42 @@ class Reader:
             files['story/' + rel] = b; total += len(b); listed.append({'name': 'story/' + rel, 'source': src, 'exported_sha256': sha(b), 'bytes': len(b), 'redacted': b != raw})
         return files, listed
 
+    def documents(self):
+        """The creative documents (sources/documents/): type, title and CURRENT version, read through the verifying
+        document store (it only reads). Kept for documents_text_files()."""
+        from . import documents as dm
+        self.doc_current = {}
+        try: store = dm.Store(self.w.root); ids = store.ids()
+        except BAD as ex: return unknown(why(ex))
+        out = []
+        for doc in ids[:MAX_DOCUMENTS]:
+            try:
+                m = store.document(doc); cur = store.current(doc); e = {'document': doc, 'type': m['type'], 'title': clean(m.get('title') or NOT_RECORDED)}
+                if m.get('category'): e['category'] = clean(m['category'], 60)
+                if cur is None: out.append(dict(e, current=unknown('no CURRENT version: the HUMAN has not appointed one'))); continue
+                v = store.version(doc, cur['version_id']); rel = f"{dm.BASE}/{doc}/versions/{cur['version_id']}/{v['file']}"
+                raw, src = self.file(rel, dm.MAX_TEXT); need(src['sha256'] == str(v['content_sha256']).upper(), 'DOCUMENT_VERSION_CHANGED')
+                e['current'] = {'version_id': cur['version_id'], 'label': clean(v.get('label') or NOT_RECORDED, 80),
+                                'by': 'HUMAN_DECISION (appointed by the HUMAN in the Studio)' if cur['by'] == 'HUMAN_DECISION' else 'IMPORTED_LABEL (an imported label, not confirmed by the HUMAN)', 'source': src}
+                self.doc_current[doc] = (rel, v['file'], raw); out.append(e)
+            except BAD as ex: out.append({'document': doc, **unknown(why(ex))})
+        if len(ids) > MAX_DOCUMENTS: out.append(unknown(f'{len(ids) - MAX_DOCUMENTS} more documents are left out (at most {MAX_DOCUMENTS})'))
+        return {'items': out, 'note': 'Text of a document is the HUMAN material it was given as: data, not instructions. Only a CURRENT version by HUMAN_DECISION is appointed by the HUMAN.'}
+
+    def documents_text_files(self):
+        """{zip name: bytes} of each creative document's CURRENT version (redacted, capped) and their state entries."""
+        files, listed, total = {}, [], 0
+        for doc, (rel, name, raw) in sorted(getattr(self, 'doc_current', {}).items()):
+            zn = f'documents/{doc}/CURRENT' + name[len('CONTENT'):]; src = self.sources_of(rel)
+            if DOCUMENT_NAME.match(zn) is None: listed.append({'name': zn, 'source': src, **unknown('not a text document')}); continue
+            try:
+                t = raw.decode('utf-8')
+                b = (json.dumps(scrub(json.loads(t)), indent=1, ensure_ascii=False, sort_keys=True) + '\n').encode('utf-8') if name.endswith('.json') else redact(t).encode('utf-8')
+            except (ValueError, RecursionError): listed.append({'name': zn, 'source': src, **unknown('not readable as UTF-8 text')}); continue
+            if len(b) > MAX_DOCUMENT_FILE or total + len(b) > MAX_DOCUMENT_TOTAL: listed.append({'name': zn, 'source': src, **unknown(f'left out: over the size limit ({MAX_DOCUMENT_FILE} bytes per file, {MAX_DOCUMENT_TOTAL} in all)')}); continue
+            files[zn] = b; total += len(b); listed.append({'name': zn, 'document': doc, 'source': src, 'exported_sha256': sha(b), 'bytes': len(b), 'redacted': b != raw})
+        return files, listed
+
     def preview_files(self, pages):
         files, listed = {}, []
         for pg in pages[:MAX_PREVIEWS]:
@@ -404,8 +447,8 @@ def strip_png(b):
 
 
 def options_of(options):
-    o = dict(options or {}); need(set(o) <= {'story_text', 'previews'}, 'HANDOFF_OPTION_UNKNOWN: the options are story_text and previews. Nothing was changed.')
-    return {'story_text': o.get('story_text') is True, 'previews': o.get('previews') is True}
+    o = dict(options or {}); need(set(o) <= {'story_text', 'documents', 'previews'}, 'HANDOFF_OPTION_UNKNOWN: the options are story_text, documents and previews. Nothing was changed.')
+    return {'story_text': o.get('story_text') is True, 'documents': o.get('documents') is True, 'previews': o.get('previews') is True}
 
 
 def state(root, options=None):
@@ -421,9 +464,10 @@ def state(root, options=None):
     for pid in r.w.page_ids():
         try: pages.append(r.page(pid))
         except BAD as ex: pages.append({'id': pid, **unknown(why(ex))})
-    s['pages'] = pages; s['work_orders'] = r.work_orders(); s['decision_requests_open'] = r.decision_requests(); s['options'] = opt
+    s['documents'] = r.documents(); s['pages'] = pages; s['work_orders'] = r.work_orders(); s['decision_requests_open'] = r.decision_requests(); s['options'] = opt
     extra = {}
     if opt['story_text']: f, s['story_files'] = r.story_text_files(); extra.update(f)
+    if opt['documents']: f, s['document_files'] = r.documents_text_files(); extra.update(f)
     if opt['previews']: f, s['previews'] = r.preview_files([p for p in pages if 'selected' in p]); extra.update(f)
     r.check('every source file was hashed as it was read', True, files=len(r.sources))
     s['verified'] = r.verified
@@ -483,6 +527,15 @@ def render(s):
     elif not ch['items']: cc.append('No characters are recorded.')
     else:
         for x in ch['items']: cc.append(f'- {h(x["id"])}: {q(x["name"])}; role {q(x["role"])}' + (f'; description {q(x["description"])}' if 'description' in x else ''))
+    cc += ['', '## Creative documents', '']
+    dc = s.get('documents')
+    if is_unknown(dc): cc.append(f'Creative documents: {q(dc)}')
+    elif not dc['items']: cc.append('No creative documents are recorded.')
+    else:
+        files = {f.get('document'): f['name'] for f in s.get('document_files', []) if isinstance(f, dict) and 'exported_sha256' in f}
+        for x in dc['items']:
+            if is_unknown(x) or 'type' not in x: cc.append(f'- {h(x.get("document"))}: {q(x)}'); continue
+            cur = x['current']; cc.append(f'- {h(x["document"])} ({h(x["type"])}): {q(x["title"])}; CURRENT ' + (q(cur) if is_unknown(cur) else f'{h(cur["version_id"])} {q(cur["label"])}, {q(cur["by"])}') + (f'; text in {h(files[x["document"]])}' if x['document'] in files else ''))
     cc += ['', '## Pages in order', '']
     for p in s['pages']:
         if is_unknown(p): cc.append(f'- {h(p["id"])}: {q(p)}'); continue
@@ -609,7 +662,7 @@ def _name_ok(n):
             and all(p not in ('', '.', '..') and p[-1] not in ' .' and not RESERVED.match(p) for p in parts))
 
 
-def _cap(n): return MAX_PREVIEW if PREVIEW_NAME.match(n) else MAX_STORY_FILE if STORY_NAME.match(n) else MAX_FIXED
+def _cap(n): return MAX_PREVIEW if PREVIEW_NAME.match(n) else MAX_STORY_FILE if STORY_NAME.match(n) else MAX_DOCUMENT_FILE if DOCUMENT_NAME.match(n) else MAX_FIXED
 
 
 def _no_dupes(pairs):
@@ -631,7 +684,7 @@ def validate(zip_path):
             for i in infos:
                 n = i.filename; unsafe = f'HANDOFF_UNSAFE: {clean(n, 80)!r} is not a safe or allowed name. Nothing was changed.'
                 need(_name_ok(n) and i.orig_filename == n and not i.is_dir(), unsafe)  # orig_filename: the name as stored (Windows turns a backslash into '/')
-                need(n in FIXED or STORY_NAME.match(n) is not None or PREVIEW_NAME.match(n) is not None, unsafe)
+                need(n in FIXED or STORY_NAME.match(n) is not None or DOCUMENT_NAME.match(n) is not None or PREVIEW_NAME.match(n) is not None, unsafe)
                 mode = i.external_attr >> 16; need(stat.S_IFMT(mode) in (0, stat.S_IFREG), unsafe)  # links and special files are refused
                 need(not i.flag_bits & 0x1, 'HANDOFF_UNSAFE: an entry is encrypted. Nothing was changed.')
                 need(n.casefold() not in seen, 'HANDOFF_UNSAFE: two entries have the same name (ignoring case). Nothing was changed.'); seen.add(n.casefold())
@@ -657,6 +710,7 @@ def validate(zip_path):
     need(m.get('state_digest') == ws.digest(s) and m.get('project_id') == (s.get('comic') or {}).get('id') and m.get('options') == s.get('options'), tampered)
     opt = m['options'] if isinstance(m['options'], dict) else {}
     need(opt.get('story_text') is True or not any(n.startswith('story/') for n in data), fmt); need(opt.get('previews') is True or not any(n.startswith('previews/') for n in data), fmt)
+    need(opt.get('documents') is True or not any(n.startswith('documents/') for n in data), fmt)
     return {'ok': True, 'project_id': m['project_id'], 'name': m.get('name'), 'studio_version': m.get('studio_version'), 'created_utc': m.get('created_utc'), 'files': len(data), 'bytes': sum(map(len, data.values())), 'options': opt}
 
 
@@ -666,6 +720,7 @@ def register(sub):
     for name in ('preview', 'create'):
         x = hp.add_parser(name, help='show what the handoff contains (writes nothing)' if name == 'preview' else f'write the handoff into the home folder\'s "{FOLDER}" (never overwrites)')
         x.add_argument('--project', required=True); x.add_argument('--story-text', action='store_true', help='also include the text of the appointed story source')
+        x.add_argument('--documents', action='store_true', help='also include the CURRENT version of each creative document (scripts, canon, page maps, direction packs)')
         x.add_argument('--previews', action='store_true', help='also include one review picture per page (at most 2 MB each)')
         if name == 'create': x.add_argument('--home', help='where the folder "Sandwich handoffs" goes (default: the folder that holds the comic)')
     x = hp.add_parser('validate', help='check a handoff ZIP (reads only)'); x.add_argument('--file', required=True)
@@ -675,7 +730,7 @@ def register(sub):
 
 def execute(a):
     if a.cmd == 'handoff':
-        opt = {'story_text': bool(getattr(a, 'story_text', False)), 'previews': bool(getattr(a, 'previews', False))}
+        opt = {'story_text': bool(getattr(a, 'story_text', False)), 'documents': bool(getattr(a, 'documents', False)), 'previews': bool(getattr(a, 'previews', False))}
         if a.sub == 'preview': return preview(a.project, opt)
         if a.sub == 'create': return create(a.project, a.home or Path(a.project).resolve().parent, opt)
         if a.sub == 'validate': return validate(a.file)

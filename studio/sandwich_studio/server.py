@@ -486,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json({'code': CONNECT['code'], 'message': connection.message(W, CONNECT['code'], continuing=True), **r})
             if self.path in ('/human/handoff-preview', '/human/handoff-create'):  # a context package for a new Layer 1 conversation; it changes nothing in the comic
                 from . import handoff
-                opts = {'story_text': body.get('story_text') is True, 'previews': body.get('previews') is True}
+                opts = {'story_text': body.get('story_text') is True, 'documents': body.get('documents') is True, 'previews': body.get('previews') is True}
                 with LOCK:
                     if self.path.endswith('preview'): return self.json(handoff.preview(W.root, opts))
                     made = handoff.create(W.root, HOME_FOLDER(), opts); HANDOFFS[made['name']] = Path(made['path'])

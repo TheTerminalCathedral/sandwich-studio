@@ -43,8 +43,8 @@ Commands marked **lease** need the Studio to be closed on that project (one writ
 
 | Command | Does |
 |---|---|
-| `handoff preview --project P [--story-text] [--previews]` | show the files a handoff package would hold; writes nothing |
-| `handoff create --project P [--story-text] [--previews] [--home H]` | write the package into `Sandwich handoffs` in `H` (default: the folder that holds the comic); never overwrites; the comic is only read |
+| `handoff preview --project P [--story-text] [--documents] [--previews]` | show the files a handoff package would hold; writes nothing |
+| `handoff create --project P [--story-text] [--documents] [--previews] [--home H]` | `--documents` adds the text of the CURRENT version of each creative document (`documents/<DOCUMENT>/CURRENT.*`, cleaned like every text, at most 512 KB each and 8 MB in all); write the package into `Sandwich handoffs` in `H` (default: the folder that holds the comic); never overwrites; the comic is only read |
 | `handoff validate --file F` | check a handoff package (reads only) |
 | `layer1 prompt --project P [--handoff F]` | print the first message for a Layer 1 chat as plain text (not JSON): without `--handoff` the new-comic text, but only for a comic with nothing in it yet (otherwise `HANDOFF_REQUIRED`); with `--handoff` the text that continues an existing comic with that package (checked first when the file is there). Like *Start Layer 1* |
 
