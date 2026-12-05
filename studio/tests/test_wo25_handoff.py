@@ -84,7 +84,7 @@ class Handoff(unittest.TestCase):
     def test_minimal_default_contents_and_exact_file_list(self):
         p, s = self.preview_state(self.base)
         self.assertEqual(list(p['files']), list(handoff.FIXED))
-        self.assertEqual(s['options'], {'story_text': False, 'previews': False})
+        self.assertEqual(s['options'], {'story_text': False, 'documents': False, 'previews': False})
         self.assertNotIn('story_files', s); self.assertNotIn('previews', s)
         self.assertTrue(all('description' not in c for c in s['characters']['items']))
         self.assertEqual(p['bytes'], sum(len(t.encode('utf-8')) for t in p['files'].values()))
@@ -175,6 +175,8 @@ class Handoff(unittest.TestCase):
 
     def test_redact(self):
         r = handoff.redact
+        self.assertEqual(handoff.scrub({'api_key': 'abcd1234efgh5678', 'password': 'hunter2xyz', 'title': 'ok'}), {'api_key': '[removed secret]', 'password': '[removed secret]', 'title': 'ok'}, 'a JSON key and its value')
+        self.assertEqual(r('"password": "hunter2xyz"'), '"password": "[removed secret]"'); self.assertEqual(r(r('token=abcdefgh')), r('token=abcdefgh'), 'idempotent')
         for x in (SECRET_PATH, 'D:/data/x y.png', '\\\\nas\\share\\a b', 'file:///C:/x', '/Us' + 'ers/someone/x', '/ho' + 'me/someone/x', CODE, CODE.lower(), GHP, 'github_pat_' + 'a' * 30,
                   'sk-' + 'b' * 30, 'sk-proj-' + 'c' * 30, 'xoxb-' + '1' * 20, 'AKIA' + 'A' * 16, 'Bearer ' + 'd' * 30, 'ey' + 'Jabcdefghijklmnopqrstu.ey' + 'Jabcdefghijklmnopqrstu.abcdefghijk', '-----BEGIN ' + 'PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----', '%USERPROFILE%\\x'):
             out = r('see ' + x + ' end'); self.assertIn('[removed', out, x); self.assertNotIn(x, out); self.assertEqual(r(out), out)
@@ -200,6 +202,25 @@ class Handoff(unittest.TestCase):
         big = [x for x in s['story_files'] if x.get('status') == 'unknown']; self.assertTrue(big); self.assertTrue(all(x['name'] not in p['files'] for x in big))
         self.assertIn('left out', p['files'][handoff.PROBLEMS])
         with self.assertRaises(handoff.HandoffError): handoff.preview(self.base, {'everything': True})
+
+    def test_creative_documents_are_listed_and_their_current_text_only_when_chosen(self):
+        from test_agent_parity import agent
+        from test_documents import appoint
+        root = self.copy('documents'); f = self.tmp / 'script.md'; f.write_text(f'# Scene 1\nThe keeper climbs. Notes in {SECRET_PATH}.\n', encoding='utf-8')
+        agent(root, 'document.create', document='SCRIPT_ONE', type='SCENE_SCRIPT', title='Scene one'); v = agent(root, 'document.add_version', document='SCRIPT_ONE', file=f, label='v1')['version_id']
+        appoint(root, 'SCRIPT_ONE', v)  # SIMULATED HUMAN
+        agent(root, 'document.create', document='NOTES_DRAFT', type='NOTE', title='Unappointed'); agent(root, 'document.add_version', document='NOTES_DRAFT', file=f, label='d1')
+        p, s = self.preview_state(root)
+        items = {x['document']: x for x in s['documents']['items']}; self.assertEqual(items['SCRIPT_ONE']['current']['version_id'], v)
+        self.assertIn('HUMAN_DECISION', items['SCRIPT_ONE']['current']['by']); self.assertEqual(items['NOTES_DRAFT']['current']['status'], 'unknown')
+        self.assertFalse(any(n.startswith('documents/') for n in p['files']), 'no text unless chosen'); self.assertIn('SCRIPT_ONE', p['files'][handoff.CREATIVE])
+        p, s = self.preview_state(root, documents=True)
+        self.assertEqual([n for n in p['files'] if n.startswith('documents/')], ['documents/SCRIPT_ONE/CURRENT.md'], 'only CURRENT versions')
+        t = p['files']['documents/SCRIPT_ONE/CURRENT.md']; self.assertIn('The keeper climbs.', t); self.assertNotIn(SECRET_PATH, t, 'cleaned like every text')
+        self.assertTrue(s['document_files'][0]['redacted']); self.assertIn('text in `documents/SCRIPT_ONE/CURRENT.md`', p['files'][handoff.CREATIVE])
+        r = handoff.create(root, self.home, {'documents': True}); self.assertTrue(handoff.validate(r['path'])['ok'])
+        with mock.patch.object(handoff, 'MAX_DOCUMENT_FILE', 10): p, s = self.preview_state(root, documents=True)
+        self.assertFalse(any(n.startswith('documents/') for n in p['files'])); self.assertIn('left out', s['document_files'][0]['reason'])
 
     # ---- validation ----------------------------------------------------------------------------------------
     def test_validate_accepts_a_created_zip_and_refuses_changed_or_unsafe_ones(self):
@@ -250,7 +271,7 @@ class Handoff(unittest.TestCase):
     def test_project_stays_byte_identical_through_preview_and_create(self):
         for root in (self.planted, self.base):
             before = tree(root); home = self.tmp / ('identical ' + root.name[:5]); home.mkdir(exist_ok=True)
-            for opt in ({}, {'story_text': True, 'previews': True}): handoff.preview(root, opt); handoff.create(root, home, opt)
+            for opt in ({}, {'story_text': True, 'documents': True, 'previews': True}): handoff.preview(root, opt); handoff.create(root, home, opt)
             self.assertEqual(tree(root), before)
 
     # ---- unknown is not invented -----------------------------------------------------------------------------
@@ -287,7 +308,7 @@ class Handoff(unittest.TestCase):
             return code, out.getvalue(), err.getvalue()
         code, out, _ = run('handoff', 'preview', '--project', self.base); self.assertEqual(code, 0); self.assertEqual(list(json.loads(out)['files']), list(handoff.FIXED))
         code, out, _ = run('handoff', 'create', '--project', self.base, '--home', home, '--story-text'); self.assertEqual(code, 0); made = json.loads(out)
-        code, out, _ = run('handoff', 'validate', '--file', made['path']); self.assertEqual((code, json.loads(out)['options']), (0, {'story_text': True, 'previews': False}))
+        code, out, _ = run('handoff', 'validate', '--file', made['path']); self.assertEqual((code, json.loads(out)['options']), (0, {'story_text': True, 'documents': False, 'previews': False}))
         code, out, _ = run('layer1', 'prompt', '--project', self.base, '--handoff', made['path']); self.assertEqual(code, 0); self.assertTrue(out.startswith('THIS IS AN EXISTING PROJECT. DO NOT START OVER.')); self.assertIn(made['name'], out); self.assertNotIn(str(home), out)
         code, out, err = run('layer1', 'prompt', '--project', self.base); self.assertEqual(code, 2); self.assertIn('HANDOFF_REQUIRED', err)  # a comic with work in it needs a handoff first
         code, out, err = run('handoff', 'validate', '--file', home / 'missing.zip'); self.assertEqual((code, out), (2, '')); self.assertIn('HANDOFF_NOT_FOUND', err)

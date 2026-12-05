@@ -43,7 +43,8 @@ access to your computer.
 - **A new comic** (no pages, no story, no characters yet): the Studio shows a prompt. Copy it, open a new conversation in
   your chat AI, paste it and send it.
 - **A comic with work in it**: the Studio first makes a **handoff package**, so that the chat continues instead of
-  starting over. Choose whether to include the story text and one review picture per page, read the files it will hold,
+  starting over. Choose whether to include the story text, the creative documents (scripts, canon, page maps and page directions, in
+  their current versions) and one review picture per page, read the files it will hold,
   then make it. The prompt that follows starts with "THIS IS AN EXISTING PROJECT. DO NOT START OVER." Attach the
   package yourself and paste the prompt.
 

@@ -20,8 +20,9 @@
   and is removed by the next backup or restore in that folder.
 - **A handoff package** (for a new Layer 1 chat) holds what is recorded about the comic, not the comic: its name and id,
   the Studio version, the story title and source, characters (names and roles; descriptions only with the story text),
-  pages in order with their SELECTED and FINAL records, work orders and open decision requests. Only if you tick them: the
-  text of the appointed story source, and one review picture per page (at most 2 MB each, without text or time data in the
+  pages in order with their SELECTED and FINAL records, the creative documents with their current versions (titles and
+  labels), work orders and open decision requests. Only if you tick them: the text of the appointed story source, the
+  text of the current version of each creative document, and one review picture per page (at most 2 MB each, without text or time data in the
   file). It never holds artwork files, fonts, lettering drafts, saved previews, `cache/`, connection codes, the agent
   journal, logs, tokens, keys or passwords, or the absolute paths of your computer: every text in it is cleaned of paths,
   connection codes and common token patterns. You see each file before it is made. It is not a backup.

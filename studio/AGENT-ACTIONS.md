@@ -107,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `page.import_check` | Check an import package for an existing lettering page against this project (reads only; see docs/IMPORT-CONTRACT.md). | package* |
 | `page.versions` | Prepared review versions of a page. | page* |
 | `page.prepare_next` | What a book page (the next one when none is given) would be drawn from: the appointed page map row, the appointed page direction section, the previous page; blockers and warnings; and the composition the HUMAN approved for it, if any. Writes nothing. | book_page |
-| `handoff.prepare` | What a context handoff for a new Layer 1 conversation would contain (file names and sizes, what is left out). It writes nothing; the HUMAN creates the package in the Studio. | story_text, previews |
+| `handoff.prepare` | What a context handoff for a new Layer 1 conversation would contain (file names and sizes, what is left out). It writes nothing; the HUMAN creates the package in the Studio. | story_text, documents, previews |
 | `project.status` | Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps. | - |
 | `revision.compare` | Two saved revisions side by side: image files and what differs in the lettering. | page*, before*, after* |
 | `revision.show` | A saved revision with its consistency checks and findings. | page*, state_hash* |
@@ -159,6 +159,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `lettering.tail_attachment` | Attach the tail to a body segment number; without it: automatic. | page*, state_hash*, revision*, balloon*, segment |
 | `lettering.tail_tip` | Move the tail tip; without x_pt and y_pt: automatic. | page*, state_hash*, revision*, balloon*, x_pt, y_pt |
 | `lettering.text_style` | REGULAR, BOLD, ITALIC or BOLD_ITALIC for a balloon or for part of it (the exact words, or start/end characters). | page*, state_hash*, revision*, balloon*, style*, words, start, end |
+| `regions.apply` | Apply the region proposals of a PAGE_REGION_PROPOSAL work order the HUMAN accepted for this page and artwork: a new draft revision that can be undone. It replaces only placeholder speaker targets and earlier proposals. Findings against the regions are advice to the HUMAN. | page*, state_hash*, revision*, work_order* |
 | `lettering.undo` | Back to the previous revision. | page*, state_hash*, revision* |
 | `page.prepare_review` | Prepare an immutable review version of the current draft (needs a saved preview). Not an approval. | page*, state_hash*, revision* |
 | `project.set_language` | Set the content language of this project (a tag such as en, fr, pt-BR) for results people read. | language* |
@@ -235,6 +236,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Pages | the next page: what Codex draws a book page from (appointed page map row, appointed page direction section, previous page, approved composition), a composition proposal and an image work order for it, and the page made from the accepted working art (`docs/PAGE-PREPARATION.md`) | `page.prepare_next`, `direction.list`, `workorder.prepare operation=COMPOSITION_PROPOSAL`, `workorder.prepare operation=PAGE_ARTWORK_FROM_DIRECTION`, `page.add work_order=` | both; only the HUMAN appoints the map and the direction, and authorizes and accepts the work orders (accepting a composition approves it; accepting the image accepts the working art) |
 | History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
 | Work orders | Prepare, with result language; for image work orders the cast, the reference limit and a repair region (`docs/IMAGE-METHOD.md`) | `workorder.prepare` | both |
+| Work orders | region proposals for a page (`PAGE_REGION_PROPOSAL`): the regions the HUMAN accepted go into the lettering as a new draft revision | `workorder.prepare operation=PAGE_REGION_PROPOSAL`, `regions.apply` | agent applies after the HUMAN accepted |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
 | Work orders | Mark reviewed, Authorize, Accept, Reject | `decision.request` | HUMAN decides; agent asks |
 | Decisions | look | `decision.list`, `decision.show`, `decision.kinds` | both |

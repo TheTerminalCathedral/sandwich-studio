@@ -55,10 +55,33 @@ gets) and a `reference_limit`; without a cast it has no reference images. `PANEL
 bounds a repair: on acceptance only the region is taken from the result, into a copy of the bound artwork, and the
 acceptance records how much the result had changed outside it.
 
+## Region proposals for a page
+
+`workorder.prepare operation=PAGE_REGION_PROPOSAL page=<PAGE>` (also in the Studio's Work orders view) asks Codex to
+look at the page artwork and propose where the lettering should keep clear and where each speaker is. WORK_ORDER.md
+lists the page's panels and speaker targets in artwork pixels. Codex delivers only `REGIONS.json`:
+`{"regions": [{"id": "ANNA_FACE", "panel": "P1", "kind": "CRITICAL_PROTECTED_FEATURE", "box": [x, y, w, h], "note": "the face"}]}`.
+
+- **Kinds.** `SPEAKER_TARGET` moves a speaker target the page has (the tail points there).
+  `CRITICAL_PROTECTED_FEATURE` is what a balloon must not cover (faces, hands, key props).
+  `CONTEXTUAL_CLEARANCE` is what a balloon should rather not cover.
+- **Checks.** Every box must lie inside its panel. A speaker target must be one the page has. The artwork must still be
+  the one the regions were proposed for. A lettering edit in the meantime does not make the proposal stale; another
+  artwork does.
+- **The HUMAN decides.** Accepting the result is the HUMAN's approval of the proposal. The file is kept
+  content-addressed in `assets/regions/`.
+- **Applying it.** Codex then runs `regions.apply page=<PAGE> work_order=<id>`. That writes a new draft revision that
+  `lettering.undo` takes back. The boxes are converted into the page's panel points.
+  - It replaces only placeholder speaker targets (as `page.add` makes them) and an earlier proposal. A target with any
+    other authority is refused (`REGION_TARGET_NOT_REPLACEABLE`).
+  - The regions are marked `AUTO_DERIVED_PROPOSAL`. The lettering checks then report collisions with them. Like every
+    creative finding, that is advice: the HUMAN may approve the page anyway (README, *Who decides*).
+
 ## Limits of this version
 
 - Like every local record, the work order's journal is protected by checks, not by cryptography: a program running as
   the user that rewrites a whole journal consistently cannot be told apart from the HUMAN's own.
 - Repair-source selection is the page's current artwork when the work order is prepared; choosing an earlier attempt as
   the source comes later.
+- A region is a rectangle; a region proposal names no masks or shapes.
 - Batch preflight is not part of this version (composition proposals and working-art acceptance: PAGE-PREPARATION.md).

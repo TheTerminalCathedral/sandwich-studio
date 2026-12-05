@@ -5,6 +5,21 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## Unreleased (on main, not in a release)
 
+- **Region proposals for a page** (`studio/docs/PRODUCTION-WORK-ORDERS.md`): a work order `PAGE_REGION_PROPOSAL` in
+  which Codex proposes speaker targets and protected regions from the page artwork (`REGIONS.json`, in artwork pixels,
+  checked against the panels and targets). After the HUMAN accepts it, `regions.apply` puts exactly those regions into
+  the lettering as a new draft revision that can be undone. It replaces only placeholder targets and earlier proposals,
+  and findings against the regions are advice.
+- **Creative documents in the Layer 1 handoff:** PROJECT-STATE.json and CREATIVE-CONTEXT.md list every creative document
+  with its CURRENT version and who appointed it. A new option (*Also include the creative documents*, `--documents`,
+  `documents=true`) adds the text of each CURRENT version, cleaned and capped like the story text, so that a new Layer 1
+  conversation has the scripts, canon, page maps and page directions.
+- **Page direction packs with scenes** (`studio/docs/PAGE-PREPARATION.md`): checked against the structure of real
+  production packs. A scene heading over page headings now gives each of its pages a scene context. Before, the first
+  scene's heading was read as part of the common part, and later scene headings fell into no section. The common part ends
+  at the first scene. Text in no section, such as a record after the last page, is named with its lines and size
+  instead of being dropped silently. PAGE_DIRECTION.md carries the scene context in its own section, marked as not
+  image prompt text.
 - **Import contract for an existing lettering page** (`studio/docs/IMPORT-CONTRACT.md`):
   - New commands `page import-check` and `page import-existing`, and agent operations `page.import_check` and
     `page.import_existing`.

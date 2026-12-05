@@ -65,6 +65,7 @@
   "test_production_work_orders": 60,
   "test_providers": 1,
   "test_reference_method": 30,
+  "test_region_proposals": 30,
   "test_reliability.Metadata": 436,
   "test_reliability.Saves": 216,
   "test_render": 3,

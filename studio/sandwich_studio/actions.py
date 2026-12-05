@@ -197,10 +197,10 @@ def execute(ctx, name, given, project_id):
 def language(w): return (w.studio.get('content_language') or 'en')
 
 
-@op('handoff.prepare', READ, 'What a context handoff for a new Layer 1 conversation would contain (file names and sizes, what is left out). It writes nothing; the HUMAN creates the package in the Studio.', ['Continue with new AI chats'], story_text='bool', previews='bool')
-def _handoff_prepare(c, story_text=None, previews=None):
+@op('handoff.prepare', READ, 'What a context handoff for a new Layer 1 conversation would contain (file names and sizes, what is left out). It writes nothing; the HUMAN creates the package in the Studio.', ['Continue with new AI chats'], story_text='bool', documents='bool', previews='bool')
+def _handoff_prepare(c, story_text=None, documents=None, previews=None):
     from . import handoff
-    p = handoff.preview(c.w.root, {'story_text': story_text is True, 'previews': previews is True})
+    p = handoff.preview(c.w.root, {'story_text': story_text is True, 'documents': documents is True, 'previews': previews is True})
     files = {n: (len(v.encode('utf-8')) if isinstance(v, str) else v) for n, v in p['files'].items()}
     return {'files': files, 'bytes': p.get('bytes'), 'excluded': p.get('excluded'), 'next': 'Ask the HUMAN to press "Continue with new AI chats" in the Studio, look at the package and create it. You do not create or send it.'}
 
@@ -670,6 +670,7 @@ edit('lettering.disconnect', 'DISCONNECT_BUBBLES', 'Disconnect a balloon.', ['Di
 edit('lettering.preview_compact', 'PREVIEW_COMPACT_BALLOON', 'A more compact proposal for a balloon, with a picture of the page as it would be. Refused when it would need smaller text.', ['Make compact…'], lambda a: bal(a), PREVIEW, **B)
 edit('lettering.apply_compact', 'APPLY_COMPACT_BALLOON', 'Apply exactly the previewed compact proposal.', ['Apply proposal'], lambda a: bal(a, proposal_hash=a['proposal_hash']), **B, proposal_hash='text*')
 edit('lettering.lock', 'SET_LOCK', 'Lock position, width, tail_tip, tail_attachment or body_scale. (Unlocking is a HUMAN decision: decision.request kind=LETTERING_UNLOCK.)', ['Lock …'], lambda a: bal(a, component=a['component'], locked=True), **B, component='text*')
+edit('regions.apply', 'APPLY_REGION_PROPOSAL', 'Apply the region proposals of a PAGE_REGION_PROPOSAL work order the HUMAN accepted for this page and artwork: a new draft revision that can be undone. It replaces only placeholder speaker targets and earlier proposals. Findings against the regions are advice to the HUMAN.', [], lambda a: {'work_order': a['work_order']}, work_order='text*')
 edit('lettering.undo', 'UNDO', 'Back to the previous revision.', ['Undo'], lambda a: {})
 edit('lettering.redo', 'REDO', 'Forward again.', ['Redo'], lambda a: {})
 
