@@ -11,11 +11,19 @@ for a run of pages, kept exactly as written.
 
 - **Its pages are its own headings.** A section that starts with a heading such as `# PAGE 7`, `## BOOK PAGE 7` or
   `### Page 007` (levels 1 to 3) is the section of page 7. It runs to the next heading of the same or a higher level.
-  The text before the first page section is the pack's common part: what applies to every page in it. A heading up to
+  The text before the first page section (or the first scene) is the pack's common part: what applies to every page
+  in it. A heading up to
   three spaces in counts; one inside fenced code is text. A pack is refused, and blocks every page it would direct, when
   it has two sections for one page, a page 0, a page number with letters (`PAGE 1A`), or one heading for several
   pages (a spread such as `PAGE 7-8` or `PAGES 7-8`: give each page its own heading). Only `#` headings count, not
   underlined ones.
+- **Scenes.** A heading that is not a page heading and holds some, but not all, of the pack's pages is a scene (for
+  example `# SC012 the harbour` over `## BOOK PAGE 7` and `## BOOK PAGE 8`). Its text, up to its first page or inner
+  scene, is the scene context of every page it holds, outer scenes first. It goes to the work order for understanding
+  the scene and its restraints, not as image prompt text. A heading over every page is the pack itself, not a scene.
+- **No text is lost silently.** Text that is in no page section, scene or common part (for example a check record after
+  the last page) is not given to a work order. `direction.list` names its lines and size, and the preparation of a page
+  from that pack warns about it.
 - **Only an appointed pack directs.** A pack directs pages only through a CURRENT version the HUMAN appointed in the
   Studio (decision `DOCUMENT_APPOINT`). A pack with no CURRENT version, or whose CURRENT is only an imported label,
   directs nothing until the HUMAN confirms it.
@@ -33,8 +41,8 @@ nothing.
 - **The page map:** the one `PAGE_MAP` document whose CURRENT version the HUMAN appointed, and its row for the page
   (panels, scene, script version, status). No appointed map, two appointed maps, or a page the map does not have is a
   blocker.
-- **The direction:** the appointed pack with a section for the page, the section itself and the pack's common part,
-  each bound by hash.
+- **The direction:** the appointed pack with a section for the page, the section itself, its scene context (when it
+  has one) and the pack's common part, each bound by hash.
 - **The previous page:** the project page for book page N-1. A page's book number is the number its id ends with
   (`BOOK_PAGE_007` is page 7). When that page is SELECTED, its approved artwork and lettered page are the continuity
   inputs. When it is not, its current artwork is given, marked NOT SELECTED, with a warning.
@@ -54,7 +62,7 @@ new book page; without a number, the next page. It is refused while the preparat
 is `PAGE_REWORK`, see PRODUCTION-WORK-ORDERS.md).
 
 - **What Codex gets.** The work order names the direction pack, the page map and the previous page's artwork as read-only
-  inputs, with their hashes. The page section and the common part are written next to the work order, in its folder, as
+  inputs, with their hashes. The page section, its scene context and the common part are written next to the work order, in its folder, as
   text to read, each part inside a fence, and bound by hash like the other inputs: data, never instructions beyond the
   work order. A result is refused if that text was changed.
 - **What Codex delivers.** One PNG or JPEG and a text of how it was made: the prompt or method, the panels in reading

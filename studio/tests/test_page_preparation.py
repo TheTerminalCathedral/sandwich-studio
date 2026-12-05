@@ -47,6 +47,23 @@ class PagePreparation(unittest.TestCase):
             with self.assertRaises(ic.ImportContractError): production.sections(bad)
         self.assertEqual((production.book_number('BOOK_PAGE_007'), production.book_number('PAGE_12345')), (7, None))
 
+    def test_scene_headings_give_their_pages_a_scene_context_and_no_text_is_lost_silently(self):
+        """The shape of real packs: a title, contract sections, scene headings over page headings, a record at the end."""
+        pack = ('# Demo pack\n## Contract\nleft to right\n# SC001 the harbour\nRestraint: no rain yet.\n## BOOK PAGE 1\n### PANEL DIRECTION\na\n'
+                '## BOOK PAGE 2\nb\n# SC002 the lighthouse\nRestraint: night.\n## BOOK PAGE 3\nc\n## Check record\nchecked\n')
+        p = production.layout(pack)
+        self.assertEqual(p['common'], '# Demo pack\n## Contract\nleft to right\n', 'the common part ends at the first scene')
+        self.assertEqual(p['scenes'][1], '# SC001 the harbour\nRestraint: no rain yet.\n'); self.assertEqual(p['scenes'][2], p['scenes'][1])
+        self.assertEqual(p['scenes'][3], '# SC002 the lighthouse\nRestraint: night.\n', 'the second scene heading is no longer lost'); self.assertEqual(p['scene_count'], 2)
+        self.assertEqual(p['outside'], [{'lines': '15-16', 'bytes': len('## Check record\nchecked\n')}], 'the record after the last page is reported')
+        self.assertEqual(production.layout('# Pack\ncommon\n## PAGE 1\nx\n## PAGE 2\ny\n')['common'], '# Pack\ncommon\n', 'a heading over every page is the pack, not a scene')
+        nested = production.layout('# Part 1\nA\n## SC1\nB\n### PAGE 1\nx\n## SC2\nC\n### PAGE 2\ny\n# Part 2\nD\n### PAGE 3\nz\n')
+        self.assertEqual(nested['scenes'][1], '# Part 1\nA\n## SC1\nB\n', 'outer scene first'); self.assertEqual(nested['scenes'][3], '# Part 2\nD\n'); self.assertEqual(nested['common'], '')
+        prep = {'book_page': 3, 'direction': {'path': 'p', 'document': 'D', 'label': 'v1', 'content_sha256': 'X'}, 'text': {'page': p['pages'][3], 'common': p['common'], 'scene': p['scenes'][3]}}
+        md = wo.direction_md(prep); self.assertLess(md.index('## Page section'), md.index('## Scene context'))
+        self.assertIn('not image prompt text', md); self.assertIn('Restraint: night.', md)
+        self.assertNotIn('## Scene context', wo.direction_md(dict(prep, text={'page': 'x', 'common': ''})), 'no scene, no section')
+
     def test_only_what_the_human_appointed_prepares_a_page(self):
         p = agent(self.proj, 'page.prepare_next'); self.assertEqual((p['book_page'], p['page']), (3, 'PAGE_003'), 'the page after the last page, named like it')
         self.assertEqual([b.split(':')[0] for b in p['blockers']], ['PAGE_MAP_NOT_APPOINTED', 'DIRECTION_NOT_APPOINTED'])

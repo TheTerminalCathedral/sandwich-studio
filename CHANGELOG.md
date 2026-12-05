@@ -5,6 +5,12 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## Unreleased (on main, not in a release)
 
+- **Page direction packs with scenes** (`studio/docs/PAGE-PREPARATION.md`): checked against the structure of real
+  production packs. A scene heading over page headings now gives each of its pages a scene context. Before, the first
+  scene's heading was read as part of the common part, and later scene headings fell into no section. The common part ends
+  at the first scene. Text in no section, such as a record after the last page, is named with its lines and size
+  instead of being dropped silently. PAGE_DIRECTION.md carries the scene context in its own section, marked as not
+  image prompt text.
 - **Import contract for an existing lettering page** (`studio/docs/IMPORT-CONTRACT.md`):
   - New commands `page import-check` and `page import-existing`, and agent operations `page.import_check` and
     `page.import_existing`.
