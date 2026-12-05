@@ -15,7 +15,8 @@ so it has the draft's history, undo and redo like every other edit:
   finding id and fingerprint). Any other entry, for example one carried by an imported page or recorded by an earlier
   checker, is CARRIED: kept unchanged and listed, never shown as kept.
 - Only the HUMAN decides, through the Studio. An agent cannot keep or reopen a finding, nor undo or redo across one.
-- A HARD_INVALID finding cannot be kept: it is fixed, not reviewed.
+- The HUMAN has the final creative authority: a HARD_INVALID finding can be kept as intentional too. Only a technical
+  finding (UNSUPPORTED_STATE_FEATURE: the page cannot be drawn as saved) cannot be kept; it is fixed.
 - A review decision accepts no page and waives no check. Counts, status and the approval rules stay as they are; the
   review state is shown in the editor and the agent's view only, and is not part of exports or review versions."""
 import hashlib, json
@@ -87,7 +88,7 @@ def mutate(state, q, scene, origin):
     if q['operation'] == 'REVIEW_KEEP_INTENTIONAL':
         f = next((f for f, i in zip(scene['findings'], ids(scene['findings'])) if i == fid), None)
         if f is None: raise ValueError('FINDING_NOT_FOUND: the page has no such finding now')
-        if f.get('level') != 'WARNING': raise ValueError('FINDING_BLOCKS: a HARD_INVALID finding is fixed, not kept')
+        if f.get('code') == 'UNSUPPORTED_STATE_FEATURE': raise ValueError('FINDING_BLOCKS: a technical finding is fixed, not kept')
         if fid in d and not (isinstance(d[fid], dict) and d[fid].get('decision') == DECISION): raise ValueError('FINDING_REVIEW_RECORD_FOREIGN: an entry of another checker has this id; reopen it first')
         d[fid] = {'fingerprint': fingerprint(state, f), 'decision': DECISION, 'actor': 'HUMAN_UI', 'page_acceptance': False, 'validator_waiver': False}
         prov['fingerprint'] = d[fid]['fingerprint']

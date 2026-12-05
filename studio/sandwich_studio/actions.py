@@ -13,7 +13,7 @@ import hashlib, hmac, http.client, json, os, re, subprocess, sys, time
 from pathlib import Path
 from sandwich_lettering.english import said
 from sandwich_lettering import draft_store, export_store, safe_files
-from . import workspace as ws
+from . import workspace as ws, review
 from .version import VERSION
 
 READ, PREVIEW, EDIT, IMPORT, RUN, REQUEST, UPGRADE = 'READ', 'PREVIEW', 'EDIT_DRAFT', 'IMPORT_SOURCE', 'RUN_WORK_ORDER', 'REQUEST_HUMAN_DECISION', 'UPGRADE_SOFTWARE'
@@ -307,12 +307,12 @@ def _cmp(c, page, before, after):
 
 
 @op('page.versions', READ, 'Prepared review versions of a page.', ['Review versions'], page='text*')
-def _vers(c, page): return [{'version_id': v['version_id'], 'editor_revision': v['editor_revision'], 'state_hash': v['identity']['state_hash'], 'blockers': v['checks']['blockers'], 'warnings': v['checks']['warnings'], 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png"} for v in c.A.versions(page)]
+def _vers(c, page): return [{'version_id': v['version_id'], 'editor_revision': v['editor_revision'], 'state_hash': v['identity']['state_hash'], **{k: review.advisory(v['checks'])[k] for k in ('blockers', 'warnings')}, 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png"} for v in c.A.versions(page)]
 
 
 @op('page.prepare_review', EDIT, 'Prepare an immutable review version of the current draft (needs a saved preview). Not an approval.', ['Prepare review version'], page='text*', state_hash='text*', revision='int*')
 def _prep(c, page, state_hash, revision):
-    v = c.A.prepare(page, state_hash, revision); return {'version_id': v['version_id'], 'blockers': v['checks']['blockers'], 'warnings': v['checks']['warnings'], 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png", 'next': 'decision.request kind=PAGE_SELECT; the HUMAN then sees before and after in the Studio and decides there'}
+    v = c.A.prepare(page, state_hash, revision); return {'version_id': v['version_id'], **{k: review.advisory(v['checks'])[k] for k in ('blockers', 'warnings')}, 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png", 'next': 'decision.request kind=PAGE_SELECT; the HUMAN then sees before and after in the Studio and decides there'}
 
 
 @op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story. With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text', work_order='text')
@@ -704,10 +704,10 @@ def _wr(c, id, path):
     f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
 
 
-@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int')
-def _wp(c, operation, page=None, note=None, language=None, book_page=None):
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result. See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text')
+def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None):
     need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
-    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page)
+    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region)
 
 
 @op('workorder.start', RUN, 'Start a HUMAN-authorized work order.', id='text*')

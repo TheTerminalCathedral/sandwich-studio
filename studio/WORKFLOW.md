@@ -5,7 +5,7 @@ Who does what is in `HUMAN-SANDWICH.md`; exact commands are in `OPERATIONS.md`.
 A worked example with a fictional story is in `HUMAN-SANDWICH.md` §3; its handoff package is
 `examples/story-handoff-kettle-lighthouse/` (import it into a new, empty project; `init --demo` is a separate,
 ready-made sample). Codex steps were tested with a deterministic stand-in. One real
-Codex work order was carried out with the previous version (0.2.0); this version has not been run with a real Codex. Image generation is not available: you supply the artwork.
+Codex work order was carried out with the previous version (0.2.0); this version has not been run with a real Codex. The Studio does not generate images: you supply the artwork, or Codex makes it under a work order you authorize (`docs/IMAGE-METHOD.md`).
 
 | # | Step | Who | How |
 |---|---|---|---|

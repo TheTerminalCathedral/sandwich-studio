@@ -1,0 +1,129 @@
+# Image method: references, limits and repairs
+
+How Codex makes the images of a comic under a work order: which references it gets, how they fit the image tool, and
+how a repair changes only what it repairs. It is the method that held up in real production before the Studio, kept
+here as practice, not as a tool's limits. The Studio prepares and records; Codex makes the images with its own tools,
+under a work order the HUMAN authorizes and accepts (see PRODUCTION-WORK-ORDERS.md and PAGE-PREPARATION.md).
+
+## Art first
+
+The artwork of a page is drawn without its lettering: the Studio letters it afterwards.
+
+- No balloons, captions, speech, sound effects as lettering, speaker names or planning labels in the art, and never the
+  prompt itself.
+- Leave clear space where the dialogue will go, most where the dialogue is densest.
+- Text that is part of the scene (a sign, a screen, a label on an object) is drawn exactly as the direction gives it,
+  on its surface and in its perspective. Nothing else is written.
+
+## What the prompt carries
+
+- **Only what is meant for the image.** A page section of a direction pack can hold more than drawing instructions:
+  what the reader should understand, questions to test the page with, what must be preserved, change notes. Give the
+  image tool the parts meant for the drawing (the page prompt, the panel direction, what is shown and what changes);
+  keep the rest for judging the result. A question that tests the page is never sent with the page it tests.
+- **Dialogue is not sent as text.** Exact words reach the page through the lettering, not through the image.
+- **A useful order:** the format and the panels (count and reading order, from the approved composition); the art-first
+  rules; one line per reference image with its role (the work order's legend); the style; the closed cast, one body per
+  character; the direction as written; panel by panel; continuity; and what this call may do (one candidate).
+- **A prompt carries panel count and reading order, not layout.** Sizes, gutters, borders and the page grid come from
+  the approved composition and the editor, not from words.
+
+## References have roles
+
+Every reference image Codex gets has one role, and the work order says it next to the image (`IMAGE 1, ...`):
+
+- **IDENTITY:** a character's master files (see MASTERS.md): who the character is. Only identity files carry identity.
+  Several files of one character are one person, never more people.
+- **LOOK:** what a character wears or how it is styled on these pages: never who it is, never pose or placement.
+- **Composition:** the approved composition's sketch and boxes: where things are on the page. Only the composition
+  decides the layout; references never do.
+- **Continuity:** the previous page (its SELECTED artwork, or its current artwork marked NOT SELECTED): what has to
+  carry over (place, light, objects, clothes). Not its layout, cast or text.
+- **The page artwork** (repairs): what is kept.
+
+The order is fixed: identity files, then LOOKs, then the work order's own inputs. The creative direction is the page
+direction's own text, given apart from the references (PAGE-PREPARATION.md); the legend of the images is written by the
+Studio, not mixed into the direction.
+
+## The cast
+
+`cast` names the characters whose references Codex gets: `CHARACTER_ID`, or `CHARACTER_ID/<LOOK label>` for a LOOK
+file of that character, separated by commas (agent `workorder.prepare cast=...`, CLI `--cast`, or the Studio's Work
+orders view).
+
+- A character's APPROVED or SELECTED identity files are used when there are any; otherwise its candidates, with a
+  warning in the work order (`IDENTITY_NOT_APPROVED`). A character with no identity file is refused.
+- **Name everyone who is seen.** Every person who is visible on the page should be in the cast, or be an anonymous
+  extra. A character that is drawn without its identity files drifts.
+- **A repair names only the characters in the region it repairs.** A repair without a cast has no reference images at
+  all: the surrounding artwork carries identity and style, and extra images invite changes nobody asked for.
+
+## The image tool's limit
+
+Image tools accept a limited number of images in one call, and the number differs between tools and changes over
+time. It is given with the task (`reference_limit`, CLI `--reference-limit`), never assumed. Without it, every reference
+is its own image.
+
+- **Over the limit, identity files share sheets.** Two identity files of two different characters are put on one
+  reference sheet: stacked, each at its own pixels (no scaling, cropping, rotation or recolouring), on neutral grey, with
+  nothing written on it. The fewest sheets needed are made, from the end of the order. The work order's legend says
+  which cell is whose identity, and that the sheet is transport only: its layout means nothing.
+- **Nothing else is packed.** LOOKs, the composition, continuity and the page artwork are always their own images.
+- **Nothing is dropped, split or resized to fit.** If pairing cannot bring the count within the limit, the work order is
+  refused (`REFERENCE_BUDGET_EXCEEDED`). The HUMAN decides: a smaller cast, another tool, or the work in more than one
+  order.
+- The sheets are written next to the work order (`work-orders/<id>/references/`) and bound by hash; a result is
+  refused if one was changed.
+
+Say every image in the prompt. The legend lines of the work order are written so that they can be given to the tool as
+they are. An image the prompt does not mention may be ignored, and a character may be drawn from text alone.
+
+## Repairs
+
+A repair is an image call too, and the most common one. What made repairs work:
+
+- **The least destructive route first:** a size or border problem is normalization (`ARTWORK_NORMALIZATION`); one
+  defect in one place is a panel repair (`PANEL_REPAIR`) with a region; a panel that has to be redrawn is a panel repair
+  of the whole panel, with the masters of the characters in it; several panels or the page's structure is a rework
+  (`PAGE_REWORK`). One named defect per repair.
+- **The region is the repair.** `PANEL_REPAIR region=x,y,w,h` (artwork pixels) or `region=P3` (that panel's box)
+  bounds it. Codex may work on a larger crop for context (a tool often returns a canvas of its own shape; choose a crop
+  of that shape around the region, and put the result back at the crop's place and size), but delivers the whole page
+  artwork at its exact size. On acceptance the Studio takes only the region from the result, into a copy of the bound
+  artwork: everything outside the region is the artwork's own, by construction. The record says how many pixels the
+  result had changed outside the region, and whether it changed the region at all.
+- **Faces, expressions, pose and who stands where are not small repairs.** They change a character's identity or the
+  page's staging: give them the character's identity files and look at the result closely, or rework the panel.
+- **The current page is what is kept.** A repair starts from the bound page artwork, the current one, not from an
+  older attempt; an earlier version is a source only for its own region, when the HUMAN says so.
+- **Rectangular panels only.** A region repair works on a panel or a rectangle inside one. Overlapping or inset panels
+  are reworked, because a rectangle around one of them takes part of its neighbours.
+- **A few tries, then a person.** Make one or two attempts per defect. If they do not hold, write what each attempt
+  fixed and broke, and the HUMAN decides how to go on; do not keep rerolling.
+- **Never feed a rejected result back in,** and never widen the region after the call to make a result fit. A new
+  attempt starts from the bound artwork again.
+
+## Judging the result
+
+- **Checks first, eyes second.** What the record can say (size, region, inputs, which references were sent) is not
+  asked of a person.
+- **Read it cold first.** Before reading what the page was meant to say, look at it as a reader: what happens, why the
+  next thing happens, what changed, what is unclear. Then compare it with the direction and its questions.
+- **No scores.** A good category never makes up for a failed one. A missing beat the story needs is a gap; what cannot
+  be told from the picture is written as not verifiable, never as a pass.
+- **Say why a failure happened.** If the direction never reached the call (missing or unclear in what was sent), fix the
+  order and try again: it is not a failed attempt. If it was sent and not followed, it is.
+- **A passing check is not acceptance.** A repair whose region is clean can still look wrong at its edges. Look at the
+  result at full size, with the page's lettering over it, beside the bound inputs: the identity of every character,
+  the LOOK, the composition, the continuity with the previous page, and (for a repair) the region's edges. Name the
+  balloons and tails that will have to move.
+- Write in the work order's record what was asked, what was given, and anything that was not followed.
+- Accepting a result is the HUMAN's decision in the Studio. A rejected result stays in the work order's history; an
+  accepted one is a candidate until the page uses it, and the earlier artwork stays in the page's history.
+
+## Limits
+
+- The Studio does not look at the images: it binds them, plans the references and keeps the record. Whether a drawing
+  keeps a character's identity is for the HUMAN to judge.
+- Locations and props as their own reference roles are not in the Studio yet; give them as part of the direction.
+- Continuity crops of single panels are made by Codex when needed, from the continuity image it is given.

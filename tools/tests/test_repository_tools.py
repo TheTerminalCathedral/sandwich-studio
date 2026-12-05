@@ -360,7 +360,7 @@ class Tools(unittest.TestCase):
                      'A security problem never goes into a public issue or comment', 'Never ask for, print or store a token or password, and never put one in the Studio or a project.',
                      'switching to full access or a wider sandbox is not.', 'This file does not give you network access or a sign-in.',
                      'nothing else: no other comments, labels, pushes, branches, pull requests, merges, releases or other repositories, and no change to a comic or an approval.',
-                     'Reporting a problem never authorizes fixing it.', 'no image generation, no credentials.',
+                     'Reporting a problem never authorizes fixing it.', 'no image generation except the image work of a work order the HUMAN authorized (see `docs/IMAGE-METHOD.md`), no credentials.',
                      'read every line yourself; then submit exactly that title and that file',
                      '(only names are left: an ordinary word you cannot avoid, or names that could not be read), show the HUMAN that one report; with their yes for it, you may submit it.',
                      'search open and closed issues for a duplicate', 'its headings and its label (`bug` or `enhancement`)',

@@ -94,9 +94,12 @@ class Rules(unittest.TestCase):
 
     def scene(self): return {'findings': [dict(self.HARD), dict(self.WARN)], 'warnings': 1, 'hard_findings': 1}
 
-    def test_a_hard_finding_is_not_kept_and_old_decisions_are_carried(self):
+    def test_the_human_may_keep_a_hard_finding_and_old_decisions_are_carried(self):
         s = json.loads(json.dumps(self.STATE)); hard, warn = fr.ids(self.scene()['findings'])
-        with self.assertRaisesRegex(ValueError, 'FINDING_BLOCKS'): fr.mutate(s, dict(KEEP, finding_id=hard), self.scene(), 'HUMAN_UI')
+        k = json.loads(json.dumps(self.STATE)); fr.mutate(k, dict(KEEP, finding_id=hard), self.scene(), 'HUMAN_UI')  # HUMAN creative authority: a HARD finding is advisory too
+        self.assertIn(hard, k['lettering_review_decisions'])
+        tech = {'code': 'UNSUPPORTED_STATE_FEATURE', 'level': 'HARD_INVALID', 'panel': None, 'objects': [], 'detail': 'x'}; sc = {'findings': [tech], 'warnings': 0, 'hard_findings': 1}
+        with self.assertRaisesRegex(ValueError, 'FINDING_BLOCKS'): fr.mutate(json.loads(json.dumps(self.STATE)), dict(KEEP, finding_id=fr.ids([tech])[0]), sc, 'HUMAN_UI')
         self.assertEqual(fr.ids([self.WARN]), fr.ids([dict(self.WARN, objects=['A', 'B'], detail='other')]), 'the id names the finding, not its wording')
         old = {'f' * 64: {'fingerprint': '1' * 64, 'decision': 'INTENTIONAL_FINDING_ONLY', 'actor': 'HUMAN_UI', 'page_acceptance': False, 'validator_waiver': False}}
         s['lettering_review_decisions'] = dict(old); prov = fr.mutate(s, dict(KEEP, finding_id=warn), self.scene(), 'HUMAN_UI'); hist = [{'provenance': prov}]

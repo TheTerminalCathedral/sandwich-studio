@@ -105,7 +105,9 @@ see `docs/PRODUCTION-WORK-ORDERS.md`), and `PAGE_ARTWORK_FROM_DIRECTION` with `-
 from its appointed page direction and page map row: one PNG/JPEG plus a text of how it was made; accepting copies it into
 `assets/art/`, and the page is then made from it with `page add --work-order ID`), and `COMPOSITION_PROPOSAL` with
 `--book-page N` (a layout sketch plus `COMPOSITION.json` panel boxes; accepting it approves the composition the image
-work order then draws to); see `docs/PAGE-PREPARATION.md`. Review, authorize, reject and accept are HUMAN actions in the Studio (Work orders view).
+work order then draws to); see `docs/PAGE-PREPARATION.md`. Image work orders take `--cast` (the characters whose identity files Codex gets) and
+`--reference-limit` (how many images the image tool takes in one call), and `PANEL_REPAIR` takes `--region`; see
+`docs/IMAGE-METHOD.md`. Review, authorize, reject and accept are HUMAN actions in the Studio (Work orders view).
 Work-order commands do not need the lease. The agent's result goes only into `work-orders/<ID>/result/`; the product
 itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 
@@ -179,7 +181,8 @@ itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 
 ## Provider capabilities
 
-No image-generation provider is implemented or connected in this beta. Artwork comes from your own files.
+No image-generation provider is implemented or connected in this beta. Artwork comes from your own files, or from Codex's
+own tools under an image work order the HUMAN authorized (`docs/IMAGE-METHOD.md`).
 
 ## A decision and its files
 

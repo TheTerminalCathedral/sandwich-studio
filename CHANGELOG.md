@@ -30,6 +30,21 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **The HUMAN has the final creative authority.** Every creative finding is advice, HARD ones included (balloon and
+  tail collisions, protected regions, panel bounds, text overflow): the Studio shows and explains it, and the HUMAN may
+  approve the page anyway after confirming that they saw it; the approval records the findings as acknowledged, not
+  resolved, and the findings stay. A HARD finding can be kept on purpose in finding review. Only a technical finding
+  (the page uses something this version cannot draw), security and authorization checks still stop an action. Review
+  versions made before keep their record and are read under the new rule. Agents still cannot acknowledge findings or
+  approve.
+- **Image method: references, limits and repairs** (`studio/docs/IMAGE-METHOD.md`): the reference practice that held
+  up in production before the Studio, as method and in the work orders. An image work order takes a `cast` and the image
+  tool's `reference_limit`: Codex gets the characters' identity files (approved or selected first) and named LOOKs, in a
+  fixed order with a legend line per image. Over the limit, identity files of two characters share a neutral reference
+  sheet; nothing is dropped, split or resized, and a plan that cannot fit is refused for the HUMAN to decide. A repair
+  names only the characters in its region, or none. `PANEL_REPAIR region=` bounds a repair: on acceptance only the region
+  is taken from the result into a copy of the page artwork, and the record says what the result changed outside it.
+  The agent rules now allow image generation only as the image work of a work order the HUMAN authorized.
 - **Composition proposals and working-art acceptance** (`studio/docs/PAGE-PREPARATION.md`): the work order
   `COMPOSITION_PROPOSAL` has Codex propose a page layout (a sketch and its panel boxes, as many as the page map row);
   the HUMAN's acceptance approves it, and the image work order for the page then draws to it. `page.add work_order=`

@@ -1,12 +1,15 @@
 # Finding review
 
-The lettering editor checks every page and lists what it finds under **Validation**. A `HARD_INVALID` finding blocks
-approval and is fixed. A `WARNING` may be intended: a reading order that only looks risky, a tail that is meant to
-reach that far. **Finding review** lets the HUMAN say so for one warning, and take it back.
+The lettering editor checks every page and lists what it finds under **Validation**. Every finding about how the page
+looks is advice: the HUMAN has the final creative authority (README, "Who decides"). A `HARD_INVALID` finding is a
+strong one (balloons that collide, text that does not fit); a `WARNING` may well be intended: a reading order that only
+looks risky, a tail that is meant to reach that far. **Finding review** lets the HUMAN say that a finding, of either
+level, is intended, and take it back. Only a technical finding (`UNSUPPORTED_STATE_FEATURE`: the page uses something
+this version cannot draw) cannot be kept; it is fixed.
 
 ## In the editor
 
-- **Keep on purpose** next to a warning marks it as intended. It is then shown as *kept on purpose (accepts nothing)*.
+- **Keep on purpose** next to a finding marks it as intended. It is then shown as *kept on purpose (accepts nothing)*.
 - **Reopen** shows it as an open finding again.
 - When the finding changes, a balloon it names changes (position, size, text, style, locks), or anything on the page
   that is not another balloon changes (regions, artwork, page style and typography, connections, layers), the
@@ -17,7 +20,8 @@ reach that far. **Finding review** lets the HUMAN say so for one warning, and ta
 
 A kept finding **accepts no page and waives no check**. Its counts, the page status and the approval rules stay exactly
 as they are, and the approval still asks the HUMAN to confirm the findings were checked. A review only records which
-warnings the HUMAN has looked at and meant.
+findings the HUMAN has looked at and meant. Approving a page with open findings is the HUMAN's right too: the approval
+records them as acknowledged, not as fixed.
 
 The review state is shown in the editor and in the agent's view. It is not part of an exported preview's `scene.json`
 or of a review version's checks. A decision is part of the draft, though, so keeping or reopening a finding after a
