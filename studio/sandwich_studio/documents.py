@@ -73,7 +73,11 @@ class Store:
         d = self.base / doc; need(d.is_dir() and not safe_files.is_link(d), 'DOCUMENT_NOT_FOUND: ' + doc); return d
 
     def document(self, doc):
-        d = self.dir(doc); m = ws.read_json(plain(d / 'DOCUMENT.json', doc)); need(m.get('schema') == SCHEMA and m.get('id') == doc and m.get('type') in TYPES, 'DOCUMENT_CORRUPT: ' + doc); return m
+        d = self.dir(doc); m = ws.read_json(plain(d / 'DOCUMENT.json', doc)); need(m.get('schema') == SCHEMA and m.get('id') == doc and m.get('type') in TYPES, 'DOCUMENT_CORRUPT: ' + doc)
+        if m.get('category') is not None or m.get('type') == 'CANON':  # a category is part of the creation event: a change of it is found
+            ev = self.events(doc); first = ev[0] if ev else {}
+            need(m.get('category') == first.get('category') and (m.get('category') is None or (m['type'] == 'CANON' and m['category'] in CANON_CATEGORIES)), 'DOCUMENT_CORRUPT: ' + doc + ' (its category is not the one it was created with)')
+        return m
 
     def version(self, doc, vid):
         need(isinstance(vid, str) and VID.match(vid) is not None, 'DOCUMENT_VERSION_ID_INVALID')
@@ -178,7 +182,7 @@ class Store:
                 safe_files.put(work / 'DOCUMENT.json', json.dumps({'schema': SCHEMA, 'id': doc, 'type': kind, 'title': title, 'language': language, **({'category': category} if category else {}), 'created_utc': time.time()}, indent=1, ensure_ascii=False).encode('utf-8'))
                 safe_files.move(work, d)
             except BaseException: shutil.rmtree(work, ignore_errors=True); raise
-            self.event(doc, {'event': 'DOCUMENT_CREATED', 'type': kind, 'actor': actor})
+            self.event(doc, {'event': 'DOCUMENT_CREATED', 'type': kind, 'actor': actor, **({'category': category} if category else {})})
         return self.show(doc)
 
     def add_version(self, doc, data, label, author, base_version=None, source=None, created_utc=None, historical_label=None, file_name=None):
@@ -272,6 +276,10 @@ def report(plan):
 def import_documents(root, folder):
     from . import authoring
     w = authoring.open_project(root); plan = validate(folder); s = Store(w.root); out = []
+    for d in plan['documents']:  # every clash with an existing document is found before anything is written
+        if d['id'] in s.ids():
+            m = s.document(d['id']); need(m['type'] == d['type'], f'DOCUMENT_TYPE_DIFFERS: {d["id"]} already exists as {m["type"]}; nothing was imported')
+            need(d['category'] is None or m.get('category') == d['category'], f'CANON_CATEGORY_DIFFERS: {d["id"]} already exists ' + (f'in the category {m["category"]}' if m.get('category') else 'without a category, and a category is given only at creation') + '; nothing was imported')
     for d in plan['documents']:
         existed = d['id'] in s.ids()
         if existed:

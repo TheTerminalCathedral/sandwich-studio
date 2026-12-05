@@ -65,7 +65,7 @@ The command line has `document import-check`, `document import`, `document list`
 ## Where it is kept
 
 ```
-sources/documents/<DOC_ID>/DOCUMENT.json                         type, title, language
+sources/documents/<DOC_ID>/DOCUMENT.json                         type, title, language, category (CANON)
 sources/documents/<DOC_ID>/versions/<VERSION_ID>/CONTENT<ext>    the text, byte for byte
 sources/documents/<DOC_ID>/versions/<VERSION_ID>/VERSION.json    label, author, when, source, base version
 sources/documents/<DOC_ID>/CURRENT.json                          the appointed version and by what
@@ -83,7 +83,7 @@ import contract (`IMPORT-CONTRACT.md`): files under `files/`, read once, hash-bo
 
 ```
 {schema, source: {label, tool},
- documents: [{id, type, title, language?,
+ documents: [{id, type, title, language?, category? (CANON),
               versions: [{label, file, sha256, hash_convention?, author?, created_utc?, recorded_path?, derived_from?, historical_label?}],
               current?: {label, label_source, decision_ref?}}]}
 ```

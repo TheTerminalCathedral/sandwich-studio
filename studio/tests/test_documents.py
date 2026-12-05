@@ -128,6 +128,13 @@ class Documents(unittest.TestCase):
         self.assertIn('CANON_CATEGORY_INVALID', agent(self.proj, 'document.create', ok=False, document='NOTE_X', type='NOTE', title='x', category='WORLD'), 'only a CANON document has a category')
         self.assertIn('CANON_CATEGORY_INVALID', agent(self.proj, 'document.create', ok=False, document='CANON_X', type='CANON', title='x', category='MUSIC'))
         self.assertIn('CANON_CATEGORY_UNKNOWN', agent(self.proj, 'document.list', ok=False, category='MUSIC'))
+        clash = package(self.tmp / 'clash', [('CANON_NEW', 'CANON', [('v1', b'new\n', {})], None), ('CANON_CAST', 'CANON', [('v3', b'x\n', {})], None)])
+        m = json.loads((clash / dm.MANIFEST).read_text(encoding='utf-8')); m['documents'][1]['category'] = 'WORLD'; (clash / dm.MANIFEST).write_bytes(jb(m))
+        with self.assertRaisesRegex(ValueError, 'CANON_CATEGORY_DIFFERS'): dm.import_documents(self.proj, clash)
+        if server.LEASE is not None: server.LEASE.close(); server.LEASE = None
+        self.assertNotIn('CANON_NEW', s.ids(), 'a clash is found before anything is imported')
+        p = self.proj / 'sources/documents/CANON_RULES/DOCUMENT.json'; d = json.loads(p.read_text(encoding='utf-8')); d['category'] = 'VISUAL'; p.write_text(json.dumps(d), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'DOCUMENT_CORRUPT'): s.show('CANON_RULES')
 
     def test_an_import_never_labels_a_document_it_did_not_create_and_the_human_can_confirm_a_label(self):
         s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); s.add_version('NOTES', b'mine\n', 'v1', 'HUMAN')
