@@ -402,6 +402,10 @@ class Handler(BaseHTTPRequestHandler):
                     if p == '/api/document': return self.json(S.show(g('id')))
                     if p == '/api/document/text': return self.json(S.read(g('id'), g('version')))
                     return self.json(S.diff(g('id'), g('from'), g('to')))
+            if p == '/api/page-preparation':  # read only: what an image work order for a book page would be made from
+                from . import production; n = (q.get('book_page') or [''])[0]
+                if n and not (n.isascii() and n.isdigit()): raise ValueError('BOOK_PAGE_INVALID: a page number from 1')
+                with LOCK: return self.json(production.prepare(W, int(n) if n else None))
             if p == '/api/history':  # read only: the historical evidence, verified again now
                 from . import history; return self.json(history.view(W.root))
             if p == '/provider-asset':

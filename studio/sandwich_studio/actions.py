@@ -452,6 +452,18 @@ def _asucc_create(c, page, parent_sha256, authorization, extension=None):
     with authoring.held(c.w.root): return successors.create_artwork_successor(c.w, page, parent_sha256.upper(), authorization, extension=_record_ref(c, extension) if extension else None)
 
 
+@op('page.prepare_next', READ, 'What a book page (the next one when none is given) would be drawn from: the appointed page map row, the appointed page direction section, the previous page; blockers and warnings. Writes nothing.', ['Check preparation'], book_page='int')
+def _prep_next(c, book_page=None):
+    from . import production
+    return production.prepare(c.w, book_page)
+
+
+@op('direction.list', READ, 'The page direction packs: which pages each appointed pack directs, and which packs direct nothing and why.', ['Documents'])
+def _dir_list(c):
+    from . import production
+    return production.directions(c.w.root)
+
+
 @op('authority.list', READ, 'The dialogue extension, dialogue successor and artwork successor records of this project, and what they name.', ['Records'])
 def _auth_list(c):
     from . import successors
@@ -692,10 +704,10 @@ def _wr(c, id, path):
     f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
 
 
-@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE).', ['Prepare work order'], operation='text*', page='text', note='text', language='text')
-def _wp(c, operation, page=None, note=None, language=None):
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION takes book_page instead of page.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int')
+def _wp(c, operation, page=None, note=None, language=None, book_page=None):
     need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
-    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language)
+    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page)
 
 
 @op('workorder.start', RUN, 'Start a HUMAN-authorized work order.', id='text*')

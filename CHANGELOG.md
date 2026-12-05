@@ -30,6 +30,11 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **Page direction and next-page preparation** (`studio/docs/PAGE-PREPARATION.md`): page direction packs as
+  versioned `PAGE_DIRECTION` documents whose page sections direct pages once the HUMAN appoints them;
+  `page.prepare_next` (and **Check preparation** in the Work orders view) shows what a book page would be drawn from,
+  with blockers; the work order `PAGE_ARTWORK_FROM_DIRECTION` has Codex draw a new page from it, bound to that
+  preparation, and the accepted image becomes an artwork candidate for `page.add`. `direction.list` lists the packs.
 - **Production work orders** (`studio/docs/PRODUCTION-WORK-ORDERS.md`): `PANEL_REPAIR`, `PAGE_REWORK` and
   `ARTWORK_NORMALIZATION`, carried out by Codex under a work order the HUMAN authorized. The result is one image of the
   page artwork's exact size plus a text of what was done, checked by the product. After the HUMAN accepts it,
