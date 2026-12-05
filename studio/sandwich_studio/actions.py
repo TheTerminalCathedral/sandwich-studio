@@ -362,8 +362,8 @@ def docs(c):
     return documents.Store(c.w.root)
 
 
-@op('document.list', READ, 'The documents of this project (scripts, story bible, outline, scene and page maps, notes, CANON) and their CURRENT versions.', ['Documents'])
-def _doc_list(c): return docs(c).list()
+@op('document.list', READ, 'The documents of this project (scripts, story bible, outline, scene and page maps, notes, CANON) and their CURRENT versions; with category, the CANON documents of that category.', ['Documents'], category='text')
+def _doc_list(c, category=None): return docs(c).list(category)
 
 
 @op('document.show', READ, 'One document: every version with its label and source, and which one is CURRENT (and by what).', ['Documents', 'Versions'], document='text*')
@@ -402,10 +402,10 @@ def _doc_import(c, package):
     with authoring.held(c.w.root): return documents.import_documents(c.w.root, plain_path(package, 'package'))
 
 
-@op('document.create', IMPORT, 'Create a new, empty document of a type (then document.add_version).', document='text*', type='text*', title='text*', language='text')
-def _doc_create(c, document, type, title, language=None):
+@op('document.create', IMPORT, 'Create a new, empty document of a type (then document.add_version); a CANON document may have a category (STORY, CHARACTERS, SYSTEMS, WORLD, VISUAL).', document='text*', type='text*', title='text*', language='text', category='text')
+def _doc_create(c, document, type, title, language=None, category=None):
     from . import authoring
-    with authoring.held(c.w.root): return docs(c).create(document, type, title, language)
+    with authoring.held(c.w.root): return docs(c).create(document, type, title, language, category=category)
 
 
 @op('document.add_version', IMPORT, 'Add a new version of a document from a text file (never in place; appoints nothing; then decision.request kind=DOCUMENT_APPOINT).', document='text*', file='text*', label='text*', base_version='text')

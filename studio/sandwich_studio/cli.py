@@ -49,7 +49,7 @@ def main(argv):
     dc = sub.add_parser('document', help='versioned documents: scripts, story bible, maps, notes, CANON (see docs/DOCUMENTS.md)').add_subparsers(dest='sub', required=True)
     x = dc.add_parser('import-check', help='check a document package (reads only)'); x.add_argument('--package', required=True)
     x = dc.add_parser('import', help='import existing versions byte for byte (appoints nothing)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
-    x = dc.add_parser('list', help='the documents (reads only)'); x.add_argument('--project', required=True)
+    x = dc.add_parser('list', help='the documents (reads only)'); x.add_argument('--project', required=True); x.add_argument('--category', help='only the CANON documents of a category: STORY, CHARACTERS, SYSTEMS, WORLD, VISUAL')
     x = dc.add_parser('show', help='one document and its versions (reads only)'); x.add_argument('--project', required=True); x.add_argument('--id', required=True)
     x = dc.add_parser('diff', help='two versions compared (reads only)'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--from', required=True); x.add_argument('--to', required=True)
     x = dc.add_parser('page-map', help='the pages of a page map (reads only)'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--version')

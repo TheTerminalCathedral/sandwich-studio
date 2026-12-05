@@ -28,6 +28,15 @@ the differences, and lets **only the HUMAN** appoint the version that counts.
 
 `SCENE_SCRIPT`, `STORY_BIBLE`, `OUTLINE`, `SCENE_MAP`, `PAGE_MAP`, `PROJECT_DOCUMENT`, `NOTE`, `CANON`.
 
+### The CANON store
+
+A `CANON` document may have a **category**: `STORY`, `CHARACTERS`, `SYSTEMS`, `WORLD` or `VISUAL`
+(`document.create … category=…`, or `category` in a document package). Each category holds versioned documents with
+appointment, exactly as every other document: only the HUMAN appoints a version, and an imported CURRENT label is kept
+as an imported label until the HUMAN confirms it. `document.list category=WORLD` (CLI `document list --category WORLD`)
+lists one category. A category is given when the document is created and never changes; a package that puts an existing
+document in another category is refused.
+
 ## In the Studio
 
 **Documents** lists every document with its CURRENT version (or "none appointed", or "imported label"). Open one to:
@@ -111,4 +120,4 @@ The page's lettering is never changed by this: it is shown, so the HUMAN can dec
 - Page maps are Markdown tables whose rows have as many cells as the header.
 - History of documents from older tools (branch-only versions, appointments made elsewhere) is kept in the history store
   (`HISTORY-STORE.md`); Documents holds the versions themselves.
-- CANON validators, entity and cast registers are not part of this version.
+- CANON validators, entity and cast registers are not part of this version. The Documents view in the Studio does not show CANON categories yet.

@@ -30,6 +30,9 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **CANON store** (`studio/docs/DOCUMENTS.md`): CANON documents by category (STORY, CHARACTERS, SYSTEMS, WORLD,
+  VISUAL), versioned with HUMAN appointment like every document; import keeps the bytes and imported labels
+  (`document.create category=…`, `document.list category=…`, `document list --category`).
 - **Production runs and attempts** (`studio/docs/RUNS.md`): an append-only archive per page of the tries at it, each
   attempt with its art, receipts, work order, QA, review and past HUMAN approval documents, hash-chained and never
   overwritten (`run.list`, `run.show`, `run.create`, `run.add_attempt`, `run.import_check`, `run.import`; CLI `runs`).

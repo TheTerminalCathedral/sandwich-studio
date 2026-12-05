@@ -109,6 +109,26 @@ class Documents(unittest.TestCase):
         self.assertIn('IMPORT_RECORDED_PATH_NOT_RELATIVE', agent(self.proj, 'document.import_check', ok=False, package=str(bad)))
         bad = package(self.tmp / 'bad2', [('SC009', 'SCENE_SCRIPT', [('v1', b'x\n', {'derived_from': 'v0'})], None)]); self.assertIn('DOCUMENT_DERIVED_FROM_UNKNOWN', agent(self.proj, 'document.import_check', ok=False, package=str(bad)))
 
+    def test_the_canon_store_has_five_categories_and_an_import_keeps_bytes_and_labels(self):
+        """R-P0-04: CANON documents by category (story, characters, systems, world, visual), versioned with appointment."""
+        world = 'The lighthouse has stood since 1902.\r\nIts lamp is blue.\r\n'.encode('utf-8'); cast = b'# Characters\n\nKit: the keeper.\n'
+        pk = package(self.tmp / 'canon', [('CANON_WORLD', 'CANON', [('v1', world, {})], 'v1'), ('CANON_CAST', 'CANON', [('v1', cast, {}), ('v2', cast + b'Bo: the cat.\n', {})], 'v2')])
+        m = json.loads((pk / dm.MANIFEST).read_text(encoding='utf-8')); m['documents'][0]['category'] = 'WORLD'; m['documents'][1]['category'] = 'CHARACTERS'; (pk / dm.MANIFEST).write_bytes(jb(m))
+        dm.import_documents(self.proj, pk)
+        from sandwich_studio import server
+        if server.LEASE is not None: server.LEASE.close(); server.LEASE = None
+        s = dm.Store(self.proj)
+        self.assertEqual([d['id'] for d in agent(self.proj, 'document.list', category='WORLD')], ['CANON_WORLD'])
+        self.assertEqual(s.show('CANON_CAST')['category'], 'CHARACTERS')
+        self.assertEqual(s.read('CANON_WORLD')['text'].encode('utf-8'), world, 'import keeps the bytes, CRLF included')
+        cur = s.current('CANON_CAST'); self.assertEqual((cur['by'], next(v['label'] for v in s.show('CANON_CAST')['versions'] if v['current'])), ('IMPORTED_LABEL', 'v2'), 'appointment follows the imported label')
+        appoint(self.proj, 'CANON_CAST', cur['version_id']); self.assertEqual(s.current('CANON_CAST')['by'], 'HUMAN_DECISION', 'and the HUMAN can confirm it')
+        agent(self.proj, 'document.create', document='CANON_RULES', type='CANON', title='Magic rules', category='SYSTEMS')
+        self.assertEqual([d['id'] for d in agent(self.proj, 'document.list', category='SYSTEMS')], ['CANON_RULES'])
+        self.assertIn('CANON_CATEGORY_INVALID', agent(self.proj, 'document.create', ok=False, document='NOTE_X', type='NOTE', title='x', category='WORLD'), 'only a CANON document has a category')
+        self.assertIn('CANON_CATEGORY_INVALID', agent(self.proj, 'document.create', ok=False, document='CANON_X', type='CANON', title='x', category='MUSIC'))
+        self.assertIn('CANON_CATEGORY_UNKNOWN', agent(self.proj, 'document.list', ok=False, category='MUSIC'))
+
     def test_an_import_never_labels_a_document_it_did_not_create_and_the_human_can_confirm_a_label(self):
         s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); s.add_version('NOTES', b'mine\n', 'v1', 'HUMAN')
         pk = package(self.tmp / 'pkg', [('NOTES', 'NOTE', [('v2', b'theirs\n', {})], 'v2'), ('IDEAS', 'NOTE', [('v1', b'idea\n', {})], 'v1')]); r = dm.import_documents(self.proj, pk)

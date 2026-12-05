@@ -32,6 +32,7 @@ LINK_SCHEMA = 'SANDWICH_SCRIPT_LINK/v1'
 MANIFEST = 'DOCUMENT_PACKAGE.json'
 BASE = 'sources/documents'
 TYPES = ('SCENE_SCRIPT', 'STORY_BIBLE', 'OUTLINE', 'SCENE_MAP', 'PAGE_MAP', 'PROJECT_DOCUMENT', 'NOTE', 'CANON')
+CANON_CATEGORIES = ('STORY', 'CHARACTERS', 'SYSTEMS', 'WORLD', 'VISUAL')  # the CANON store: each a set of versioned documents
 DOC_ID = re.compile(r'^[A-Z][A-Z0-9_]{1,47}$')
 VID = re.compile(r'^DV[0-9A-F]{22}$')
 LABEL = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,39}$')
@@ -126,15 +127,19 @@ class Store:
 
     def show(self, doc, text=False):
         m = self.document(doc); cur = self.current(doc); vs = self.versions(doc)
-        return {**{k: m[k] for k in ('id', 'type', 'title', 'language')}, 'current': cur and {k: cur.get(k) for k in ('version_id', 'previous_version', 'by', 'decision_request', 'imported_label', 'decision_ref')},
+        return {**{k: m[k] for k in ('id', 'type', 'title', 'language')}, **({'category': m['category']} if m.get('category') else {}), 'current': cur and {k: cur.get(k) for k in ('version_id', 'previous_version', 'by', 'decision_request', 'imported_label', 'decision_ref')},
                 'versions': [{**{k: v[k] for k in ('version_id', 'label', 'author', 'created_utc', 'source', 'content_sha256', 'historical_label')}, 'bytes': len(v['data']), 'current': bool(cur and cur['version_id'] == v['version_id']),
                               **({'text': text_of(v['data'], v['version_id'])} if text else {})} for v in vs],
                 'note': 'Adding a version appoints nothing. Only the HUMAN appoints a version in the Studio; an imported label is not a Studio decision.'}
 
-    def list(self):
+    def list(self, category=None):
+        if category is not None: need(category in CANON_CATEGORIES, 'CANON_CATEGORY_UNKNOWN: ' + ', '.join(CANON_CATEGORIES))
         out = []
         for doc in self.ids():
-            try: m = self.document(doc); cur = self.current(doc); vs = self.versions(doc); out.append({'id': doc, 'type': m['type'], 'title': m['title'], 'versions': len(vs), 'current': cur and cur['version_id'],
+            try:
+                m = self.document(doc)
+                if category is not None and m.get('category') != category: continue
+                cur = self.current(doc); vs = self.versions(doc); out.append({'id': doc, 'type': m['type'], 'title': m['title'], **({'category': m['category']} if m.get('category') else {}), 'versions': len(vs), 'current': cur and cur['version_id'],
                                                                                                       'current_label': cur and next((v['label'] for v in vs if v['version_id'] == cur['version_id']), None), 'current_by': cur and cur['by']})
             except (OSError, ValueError, KeyError, TypeError) as ex: out.append({'id': doc, 'problem': 'DOCUMENT_UNREADABLE: ' + ic.said(ex)[:160]})
         return out
@@ -161,15 +166,16 @@ class Store:
         body = dict(ev, n=n + 1, at=time.strftime('%Y-%m-%dT%H:%M:%S%z'), previous=prev); body['hash'] = ws.digest(body)
         safe_files.put(d / f'{n + 1:06d}.json', json.dumps(body, indent=1, ensure_ascii=False).encode('utf-8'))
 
-    def create(self, doc, kind, title, language=None, actor='AGENT'):
+    def create(self, doc, kind, title, language=None, actor='AGENT', category=None):
         need(isinstance(doc, str) and DOC_ID.match(doc) is not None, 'DOCUMENT_ID_INVALID: capitals, digits and _, starting with a letter')
         need(kind in TYPES, 'DOCUMENT_TYPE_UNKNOWN: ' + ', '.join(TYPES)); ic.text(title, 'title', 120)
+        need(category is None or (kind == 'CANON' and category in CANON_CATEGORIES), 'CANON_CATEGORY_INVALID: a CANON document can have a category: ' + ', '.join(CANON_CATEGORIES))
         if language is not None: need(isinstance(language, str) and re.fullmatch(r'[a-z]{2,3}(-[A-Za-z0-9]{2,8})?', language) is not None, 'DOCUMENT_LANGUAGE_INVALID: for example en, da')
         d = self.base / doc; need(not d.exists(), 'DOCUMENT_EXISTS: ' + doc)
         with self.locked(doc):
             need(not d.exists(), 'DOCUMENT_EXISTS: ' + doc); work = self.base / f'.incoming-{secrets.token_hex(6)}'; work.mkdir(parents=True)
             try:
-                safe_files.put(work / 'DOCUMENT.json', json.dumps({'schema': SCHEMA, 'id': doc, 'type': kind, 'title': title, 'language': language, 'created_utc': time.time()}, indent=1, ensure_ascii=False).encode('utf-8'))
+                safe_files.put(work / 'DOCUMENT.json', json.dumps({'schema': SCHEMA, 'id': doc, 'type': kind, 'title': title, 'language': language, **({'category': category} if category else {}), 'created_utc': time.time()}, indent=1, ensure_ascii=False).encode('utf-8'))
                 safe_files.move(work, d)
             except BaseException: shutil.rmtree(work, ignore_errors=True); raise
             self.event(doc, {'event': 'DOCUMENT_CREATED', 'type': kind, 'actor': actor})
@@ -233,7 +239,8 @@ def _validate(folder):
     need(isinstance(m['documents'], list) and 0 < len(m['documents']) <= 500, 'DOCUMENT_PACKAGE_INVALID: documents')
     docs, seen = [], set()
     for i, d in enumerate(m['documents']):
-        what = f'documents[{i}]'; ic.keys(d, ('id', 'type', 'title', 'versions'), ('language', 'current'), what)
+        what = f'documents[{i}]'; ic.keys(d, ('id', 'type', 'title', 'versions'), ('language', 'current', 'category'), what)
+        need('category' not in d or (d['type'] == 'CANON' and d['category'] in CANON_CATEGORIES), f'CANON_CATEGORY_INVALID: {what}')
         need(isinstance(d['id'], str) and DOC_ID.match(d['id']) is not None and d['id'] not in seen, f'DOCUMENT_ID_INVALID_OR_DUPLICATE: {what}'); seen.add(d['id'])
         need(d['type'] in TYPES, f'DOCUMENT_TYPE_UNKNOWN: {what}'); ic.text(d['title'], f'{what}.title', 120)
         need(isinstance(d['versions'], list) and 0 < len(d['versions']) <= 500, f'DOCUMENT_PACKAGE_INVALID: {what}.versions'); labels = {}
@@ -253,7 +260,7 @@ def _validate(folder):
             cur = ic.keys(d['current'], ('label', 'label_source'), ('decision_ref',), f'{what}.current'); need(cur['label'] in labels, f'DOCUMENT_CURRENT_UNKNOWN: {what}')
             ic.text(cur['label_source'], f'{what}.current.label_source', 300)
             if 'decision_ref' in cur: ic.text(cur['decision_ref'], f'{what}.current.decision_ref', 300)
-        docs.append({'id': d['id'], 'type': d['type'], 'title': d['title'], 'language': d.get('language'), 'versions': list(labels.values()), 'current': cur})
+        docs.append({'id': d['id'], 'type': d['type'], 'title': d['title'], 'language': d.get('language'), 'category': d.get('category'), 'versions': list(labels.values()), 'current': cur})
     return {'package': pkg, 'source': src, 'documents': docs, 'import_id': 'DOC_' + sha(pkg.manifest_bytes)[:24]}
 
 
@@ -269,7 +276,8 @@ def import_documents(root, folder):
         existed = d['id'] in s.ids()
         if existed:
             m = s.document(d['id']); need(m['type'] == d['type'], f'DOCUMENT_TYPE_DIFFERS: {d["id"]} already exists as {m["type"]}')
-        else: s.create(d['id'], d['type'], d['title'], d['language'], actor='IMPORT')
+            need(d['category'] is None or m.get('category') == d['category'], f'CANON_CATEGORY_DIFFERS: {d["id"]} already exists in another category')
+        else: s.create(d['id'], d['type'], d['title'], d['language'], actor='IMPORT', category=d['category'])
         vids = {}
         for v in d['versions']:
             src = {'kind': 'IMPORT', 'import_id': plan['import_id'], 'package_source': plan['source']['label'], 'recorded_path': v.get('recorded_path'), 'matched_convention': v['matched_convention']}
@@ -368,7 +376,7 @@ def run(a):
     if a.sub == 'import-check': return report(validate(a.package))
     if a.sub == 'import': return import_documents(a.project, a.package)
     s = Store(a.project)
-    if a.sub == 'list': return s.list()
+    if a.sub == 'list': return s.list(getattr(a, 'category', None))
     if a.sub == 'show': return s.show(a.id)
     if a.sub == 'diff': return s.diff(a.id, getattr(a, 'from'), a.to)
     if a.sub == 'page-map': return page_map(s.read(a.id, a.version)['text'])
