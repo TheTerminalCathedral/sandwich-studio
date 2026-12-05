@@ -87,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `document.consequences` | Which linked pages would no longer match their dialogue if this version were appointed. | document*, version_id* |
 | `document.diff` | The line differences between two versions of a document. | document*, from_version*, to_version* |
 | `document.import_check` | Check a document package (reads only; see docs/DOCUMENTS.md). | package* |
-| `document.list` | The documents of this project (scripts, story bible, outline, scene and page maps, notes, CANON) and their CURRENT versions. | - |
+| `document.list` | The documents of this project (scripts, story bible, outline, scene and page maps, notes, CANON) and their CURRENT versions; with category, the CANON documents of that category. | category |
 | `document.page_map` | The pages of a page map document: page, scene, panels, script version and status per page. | document*, version_id |
 | `document.read` | The text of one version of a document (the CURRENT one when no version_id is given). | document*, version_id |
 | `document.show` | One document: every version with its label and source, and which one is CURRENT (and by what). | document* |
@@ -173,7 +173,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `character.add` | Add a character (never overwrites). | id*, name*, role, description |
 | `character.from_story` | Add the appointed story's missing characters. | - |
 | `document.add_version` | Add a new version of a document from a text file (never in place; appoints nothing; then decision.request kind=DOCUMENT_APPOINT). | document*, file*, label*, base_version |
-| `document.create` | Create a new, empty document of a type (then document.add_version). | document*, type*, title*, language |
+| `document.create` | Create a new, empty document of a type (then document.add_version); a CANON document may have a category (STORY, CHARACTERS, SYSTEMS, WORLD, VISUAL). | document*, type*, title*, language, category |
 | `document.import` | Import existing document versions byte for byte. An imported CURRENT label is recorded as an imported label; nothing is appointed by the HUMAN. | package* |
 | `master.import` | Import characters and their files with roles, byte for byte. SELECTED and APPROVED are imported labels with their source; nothing is decided. | package* |
 | `page.add` | New page from artwork and dialogue of the appointed story. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign |
