@@ -103,7 +103,9 @@ PNG/JPEG of the page artwork's exact pixel size plus a text of what was done, na
 the image into `assets/art/`; `artwork.replace work_order=ID` then puts it on the page and records the artwork successor,
 see `docs/PRODUCTION-WORK-ORDERS.md`), and `PAGE_ARTWORK_FROM_DIRECTION` with `--book-page N` (the artwork of a new book page
 from its appointed page direction and page map row: one PNG/JPEG plus a text of how it was made; accepting copies it into
-`assets/art/`, and the page is then made from it with `page add`, see `docs/PAGE-PREPARATION.md`). Review, authorize, reject and accept are HUMAN actions in the Studio (Work orders view).
+`assets/art/`, and the page is then made from it with `page add --work-order ID`), and `COMPOSITION_PROPOSAL` with
+`--book-page N` (a layout sketch plus `COMPOSITION.json` panel boxes; accepting it approves the composition the image
+work order then draws to); see `docs/PAGE-PREPARATION.md`. Review, authorize, reject and accept are HUMAN actions in the Studio (Work orders view).
 Work-order commands do not need the lease. The agent's result goes only into `work-orders/<ID>/result/`; the product
 itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 

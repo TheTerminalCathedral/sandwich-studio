@@ -36,6 +36,7 @@
   "test_agent_parity.StoryAndOrders": 189,
   "test_approvals": 139,
   "test_compat_features": 10,
+  "test_compositions": 60,
   "test_connections_faces": 29,
   "test_creator_journey.Binding": 64,
   "test_creator_journey.Final": 24,

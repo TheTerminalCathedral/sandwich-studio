@@ -34,9 +34,12 @@ OPERATIONS = {
     'PANEL_REPAIR': {'needs_page': True, 'needs_note': True, 'record': 'REPAIR.md', 'deliverable': 'The page artwork with the panel(s) named in the note repaired: one PNG or JPEG of exactly the pixel size of the bound page artwork, started from that artwork, plus REPAIR.md: which panels, what was repaired and how. Nothing else in the picture changes. Accepting it lets Codex put it on this page (artwork.replace with this work order).'},
     'PAGE_REWORK': {'needs_page': True, 'needs_note': True, 'record': 'REWORK.md', 'deliverable': 'A reworked page artwork as the note asks: one PNG or JPEG of exactly the pixel size of the bound page artwork, plus REWORK.md: what was changed and why. Accepting it lets Codex put it on this page (artwork.replace with this work order).'},
     'ARTWORK_NORMALIZATION': {'needs_page': True, 'needs_note': False, 'record': 'NORMALIZATION.md', 'deliverable': 'The bound page artwork normalized (colour, levels, panel borders as the note says), keeping every panel as drawn: one PNG or JPEG of exactly its pixel size, plus NORMALIZATION.md: what was normalized. Accepting it lets Codex put it on this page (artwork.replace with this work order).'},
-    'PAGE_ARTWORK_FROM_DIRECTION': {'needs_page': False, 'needs_book_page': True, 'needs_note': False, 'record': 'GENERATION.md', 'deliverable': 'The artwork of a new book page, made from its appointed page direction (PAGE_DIRECTION.md here: the common part and the page section) and its page map row (the number of panels), continuing from the previous page when one is given: one PNG or JPEG, plus GENERATION.md: how it was made (the prompt or method), its panels in reading order, and anything in the direction that was not followed. Accepting it copies it into assets/art/ as a candidate; the page is then made from it with page.add art_asset=...'}}
+    'PAGE_ARTWORK_FROM_DIRECTION': {'needs_page': False, 'needs_book_page': True, 'needs_note': False, 'record': 'GENERATION.md', 'deliverable': 'The artwork of a new book page, made from its appointed page direction (PAGE_DIRECTION.md here: the common part and the page section) and its page map row (the number of panels), continuing from the previous page when one is given: one PNG or JPEG, plus GENERATION.md: how it was made (the prompt or method), its panels in reading order, and anything in the direction that was not followed. When a composition the HUMAN approved is given, draw to its panels. Accepting it is the HUMAN\'s acceptance of the working art: it is copied into assets/art/ as a candidate, and the page is made from it with page.add work_order=<this work order>.'},
+    'COMPOSITION_PROPOSAL': {'needs_page': False, 'needs_book_page': True, 'needs_note': False, 'record': 'COMPOSITION.json', 'deliverable': 'A composition proposal for a new book page, from its appointed page direction (PAGE_DIRECTION.md here) and its page map row: one PNG or JPEG layout sketch (panel boxes, rough figures, reading order; no finished art), plus COMPOSITION.json: {"panels": [{"id": "P1", "box": [x, y, w, h], "note": "what it shows"}, ...]}, the panel boxes in sketch pixels, in reading order, P1, P2 ..., exactly as many as the page map row has. Accepting it is the HUMAN\'s approval of the composition: the image work order for the page then draws to it.'}}
 PRODUCTION = ('PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION')
 FROM_DIRECTION = 'PAGE_ARTWORK_FROM_DIRECTION'
+COMPOSITION = 'COMPOSITION_PROPOSAL'
+BOOK_PAGE_OPS = (FROM_DIRECTION, COMPOSITION)
 AUTHORIZE_PHRASE = 'AUTHORIZE THIS WORK ORDER'
 ACCEPT_PHRASE = 'ACCEPT THIS RESULT AS A CANDIDATE'
 AGENT = {'start': ('AUTHORIZED', 'EXECUTING'), 'submit': ('EXECUTING', 'RESULT_READY')}
@@ -118,9 +121,11 @@ class Orders:
             from . import production
             memo = getattr(self, '_preparations', None); n = o['scope']['book_page']
             if memo is None or n not in memo:
-                h = production.prepare(self.w, n)['preparation_sha256']
-                if memo is not None: memo[n] = h
-            now['preparation_sha256'] = h if memo is None else memo[n]
+                h = production.prepare(self.w, n, with_composition=False)['preparation_sha256']; c = self.approved_composition(n, h)
+                if memo is not None: memo[n] = (h, c)
+            else: h, c = memo[n]
+            now['preparation_sha256'] = h
+            if o['operation'] == FROM_DIRECTION: now['composition'] = c and c['work_order']  # a composition approved (or a newer one) after it was prepared makes it STALE
         return {'current': all(o['source'].get(k) == v for k, v in now.items()), 'now': now, 'bound': o['source']}
 
     def show(self, wid):
@@ -142,6 +147,38 @@ class Orders:
                 except (ValueError, OSError, KeyError, TypeError, IndexError) as ex: bad.append({'id': p.name, 'problem': said(ex)[:200]})  # one damaged order never hides the others
         finally: self._preparations = None
         return {'work_orders': out, 'unreadable': bad, 'phrases': {'authorize': AUTHORIZE_PHRASE, 'accept': ACCEPT_PHRASE}}
+
+    def human_accepted(self, wid, operations):
+        """(order, events, the HUMAN's acceptance event) of a work order of one of these operations that the HUMAN
+        reviewed, authorized and accepted in the Studio, in that order, for exactly this order; else refused."""
+        o = self.order(wid); ev = self.events(wid); human = {'REVIEWED', 'AUTHORIZED', 'ACCEPTED'}
+        need(o['operation'] in operations, f"WORK_ORDER_OPERATION_NOT_ALLOWED: {wid} is {o['operation']}; this needs {' or '.join(operations)}")
+        need([e['state'] for e in ev] == ['PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'ACCEPTED']
+             and all(e.get('actor') == 'HUMAN' and e.get('channel') == 'HUMAN_LOCAL_BROWSER_SESSION' and e.get('order_sha256') == o['order_sha256'] for e in ev if e['state'] in human),
+             f'WORK_ORDER_NOT_ACCEPTED_BY_HUMAN: {wid} was not reviewed, authorized and accepted by the HUMAN in the Studio, in that order')
+        return o, ev, ev[-1]
+
+    def compositions(self, book_page):
+        """Every composition the HUMAN approved for a book page, the latest approval first, each with the preparation it
+        was approved for."""
+        import datetime
+        out = []
+        if not self.base.is_dir(): return out
+        for p in sorted(self.base.iterdir()):
+            if not (p.is_dir() and WO_ID.match(p.name)): continue
+            try:
+                o = self.order(p.name)
+                if o['operation'] != COMPOSITION or o['scope'].get('book_page') != book_page or self.state(p.name) != 'ACCEPTED': continue
+                o, ev, acc = self.human_accepted(p.name, (COMPOSITION,)); c = (acc.get('effect') or {}).get('composition')
+                when = datetime.datetime.strptime(acc['at'], '%Y-%m-%dT%H:%M:%S%z').timestamp()
+            except (ValueError, OSError, KeyError, TypeError, IndexError): continue  # a damaged order approves nothing
+            if c: out.append(((when, int(p.name[3:7])), dict(c, work_order=p.name, accepted_event=acc['n'], preparation_sha256=o['source'].get('preparation_sha256'))))
+        return [c for _, c in sorted(out, key=lambda x: x[0], reverse=True)]
+
+    def approved_composition(self, book_page, preparation_sha256):
+        """The composition the HUMAN approved for a book page: the latest accepted COMPOSITION_PROPOSAL of that page
+        prepared from exactly this preparation (an approval of an earlier preparation is no approval of this one)."""
+        return next((c for c in self.compositions(book_page) if c['preparation_sha256'] == preparation_sha256), None)
 
     # ---- write -----------------------------------------------------------------------------------------------
     def _event(self, wid, state, actor, **extra):
@@ -169,12 +206,12 @@ class Orders:
     def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None):
         need(operation in OPERATIONS, 'WORK_ORDER_OPERATION_UNKNOWN: ' + ', '.join(OPERATIONS)); spec = OPERATIONS[operation]
         need(bool(page) == spec['needs_page'], 'WORK_ORDER_PAGE_SCOPE_INVALID')
-        need(book_page is None or spec.get('needs_book_page', False), 'WORK_ORDER_BOOK_PAGE_SCOPE_INVALID: only PAGE_ARTWORK_FROM_DIRECTION takes book_page')
+        need(book_page is None or spec.get('needs_book_page', False), 'WORK_ORDER_BOOK_PAGE_SCOPE_INVALID: only PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page')
         prep = None
         if spec.get('needs_book_page'):
             from . import production
             need(book_page is None or type(book_page) is int, 'BOOK_PAGE_INVALID: a page number from 1'); prep = production.prepare(self.w, book_page); book_page = prep['book_page']  # none given: the next page
-            need(not prep['blockers'], 'PAGE_NOT_PREPARED: ' + '; '.join(prep['blockers'])); need(not prep['page_in_project'], f"PAGE_ALREADY_IN_PROJECT: {prep['page']}; a rework of it is PAGE_REWORK")
+            need(not prep['blockers'], 'PAGE_NOT_PREPARED: ' + '; '.join(prep['blockers'])); need(operation != COMPOSITION or prep['page_map']['row']['panels'] <= 12, f"COMPOSITION_TOO_MANY_PANELS: the page map row has {prep['page_map']['row']['panels']} panels; a composition has at most 12"); need(not prep['page_in_project'], f"PAGE_ALREADY_IN_PROJECT: {prep['page']}; a rework of it is PAGE_REWORK")
         need(note is None or (isinstance(note, str) and len(note) <= 2000 and story_mod.text_ok(note, 2000, True)), 'WORK_ORDER_NOTE_INVALID')
         need(not spec.get('needs_note') or (note and note.strip()), 'WORK_ORDER_NOTE_REQUIRED: say what is to be repaired or reworked (for example the panel and the problem)')
         cur = story_mod.Store(self.w.root).current() if (self.w.root / 'sources/story/proposals').is_dir() else None
@@ -195,10 +232,14 @@ class Orders:
             if pv and pv.get('selected_artwork'): inputs += [{'path': pv['selected_artwork']['path'], 'sha256': pv['selected_artwork']['sha256'], 'role': f"previous page {pv['page']}: its SELECTED artwork, for continuity (read only)"},
                                                              {'path': pv['selected_review'], 'sha256': pv['selected_review_sha256'], 'role': f"previous page {pv['page']}: its SELECTED lettered page (read only)"}]
             elif pv: inputs.append({'path': pv['artwork']['path'], 'sha256': pv['artwork']['sha256'], 'role': f"previous page {pv['page']}: its current artwork, NOT SELECTED (read only)"})
+            comp = prep['composition'] if operation == FROM_DIRECTION else None
+            if operation == FROM_DIRECTION: source['composition'] = comp and comp['work_order']
+            if comp: inputs += [{'path': comp['sketch']['path'], 'sha256': comp['sketch']['sha256'], 'role': f"the composition the HUMAN approved for page {book_page} ({comp['work_order']}): its layout sketch; draw to it (read only)"},
+                                {'path': comp['file']['path'], 'sha256': comp['file']['sha256'], 'role': f"the approved composition ({comp['work_order']}): {len(comp['panels'])} panel boxes in sketch pixels, in reading order (read only)"}]
         o = {'schema': SCHEMA, 'id': wid, 'created_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'project_id': self.w.config['project_id'], 'operation': operation,
-             'scope': {'page': page, **({'book_page': book_page, 'new_page': prep['page']} if prep else {})}, 'source': source, 'inputs': inputs, 'allowed_outputs': [out + '/'], 'deliverables': [spec['deliverable']], 'result_language': self.result_language(language), 'note': note,
+             'scope': {'page': page, **({'book_page': book_page, 'new_page': prep['page'], 'panels': prep['page_map']['row']['panels']} if prep else {})}, 'source': source, 'inputs': inputs, 'allowed_outputs': [out + '/'], 'deliverables': [spec['deliverable']], 'result_language': self.result_language(language), 'note': note,
              'validation': [f'python -m sandwich_studio work-order validate --project <project> --id {wid}'],
-             'currentness': 'The bound page preparation (page map, page direction, previous page) and story version must still be current when the work starts and when the HUMAN accepts the result.' if prep else 'The bound story version and page head must still be current when the work starts and when the HUMAN accepts the result.',
+             'currentness': 'The bound page preparation (page map, page direction, previous page), the approved composition when one is bound, and story version must still be current when the work starts and when the HUMAN accepts the result.' if prep else 'The bound story version and page head must still be current when the work starts and when the HUMAN accepts the result.',
              'authorization': 'Starts PREPARED. Only the HUMAN, in the Studio browser, can review and authorize it. Preparing a work order (in the Studio or by an agent) does not authorize it.',
              'error_policy': 'On any error: stop, write nothing outside the allowed output, and report the error. Never retry with a wider scope. A failed validation rejects the result.',
              'prepared_by': actor}
@@ -294,6 +335,14 @@ def check_result(o, r, w):
         try: authoring.upright(authoring.read_image(r / files[0])[0])
         except authoring.AuthoringError as ex: return [said(ex)]
         return []
+    if op == COMPOSITION:
+        imgs = [f for f in files if f.lower().endswith(('.png', '.jpg', '.jpeg'))]
+        if len(imgs) != 1 or sorted(files) != sorted(imgs + ['COMPOSITION.json']): return ['RESULT_MUST_BE_ONE_PNG_OR_JPEG_AND_COMPOSITION_JSON']
+        try:
+            data, _, size = authoring.read_image(r / imgs[0]); authoring.upright(data)
+            composition_of((r / 'COMPOSITION.json').read_bytes(), size, o['scope'].get('panels'))
+        except (authoring.AuthoringError, WorkOrderError) as ex: return [said(ex)]
+        return [] if direction_unchanged(o, w) else ['DIRECTION_TEXT_CHANGED: PAGE_DIRECTION.md is not what the work order was prepared with']
     if op in PRODUCTION or op == FROM_DIRECTION:
         rec = OPERATIONS[op]['record']; imgs = [f for f in files if f.lower().endswith(('.png', '.jpg', '.jpeg'))]
         if len(imgs) != 1 or sorted(files) != sorted(imgs + [rec]): return [f'RESULT_MUST_BE_ONE_PNG_OR_JPEG_AND_{rec.replace(".", "_").upper()}']
@@ -304,11 +353,7 @@ def check_result(o, r, w):
         if story_mod.EXTERNAL.search(t): return [f'{rec}_EXTERNAL_REFERENCE']
         try:
             data, _, size = authoring.read_image(r / imgs[0]); authoring.upright(data)
-            if op == FROM_DIRECTION:
-                given = next((i for i in o['inputs'] if i['path'].endswith('/PAGE_DIRECTION.md')), None)
-                try: same = given is not None and sha(w.path(given['path'], 'page direction')) == given['sha256']
-                except (OSError, ValueError): same = False  # missing, a link, or unreadable: not the text the order was prepared with
-                return [] if same else ['DIRECTION_TEXT_CHANGED: PAGE_DIRECTION.md is not what the work order was prepared with']
+            if op == FROM_DIRECTION: return [] if direction_unchanged(o, w) else ['DIRECTION_TEXT_CHANGED: PAGE_DIRECTION.md is not what the work order was prepared with']
             sp = w.path(o['inputs'][0]['path'], 'page artwork')
             if sha(sp) != o['inputs'][0]['sha256']: return ['SOURCE_ARTWORK_CHANGED: the bound page artwork is not what the work order was prepared from']
             src = authoring.read_image(sp)[2]
@@ -320,6 +365,30 @@ def check_result(o, r, w):
         except story_mod.StoryError as ex: return [said(ex)]
         return []
     return ['OPERATION_UNKNOWN']
+
+
+def direction_unchanged(o, w):
+    given = next((i for i in o['inputs'] if i['path'].endswith('/PAGE_DIRECTION.md')), None)
+    try: return given is not None and sha(w.path(given['path'], 'page direction')) == given['sha256']
+    except (OSError, ValueError): return False  # missing, a link, or unreadable: not the text the order was prepared with
+
+
+def composition_of(b, size, panels):
+    """The panel boxes of a COMPOSITION.json, checked against its sketch (size) and the page map row (panels)."""
+    try: c = json.loads(b.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError): raise WorkOrderError('COMPOSITION_JSON_INVALID: not UTF-8 JSON') from None
+    need(len(b) <= 65536 and isinstance(c, dict) and set(c) <= {'panels', 'note'} and isinstance(c.get('panels'), list), 'COMPOSITION_JSON_INVALID: an object with "panels" (and an optional "note")')
+    need(not isinstance(c.get('note'), str) or not story_mod.EXTERNAL.search(c['note']), 'COMPOSITION_EXTERNAL_REFERENCE')
+    W, H = size; ps = c['panels']; need(1 <= len(ps) <= 12, 'COMPOSITION_PANEL_COUNT_INVALID: 1 to 12 panels')
+    need(panels is None or len(ps) == panels, f'COMPOSITION_PANEL_COUNT_DIFFERS: {len(ps)} panels, the page map row has {panels}')
+    out = []
+    for k, p in enumerate(ps, 1):
+        need(isinstance(p, dict) and set(p) <= {'id', 'box', 'note'} and p.get('id') == f'P{k}', f'COMPOSITION_PANEL_INVALID: panel {k} must be {{"id": "P{k}", "box": [x, y, w, h]}} (in reading order)')
+        bx = p.get('box'); need(isinstance(bx, list) and len(bx) == 4 and all(type(v) is int for v in bx), f'COMPOSITION_PANEL_INVALID: P{k} box is four whole numbers')
+        x, y, bw, bh = bx; need(x >= 0 and y >= 0 and bw >= 8 and bh >= 8 and x + bw <= W and y + bh <= H, f'COMPOSITION_PANEL_OUTSIDE_SKETCH: P{k} (the sketch is {W}x{H})')
+        need(p.get('note') is None or (isinstance(p['note'], str) and len(p['note']) <= 500 and not story_mod.EXTERNAL.search(p['note'])), f'COMPOSITION_PANEL_INVALID: P{k} note')
+        out.append({'id': p['id'], 'box': bx, **({'note': p['note']} if p.get('note') else {})})
+    return out
 
 
 def accept_effect(o, r, w, expected=None):
@@ -340,7 +409,16 @@ def accept_effect(o, r, w, expected=None):
     if o['operation'] == FROM_DIRECTION:
         (name, b), = [(k, v) for k, v in data.items() if k.lower().endswith(('.png', '.jpg', '.jpeg'))]; d, fmt, size = authoring.read_image_bytes(b); a = authoring.store_image(w, d, fmt, 'art', f'{o["id"]}/{name}')
         return {'artwork_candidate': a, 'book_page': o['scope']['book_page'], 'new_page': o['scope']['new_page'], 'preparation_sha256': o['source']['preparation_sha256'],
-                'note': f"copied into assets/art as a candidate; no page was made. The page is made from it with page.add page={o['scope']['new_page']} art_asset={a['path']}."}
+                'composition': o['source'].get('composition'),
+                'note': f"the HUMAN accepted it as the working art of book page {o['scope']['book_page']}: copied into assets/art as a candidate; no page was made. The page is made from it with page.add page={o['scope']['new_page']} work_order={o['id']}."}
+    if o['operation'] == COMPOSITION:
+        (name, b), = [(k, v) for k, v in data.items() if k.lower().endswith(('.png', '.jpg', '.jpeg'))]; d, fmt, size = authoring.read_image_bytes(b)
+        panels = composition_of(data['COMPOSITION.json'], size, o['scope'].get('panels')); a = authoring.store_image(w, d, fmt, 'compositions', f'{o["id"]}/{name}')
+        h = hashlib.sha256(data['COMPOSITION.json']).hexdigest().upper(); f = {'path': f'assets/compositions/{h}.json', 'sha256': h}; dest = w.root / f['path']  # content-addressed, outside the agent's output
+        if dest.exists(): need(sha(dest) == h, 'ASSET_EXISTS_WITH_OTHER_BYTES')
+        else: synced(dest, data['COMPOSITION.json'])
+        return {'composition': {'book_page': o['scope']['book_page'], 'new_page': o['scope']['new_page'], 'sketch': a, 'size': list(size), 'file': f, 'panels': panels},
+                'preparation_sha256': o['source']['preparation_sha256'], 'note': f"the HUMAN approved this composition for book page {o['scope']['book_page']}; its sketch is in assets/compositions/. An image work order PAGE_ARTWORK_FROM_DIRECTION for the page now draws to it."}
     if o['operation'] == 'STORY_HANDOFF_IMPORT':
         with tempfile.TemporaryDirectory(prefix='sandwich-accept-') as tmp:
             for rel, b in data.items(): (Path(tmp) / rel).parent.mkdir(parents=True, exist_ok=True); (Path(tmp) / rel).write_bytes(b)

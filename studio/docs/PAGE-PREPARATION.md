@@ -1,4 +1,4 @@
-# Page direction and next-page preparation
+# Page direction, composition and next-page preparation
 
 How Codex draws a new page of the comic: from the page map and the page direction the HUMAN appointed, continuing from
 the previous page, under a work order the HUMAN authorizes and accepts. The Studio says what to draw from and keeps the
@@ -65,12 +65,50 @@ is `PAGE_REWORK`, see PRODUCTION-WORK-ORDERS.md).
   (its approval, its artwork, which page it is), or whether the new page is already in the project changes before the
   work starts or before the HUMAN accepts, it is STALE and refused. Once it is accepted or rejected it is closed and no
   longer checked: making the page from it is expected to change its preparation.
-- **Accepting** copies the image into `assets/art/` as an artwork candidate. No page is made and nothing is selected.
-  The page is then made from it with `page.add page=<new page> art_asset=<the candidate>`.
+- **The approved composition.** When the HUMAN has approved a composition for the page (below), the work order names
+  its sketch and its panel boxes as inputs, and Codex draws to them. A composition approved, or a newer one approved,
+  after the work order was prepared makes it STALE.
+- **Accepting** is the HUMAN's acceptance of the working art. It copies the image into `assets/art/` as an artwork
+  candidate. No page is made and nothing is selected.
+
+## Composition proposals
+
+Before the artwork, Codex can propose how the page is laid out: `workorder.prepare operation=COMPOSITION_PROPOSAL
+book_page=N` (agent; CLI `--operation COMPOSITION_PROPOSAL --book-page N`; or the Studio's Work orders view). It is
+prepared like the image work order, from the same preparation, and refused for the same reasons.
+
+- **What Codex delivers.** One PNG or JPEG layout sketch (panel boxes, rough figures, reading order; no finished art)
+  and `COMPOSITION.json`: `{"panels": [{"id": "P1", "box": [x, y, w, h], "note": "..."}, ...]}`. The boxes are whole
+  sketch pixels inside the sketch, in reading order (P1, P2 and so on), and there are exactly as many as the page map
+  row has panels (at most 12). Notes are optional.
+- **Approving.** The HUMAN's acceptance of the work order is the approval of the composition. The sketch is kept in
+  `assets/compositions/` and the panel boxes in `assets/compositions/<sha256>.json`; it approves no artwork.
+- **Which composition counts.** The latest composition the HUMAN approved for the book page from exactly the current
+  preparation. A composition approved for an earlier preparation (before the map, the direction or the previous page
+  changed, for example when the previous page is SELECTED) is not an approval of this one. **Check preparation** and
+  `page.prepare_next` show the approved composition, and name an earlier approval that no longer counts.
+- A page map row with more than 12 panels cannot have a composition; such a work order is refused when prepared.
+
+## Making the page from the working art
+
+`page.add page=<new page> title=... work_order=<the accepted image work order>` (agent; CLI `page add --work-order ID`)
+makes the new page from the working art the HUMAN accepted.
+
+- The work order must be a `PAGE_ARTWORK_FROM_DIRECTION` work order for exactly this new page, reviewed, authorized and
+  accepted by the HUMAN in the Studio, and its accepted image must be unchanged.
+- **Panels.** Without `panels`, the page takes the panel boxes of the composition the work order was bound to, scaled
+  from the sketch to the artwork. With `panels`, those are used. Without either, the whole artwork is one panel.
+- **The record.** The page's registration names the work order, the HUMAN's acceptance event (by hash), the
+  preparation, the composition and where the panels came from. The page starts as a working draft like every new
+  page; it is not SELECTED and not FINAL.
 
 ## Limits
 
 - The Studio does not read the direction's meaning: it finds the page's section by its heading and passes it on.
   Whether the drawing follows it is for the HUMAN to judge when accepting.
-- Batch preparation of several pages, working-art acceptance as its own record and composition proposals come later.
+- Batch preparation of several pages comes later.
+- The Studio checks a composition's shape (its boxes and their number), not whether the artwork follows it. The panel
+  boxes are scaled from the sketch; a page whose artwork has other proportions than the sketch gets stretched boxes,
+  which the HUMAN adjusts in the editor. A box that would be under 40 pixels on the artwork is made 40 pixels.
+- Making the page from the working art is an agent or command-line step; the Studio shows the work order's note.
 - Like every local record, these are protected by checks, not by cryptography.
