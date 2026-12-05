@@ -54,7 +54,7 @@ def main(argv):
     x = dc.add_parser('diff', help='two versions compared (reads only)'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--from', required=True); x.add_argument('--to', required=True)
     x = dc.add_parser('page-map', help='the pages of a page map (reads only)'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--version')
     wo = sub.add_parser('work-order', help='Codex work orders (agent side only)').add_subparsers(dest='sub', required=True)
-    x = wo.add_parser('prepare'); x.add_argument('--project', required=True); x.add_argument('--operation', required=True); x.add_argument('--page'); x.add_argument('--note'); x.add_argument('--language', help='language of the result, for example en or fr (default: the language of the project)')
+    x = wo.add_parser('prepare'); x.add_argument('--project', required=True); x.add_argument('--operation', required=True); x.add_argument('--page'); x.add_argument('--note'); x.add_argument('--language', help='language of the result, for example en or fr (default: the language of the project)'); x.add_argument('--book-page', type=int, help='for PAGE_ARTWORK_FROM_DIRECTION: the book page to draw')
     for name in ('list', 'show', 'start', 'validate'):
         x = wo.add_parser(name); x.add_argument('--project', required=True)
         if name != 'list': x.add_argument('--id', required=True)
@@ -175,7 +175,7 @@ def run(a):
     if a.cmd == 'page': return authoring.add_page(a.project, a.page, a.title, art=a.art, art_asset=a.art_asset, panels=a.panels, dialogue=a.dialogue, from_plan=a.from_plan, assign=a.assign)
     if a.cmd == 'work-order':
         w = ws.Workspace(a.project); o = work_orders.Orders(w)
-        if a.sub == 'prepare': return o.prepare(a.operation, a.page, a.note, actor='CLI_AGENT', language=a.language)
+        if a.sub == 'prepare': return o.prepare(a.operation, a.page, a.note, actor='CLI_AGENT', language=a.language, book_page=a.book_page)
         if a.sub == 'list': return o.list()
         if a.sub == 'show': return o.show(a.id)
         if a.sub == 'start': return o.start(a.id, actor='CLI_AGENT')

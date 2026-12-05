@@ -89,6 +89,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `document.import_check` | Check a document package (reads only; see docs/DOCUMENTS.md). | package* |
 | `document.list` | The documents of this project (scripts, story bible, outline, scene and page maps, notes, CANON) and their CURRENT versions; with category, the CANON documents of that category. | category |
 | `document.page_map` | The pages of a page map document: page, scene, panels, script version and status per page. | document*, version_id |
+| `direction.list` | The page direction packs: which pages each appointed pack directs, and which packs direct nothing and why. | - |
 | `document.read` | The text of one version of a document (the CURRENT one when no version_id is given). | document*, version_id |
 | `document.show` | One document: every version with its label and source, and which one is CURRENT (and by what). | document* |
 | `editor.status` | The observed state of the lettering editor. | - |
@@ -105,6 +106,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `page.show` | One page: artwork, draft, saved revisions, decisions. | page* |
 | `page.import_check` | Check an import package for an existing lettering page against this project (reads only; see docs/IMPORT-CONTRACT.md). | package* |
 | `page.versions` | Prepared review versions of a page. | page* |
+| `page.prepare_next` | What a book page (the next one when none is given) would be drawn from: the appointed page map row, the appointed page direction section, the previous page; blockers and warnings. Writes nothing. | book_page |
 | `handoff.prepare` | What a context handoff for a new Layer 1 conversation would contain (file names and sizes, what is left out). It writes nothing; the HUMAN creates the package in the Studio. | story_text, previews |
 | `project.status` | Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps. | - |
 | `revision.compare` | Two saved revisions side by side: image files and what differs in the lettering. | page*, before*, after* |
@@ -187,7 +189,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE). | operation*, page, note, language |
+| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION takes book_page instead of page. | operation*, page, note, language, book_page |
 | `workorder.start` | Start a HUMAN-authorized work order. | id* |
 | `workorder.submit` | Submit the result file or folder (write it to cache/agent-results/<id>/ in the project first). | id*, result* |
 | `workorder.validate` | Let the product check the submitted result. | id* |
@@ -230,6 +232,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Pages | link a page to the script version its dialogue came from | `document.link_page` | agent |
 | Pages | records of added lines, a revised dialogue or a successor artwork, from a document the HUMAN appointed (`docs/SUCCESSORS.md`) | `extension.create`, `successor.create_dialogue`, `successor.create_artwork`, `authority.list` | agent; the authority is the HUMAN's appointed document; no page appoints a record |
 | Pages | production runs: the tries at a page with their art, receipts, work orders, QA and reviews (`docs/RUNS.md`); keep earlier runs as read-only history | `run.list`, `run.show`, `run.create`, `run.add_attempt`, `run.import_check`, `run.import` | agent (read only for both); an imported HUMAN approval is evidence, not a decision |
+| Pages | the next page: what Codex draws a book page from (appointed page map row, appointed page direction section, previous page), and an image work order for it (`docs/PAGE-PREPARATION.md`) | `page.prepare_next`, `direction.list`, `workorder.prepare operation=PAGE_ARTWORK_FROM_DIRECTION` | both; only the HUMAN appoints the map and the direction, and authorizes and accepts the work order |
 | History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
 | Work orders | Prepare, with result language | `workorder.prepare` | both |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |

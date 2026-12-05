@@ -26,7 +26,10 @@ the differences, and lets **only the HUMAN** appoint the version that counts.
 
 ## Types
 
-`SCENE_SCRIPT`, `STORY_BIBLE`, `OUTLINE`, `SCENE_MAP`, `PAGE_MAP`, `PROJECT_DOCUMENT`, `NOTE`, `CANON`.
+`SCENE_SCRIPT`, `STORY_BIBLE`, `OUTLINE`, `SCENE_MAP`, `PAGE_MAP`, `PAGE_DIRECTION`, `PROJECT_DOCUMENT`, `NOTE`, `CANON`.
+
+A `PAGE_DIRECTION` document is a page direction pack: its pages are its own page headings, and it directs them only
+through a CURRENT version the HUMAN appointed (see PAGE-PREPARATION.md).
 
 ### The CANON store
 
