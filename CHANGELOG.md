@@ -30,6 +30,12 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **Production runs and attempts** (`studio/docs/RUNS.md`): an append-only archive per page of the tries at it, each
+  attempt with its art, receipts, work order, QA, review and past HUMAN approval documents, hash-chained and never
+  overwritten (`run.list`, `run.show`, `run.create`, `run.add_attempt`, `run.import_check`, `run.import`; CLI `runs`).
+  A Studio attempt comes from a work order of the page; imported runs are read-only history and keep their hashes.
+  An agent's artwork replacement under a HUMAN authorization (`artwork.replace authorization=…`) now writes the artwork
+  successor, with the authorization as its acceptance. 95 operations.
 - **Dialogue extensions, dialogue successors and artwork successors** (`studio/docs/SUCCESSORS.md`): records of lines
   added to a page, a revised page dialogue, or a successor artwork, made from a document whose CURRENT version the HUMAN
   appointed, and checked with the lettering core's own validators (`extension.create`, `successor.create_dialogue`,

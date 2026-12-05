@@ -109,6 +109,9 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `project.status` | Where this project stands and what is waiting: pages, drafts, decisions, work orders, editor, next steps. | - |
 | `revision.compare` | Two saved revisions side by side: image files and what differs in the lettering. | page*, before*, after* |
 | `revision.show` | A saved revision with its consistency checks and findings. | page*, state_hash* |
+| `run.import_check` | Check a run package (reads only; see docs/RUNS.md). | package* |
+| `run.list` | The production runs of a page (an append-only archive of tries), each with its attempts and any problem found. | page* |
+| `run.show` | One run of a page with every attempt and its files (art, receipts, work order, QA, review, past HUMAN approvals), verified again. | page*, run* |
 | `story.read_file` | Read one text file of a story version or proposal. | source*, path* |
 | `story.show` | The story source, proposals with differences and consequences, history. | - |
 | `story.validate` | Check a story handoff package folder. | package* |
@@ -132,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `artwork.replace` | Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. Writes no artwork successor: only the HUMAN replacement in the Studio is an acceptance. | page*, candidate*, state_hash*, revision*, preview_digest* |
+| `artwork.replace` | Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. With authorization (a document whose CURRENT version the HUMAN appointed and that names the page and both artworks) it also writes the artwork successor; without, none. | page*, candidate*, state_hash*, revision*, preview_digest*, authorization |
 | `document.link_page` | Record which scene-script version a page's dialogue came from (every dialogue line must be in it), so script changes show which pages they affect. | page*, document*, version_id* |
 | `editor.close` | Close the lettering editor (every edit is already saved). | - |
 | `editor.open` | Open the lettering editor for a page so the HUMAN can look and edit. | page* |
@@ -157,6 +160,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `lettering.undo` | Back to the previous revision. | page*, state_hash*, revision* |
 | `page.prepare_review` | Prepare an immutable review version of the current draft (needs a saved preview). Not an approval. | page*, state_hash*, revision* |
 | `project.set_language` | Set the content language of this project (a tag such as en, fr, pt-BR) for results people read. | language* |
+| `run.add_attempt` | Add an attempt beside the earlier ones from a work order of the page: the order, its journal, its result receipt and its result files. Changes no page; decides nothing. | page*, run*, work_order*, note |
+| `run.create` | Start a new production run for a page (written once; then run.add_attempt). | page*, label*, purpose |
 | `successor.create_artwork` | Record that the current artwork of a page succeeds an earlier one (ARTWORK_SUCCESSOR/v1), accepted in a document whose CURRENT version the HUMAN appointed and that names the page, both artworks and any kept extension. Approves no dialogue, regions or lettering; may name an extension made against the earlier artwork. | page*, parent_sha256*, authorization*, extension |
 | `successor.create_dialogue` | Record the revised dialogue of a page as a whole (DIALOGUE_SUCCESSOR/v1), authorized by a document whose CURRENT version the HUMAN appointed and that names the page, quotes each new or changed line and names each removed one. The script and the page stay as they are. | page*, file*, authorization* |
 
@@ -175,6 +180,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `history.import` | Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing. | package* |
 | `page.import_existing` | Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence. | package* |
 | `reference.add` | Copy a reference image for a character; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN). | character*, file*, role, label |
+| `run.import` | Keep existing production runs of a page as read-only history, byte for byte. A past HUMAN approval document in them is evidence, not a Studio decision. | package* |
 | `story.import` | Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT). | package* |
 
 **RUN_WORK_ORDER**
@@ -223,6 +229,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |
 | Pages | link a page to the script version its dialogue came from | `document.link_page` | agent |
 | Pages | records of added lines, a revised dialogue or a successor artwork, from a document the HUMAN appointed (`docs/SUCCESSORS.md`) | `extension.create`, `successor.create_dialogue`, `successor.create_artwork`, `authority.list` | agent; the authority is the HUMAN's appointed document; no page appoints a record |
+| Pages | production runs: the tries at a page with their art, receipts, work orders, QA and reviews (`docs/RUNS.md`); keep earlier runs as read-only history | `run.list`, `run.show`, `run.create`, `run.add_attempt`, `run.import_check`, `run.import` | agent (read only for both); an imported HUMAN approval is evidence, not a decision |
 | History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
 | Work orders | Prepare, with result language | `workorder.prepare` | both |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |

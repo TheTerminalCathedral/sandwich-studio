@@ -5,7 +5,7 @@ import argparse, json, os, sys
 from pathlib import Path
 from . import problems
 
-COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'history', 'document', 'master', 'work-order', 'version', 'upgrade', 'project-note', 'agent', 'backup', 'import', 'handoff', 'layer1', 'feedback')
+COMMANDS = ('doctor', 'story', 'character', 'reference', 'art', 'page', 'history', 'document', 'master', 'runs', 'work-order', 'version', 'upgrade', 'project-note', 'agent', 'backup', 'import', 'handoff', 'layer1', 'feedback')
 
 
 def main(argv):
@@ -26,6 +26,11 @@ def main(argv):
     ms = sub.add_parser('master', help='characters and their files with roles (see docs/MASTERS.md)').add_subparsers(dest='sub', required=True)
     x = ms.add_parser('import-check', help='check a master package (reads only)'); x.add_argument('--package', required=True)
     x = ms.add_parser('import', help='import characters and files with roles (decides nothing)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
+    rn = sub.add_parser('runs', help='production runs and attempts of a page (see docs/RUNS.md)').add_subparsers(dest='sub', required=True)
+    x = rn.add_parser('list', help='the runs of a page'); x.add_argument('--project', required=True); x.add_argument('--page', required=True)
+    x = rn.add_parser('show', help='one run with its attempts, verified'); x.add_argument('--project', required=True); x.add_argument('--page', required=True); x.add_argument('--run', required=True)
+    x = rn.add_parser('import-check', help='check a run package (reads only)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
+    x = rn.add_parser('import', help='keep existing runs as read-only history (decides nothing)'); x.add_argument('--project', required=True); x.add_argument('--package', required=True)
     ar = sub.add_parser('art', help='local artwork').add_subparsers(dest='sub', required=True)
     x = ar.add_parser('import', help='copy a local PNG/JPEG into the project (the original is never changed)'); x.add_argument('--project', required=True); x.add_argument('--file', required=True)
     pg = sub.add_parser('page', help='pages').add_subparsers(dest='sub', required=True)
@@ -158,6 +163,8 @@ def run(a):
     if a.cmd == 'reference': return authoring.add_reference(a.project, a.character, a.file, a.role, a.label)
     if a.cmd == 'master':
         from . import masters; return masters.run(a)
+    if a.cmd == 'runs':
+        from . import runs; return runs.run(a)
     if a.cmd == 'art': return authoring.import_art(a.project, a.file)
     if a.cmd == 'page' and a.sub in ('import-check', 'import-existing'):
         from . import import_contract; return import_contract.run(a)

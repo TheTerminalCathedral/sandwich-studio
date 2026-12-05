@@ -458,6 +458,42 @@ def _auth_list(c):
     return successors.listing(c.w)
 
 
+# ---- production runs and attempts (WP06; docs/RUNS.md) ------------------------------------------------------------------
+def _runs(c):
+    from . import runs
+    return runs.Runs(c.w)
+
+
+@op('run.list', READ, 'The production runs of a page (an append-only archive of tries), each with its attempts and any problem found.', ['Runs'], page='text*')
+def _run_list(c, page): return _runs(c).list(page)
+
+
+@op('run.show', READ, 'One run of a page with every attempt and its files (art, receipts, work order, QA, review, past HUMAN approvals), verified again.', ['Runs: attempts'], page='text*', run='text*')
+def _run_show(c, page, run): return _runs(c).show(page, run)
+
+
+@op('run.create', EDIT, 'Start a new production run for a page (written once; then run.add_attempt).', ['Runs: new run'], page='text*', label='text*', purpose='text')
+def _run_create(c, page, label, purpose=None):
+    from . import authoring
+    with authoring.held(c.w.root): return _runs(c).create(page, label, purpose or '')
+
+
+@op('run.add_attempt', EDIT, 'Add an attempt beside the earlier ones from a work order of the page: the order, its journal, its result receipt and its result files. Changes no page; decides nothing.', ['Runs: add attempt'], page='text*', run='text*', work_order='text*', note='text')
+def _run_attempt(c, page, run, work_order, note=None):
+    from . import authoring
+    with authoring.held(c.w.root): return _runs(c).add_from_work_order(page, run, work_order, note)
+
+
+@op('run.import_check', READ, 'Check a run package (reads only; see docs/RUNS.md).', package='text*')
+def _run_icheck(c, package): r = _runs(c); return r.report(r.validate(package))
+
+
+@op('run.import', IMPORT, 'Keep existing production runs of a page as read-only history, byte for byte. A past HUMAN approval document in them is evidence, not a Studio decision.', package='text*')
+def _run_import(c, package):
+    from . import authoring
+    with authoring.held(c.w.root): return _runs(c).import_runs(package)
+
+
 # ---- story, masters, artwork ------------------------------------------------------------------------------------------------
 @op('story.show', READ, 'The story source, proposals with differences and consequences, history.', ['Story', 'Before/after', 'Version history'])
 def _story(c): return c.w.story()
@@ -563,12 +599,12 @@ def _aprev(c, page, candidate):
     return dict(p, before_image=before(), after_image=shot('after', p['candidate']), before_artwork=p['current']['path'], after_artwork=p['candidate'], note='Look at both. The check cannot judge whether the balloons fit the new drawing.')
 
 
-@op('artwork.replace', EDIT, 'Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. Writes no artwork successor: only the HUMAN replacement in the Studio is an acceptance.', ['Replace artwork: apply'], page='text*', candidate='text*', state_hash='text*', revision='int*', preview_digest='text*')
-def _arep(c, page, candidate, state_hash, revision, preview_digest):
+@op('artwork.replace', EDIT, 'Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. With authorization (a document whose CURRENT version the HUMAN appointed and that names the page and both artworks) it also writes the artwork successor; without, none.', ['Replace artwork: apply'], page='text*', candidate='text*', state_hash='text*', revision='int*', preview_digest='text*', authorization='text')
+def _arep(c, page, candidate, state_hash, revision, preview_digest, authorization=None):
     from . import artwork
     if c.studio: c.studio.require_no_editor()
     return artwork.apply(c.w, page, {'candidate': candidate, 'expected_state_hash': state_hash, 'expected_revision': revision, 'preview_digest': preview_digest, 'confirmation': artwork.PHRASE}, c.node,
-                         {'actor': 'AGENT', 'property': 'registration.source', 'channel': 'AGENT_ACTION_LAYER', 'claimed_human_instruction': c.instruction, 'instruction_verified': False})
+                         {'actor': 'AGENT', 'property': 'registration.source', 'channel': 'AGENT_ACTION_LAYER', 'claimed_human_instruction': c.instruction, 'instruction_verified': False, **({'authorization': authorization} if authorization else {})})
 
 
 # ---- lettering ------------------------------------------------------------------------------------------------------------------
