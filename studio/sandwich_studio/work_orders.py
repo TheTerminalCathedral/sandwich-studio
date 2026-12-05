@@ -245,7 +245,7 @@ class Orders:
                 drift = self.result_drift(wid); need(not drift, drift[0] if drift else '')
                 need(not check_result(o, self.dir(wid) / 'result', self.w), 'RESULT_NO_LONGER_VALID')
                 return accept_effect(o, self.dir(wid) / 'result', self.w, json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8'))['files'])
-        expect, new = HUMAN[op]; ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None)
+        expect, new = HUMAN[op]; ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None, order_sha256=o['order_sha256'])  # the exact order the HUMAN saw
         return {'event': ev, 'show': self.show(wid)}
 
 

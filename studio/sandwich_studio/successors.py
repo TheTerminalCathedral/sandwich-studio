@@ -229,6 +229,7 @@ def work_order_acceptance(w, wid, page, previous, art):
     flow = [e['state'] for e in ev]; human = {'REVIEWED', 'AUTHORIZED', 'ACCEPTED'}
     need(flow == ['PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'ACCEPTED'] and all(e.get('actor') == 'HUMAN' and e.get('channel') == 'HUMAN_LOCAL_BROWSER_SESSION' for e in ev if e['state'] in human),
          f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} was not reviewed, authorized and accepted by the HUMAN in the Studio, in that order')
+    need(all(e.get('order_sha256') == o['order_sha256'] for e in ev if e['state'] in human), f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} is not the work order the HUMAN reviewed, authorized and accepted')
     acc = ev[-1]
     for x in draft_store.history(w.page_dir(page) / 'draft'):
         need((x.get('provenance') or {}).get('work_order') != wid, f'WORK_ORDER_ALREADY_USED: {wid} already put its image on {page}; a new try needs a new work order')

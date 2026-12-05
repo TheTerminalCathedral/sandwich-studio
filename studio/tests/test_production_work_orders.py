@@ -74,6 +74,10 @@ class ProductionWorkOrders(unittest.TestCase):
         self.assertEqual(self.O().state(wid), 'ACCEPTED', 'the chain itself holds')
         p = agent(self.proj, 'artwork.preview_replacement', page=P, candidate=a['path'])
         self.assertIn('WORK_ORDER_DOES_NOT_AUTHORIZE_IT', agent(self.proj, 'artwork.replace', ok=False, work_order=wid, page=P, candidate=a['path'], state_hash=p['head'], revision=p['revision'], preview_digest=p['preview_digest']), 'a rejected order accepted by hand is no HUMAN acceptance')
+        w2 = self.run_order('PANEL_REPAIR', {'fixed.png': fixed, 'REPAIR.md': b'Panel 1 repaired.\n'}); self.human(w2, 'ACCEPT')
+        f = self.O().rec(w2) / 'WORK_ORDER.json'; o = json.loads(f.read_text(encoding='utf-8')); o['note'] = 'repair every panel'; o.pop('order_sha256'); o['order_sha256'] = wo.digest(o); f.write_text(json.dumps(o, indent=1), encoding='utf-8')
+        c2 = self.O().events(w2)[-1]['effect']['artwork_candidate']['path']; p = agent(self.proj, 'artwork.preview_replacement', page=P, candidate=c2)
+        self.assertIn('is not the work order the HUMAN', agent(self.proj, 'artwork.replace', ok=False, work_order=w2, page=P, candidate=c2, state_hash=p['head'], revision=p['revision'], preview_digest=p['preview_digest']), 'an order rewritten after the HUMAN saw it is not the one the HUMAN accepted')
 
 
 if __name__ == '__main__': unittest.main()
