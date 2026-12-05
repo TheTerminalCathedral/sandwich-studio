@@ -19,7 +19,7 @@ dialogue, from a HUMAN authorization document. It writes records only:
   no HUMAN acceptance and writes none."""
 import hashlib, json, re
 from pathlib import Path
-from sandwich_lettering import dialogue_extensions as dx, safe_files
+from sandwich_lettering import dialogue_extensions as dx, safe_files, draft_store
 from sandwich_lettering.english import said
 from . import documents, workspace as ws
 
@@ -225,9 +225,13 @@ def work_order_acceptance(w, wid, page, previous, art):
     exactly the artwork it replaces (the repair source). Returns (the HUMAN's acceptance event, what it is, evidence)."""
     from . import work_orders as wo
     st = wo.Orders(w); o = st.order(wid); ev = st.events(wid)
-    need(o['operation'] in wo.PRODUCTION + ('ARTWORK_CANDIDATE_FOR_PAGE',) and o['scope'].get('page') == page, f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} is no artwork work order of {page}')
-    acc = next((e for e in reversed(ev) if e['state'] == 'ACCEPTED'), None); ok = next((e for e in ev if e['state'] == 'AUTHORIZED'), None)
-    need(acc is not None and acc.get('actor') == 'HUMAN' and ok is not None and ok.get('actor') == 'HUMAN', f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} was not authorized and accepted by the HUMAN')
+    need(o['operation'] in wo.PRODUCTION and o['scope'].get('page') == page, f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} is no repair, rework or normalization work order of {page} (accepting one of those says that Codex may put its image on the page)')
+    flow = [e['state'] for e in ev]; human = {'REVIEWED', 'AUTHORIZED', 'ACCEPTED'}
+    need(flow == ['PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'ACCEPTED'] and all(e.get('actor') == 'HUMAN' and e.get('channel') == 'HUMAN_LOCAL_BROWSER_SESSION' for e in ev if e['state'] in human),
+         f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} was not reviewed, authorized and accepted by the HUMAN in the Studio, in that order')
+    acc = ev[-1]
+    for x in draft_store.history(w.page_dir(page) / 'draft'):
+        need((x.get('provenance') or {}).get('work_order') != wid, f'WORK_ORDER_ALREADY_USED: {wid} already put its image on {page}; a new try needs a new work order')
     need(((acc.get('effect') or {}).get('artwork_candidate') or {}).get('sha256') == art['sha256'], f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: the artwork {wid} accepted is not this one')
     need(o['source'].get('artwork_sha256') == previous['sha256'], f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} started from another artwork than the one it would replace')
     rec = st.rec(wid); rel = lambda p: p.relative_to(w.root).as_posix(); f = rec / 'events' / f"{acc['n']:04d}.json"

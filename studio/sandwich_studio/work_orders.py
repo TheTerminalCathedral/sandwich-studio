@@ -31,9 +31,9 @@ OPERATIONS = {
     'ARTWORK_CANDIDATE_FOR_PAGE': {'needs_page': True, 'deliverable': 'One PNG or JPEG artwork candidate for the page (a local file the HUMAN supplied or authorized). It is not placed on the page.'},
     'STORY_HANDOFF_IMPORT': {'needs_page': False, 'deliverable': 'One story handoff package folder (SANDWICH_STORY_HANDOFF/v1, see STORY-HANDOFF.md). Accepting it only creates a story proposal.'},
     # production work (WP06, docs/PRODUCTION-WORK-ORDERS.md): the image work is done by Codex with its own tools; the order says what, from which source
-    'PANEL_REPAIR': {'needs_page': True, 'needs_note': True, 'record': 'REPAIR.md', 'deliverable': 'The page artwork with the panel(s) named in the note repaired: one PNG or JPEG of exactly the pixel size of the bound page artwork, started from that artwork, plus REPAIR.md: which panels, what was repaired and how. Nothing else in the picture changes. It is not placed on the page.'},
-    'PAGE_REWORK': {'needs_page': True, 'needs_note': True, 'record': 'REWORK.md', 'deliverable': 'A reworked page artwork as the note asks: one PNG or JPEG of exactly the pixel size of the bound page artwork, plus REWORK.md: what was changed and why. It is not placed on the page.'},
-    'ARTWORK_NORMALIZATION': {'needs_page': True, 'needs_note': False, 'record': 'NORMALIZATION.md', 'deliverable': 'The bound page artwork normalized (colour, levels, panel borders as the note says), keeping every panel as drawn: one PNG or JPEG of exactly its pixel size, plus NORMALIZATION.md: what was normalized. It is not placed on the page.'}}
+    'PANEL_REPAIR': {'needs_page': True, 'needs_note': True, 'record': 'REPAIR.md', 'deliverable': 'The page artwork with the panel(s) named in the note repaired: one PNG or JPEG of exactly the pixel size of the bound page artwork, started from that artwork, plus REPAIR.md: which panels, what was repaired and how. Nothing else in the picture changes. Accepting it lets Codex put it on this page (artwork.replace with this work order).'},
+    'PAGE_REWORK': {'needs_page': True, 'needs_note': True, 'record': 'REWORK.md', 'deliverable': 'A reworked page artwork as the note asks: one PNG or JPEG of exactly the pixel size of the bound page artwork, plus REWORK.md: what was changed and why. Accepting it lets Codex put it on this page (artwork.replace with this work order).'},
+    'ARTWORK_NORMALIZATION': {'needs_page': True, 'needs_note': False, 'record': 'NORMALIZATION.md', 'deliverable': 'The bound page artwork normalized (colour, levels, panel borders as the note says), keeping every panel as drawn: one PNG or JPEG of exactly its pixel size, plus NORMALIZATION.md: what was normalized. Accepting it lets Codex put it on this page (artwork.replace with this work order).'}}
 PRODUCTION = ('PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION')
 AUTHORIZE_PHRASE = 'AUTHORIZE THIS WORK ORDER'
 ACCEPT_PHRASE = 'ACCEPT THIS RESULT AS A CANDIDATE'
@@ -276,7 +276,9 @@ def check_result(o, r, w):
         if story_mod.EXTERNAL.search(t): return [f'{rec}_EXTERNAL_REFERENCE']
         try:
             data, _, size = authoring.read_image(r / imgs[0]); authoring.upright(data)
-            src = authoring.read_image(w.path(o['inputs'][0]['path'], 'page artwork'))[2]
+            sp = w.path(o['inputs'][0]['path'], 'page artwork')
+            if sha(sp) != o['inputs'][0]['sha256']: return ['SOURCE_ARTWORK_CHANGED: the bound page artwork is not what the work order was prepared from']
+            src = authoring.read_image(sp)[2]
         except authoring.AuthoringError as ex: return [said(ex)]
         if tuple(size) != tuple(src): return [f'RESULT_SIZE_DIFFERS: {size[0]}x{size[1]}, the bound page artwork is {src[0]}x{src[1]}']
         return []

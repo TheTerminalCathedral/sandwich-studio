@@ -22,7 +22,9 @@ product checks both (`workorder.validate`); anything else rejects the result.
 1. **Prepare.** In the Studio (Work orders: operation, page, the note) or by the agent (`workorder.prepare operation=PANEL_REPAIR page=… note=…`).
 2. **Authorize.** The HUMAN reviews and authorizes it in the Studio. Preparing authorizes nothing.
 3. **Execute.** Codex starts it, makes the image, and submits it (`workorder.start`, `workorder.submit`, `workorder.validate`).
-4. **Accept.** The HUMAN accepts the result in the Studio. The image is copied into `assets/art/` as a candidate; no page changes.
+4. **Accept.** The HUMAN accepts the result in the Studio. The image is copied into `assets/art/` as a candidate; no page
+   changes yet. For these three work orders, accepting also lets Codex put that image on the page: the Studio says so
+   next to the Accept button, and the work order says so in its deliverable.
 5. **Use.** The agent previews the candidate on the page (`artwork.preview_replacement`) and puts it on the page with the
    work order: `artwork.replace … work_order=WO-…`. This is a new draft revision, with balloons and dialogue unchanged.
    It also writes the `ARTWORK_SUCCESSOR/v1` (`SUCCESSORS.md`):
@@ -34,16 +36,21 @@ product checks both (`workorder.validate`); anything else rejects the result.
    the image (`ART`) and its text (`RECEIPT`).
 
 A work order authorizes this replacement only when all of these hold:
-- the HUMAN authorized and accepted it;
-- it is an artwork work order of this page (the three above, or `ARTWORK_CANDIDATE_FOR_PAGE`);
+- its journal went through the HUMAN in the Studio, in order: prepared, reviewed, authorized, executing, result ready,
+  validated, accepted (the review, the authorization and the acceptance by the HUMAN, on the Studio's browser channel);
+- it is one of the three work orders above, for this page (an `ARTWORK_CANDIDATE_FOR_PAGE` order says that it is not
+  placed on the page, so it authorizes no replacement);
 - its accepted image is exactly the new artwork;
-- its repair source is exactly the artwork being replaced.
+- its repair source is exactly the artwork being replaced;
+- it was not used before on this page (after an undo, a new try needs a new work order).
 
 Otherwise the replacement is refused (`WORK_ORDER_DOES_NOT_AUTHORIZE_IT`). Nothing here selects, finalizes or approves a
 page.
 
 ## Limits of this version
 
+- Like every local record, the work order's journal is protected by checks, not by cryptography: a program running as
+  the user that rewrites a whole journal consistently cannot be told apart from the HUMAN's own.
 - Repair-source selection is the page's current artwork when the work order is prepared; choosing an earlier attempt as
   the source comes later.
 - Composition proposals, working-art acceptance as its own record, and batch preflight are not part of this version.

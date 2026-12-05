@@ -58,6 +58,22 @@ class ProductionWorkOrders(unittest.TestCase):
         run = agent(self.proj, 'run.create', page=P, label='hand repair')['run_id']; agent(self.proj, 'run.add_attempt', page=P, run=run, work_order=wid)
         roles = {f['file']: f['role'] for f in agent(self.proj, 'run.show', page=P, run=run)['attempts'][0]['files']}
         self.assertEqual((roles['result/fixed.png'], roles['result/REPAIR.md']), ('ART', 'RECEIPT'))
+        h = ws.read_json(st.page_dir(P) / 'draft/head.json'); agent(self.proj, 'lettering.undo', page=P, state_hash=h['hash'], revision=h['revision'])
+        p = agent(self.proj, 'artwork.preview_replacement', page=P, candidate=c)
+        self.assertIn('WORK_ORDER_ALREADY_USED', agent(self.proj, 'artwork.replace', ok=False, work_order=wid, page=P, candidate=c, state_hash=p['head'], revision=p['revision'], preview_digest=p['preview_digest']), 'one work order, one use')
+
+    def test_a_journal_that_did_not_go_through_the_human_authorizes_nothing(self):
+        fixed = picture(color=(30, 200, 60)); wid = self.run_order('PANEL_REPAIR', {'fixed.png': fixed, 'REPAIR.md': b'Panel 1 repaired.\n'})
+        self.human(wid, 'REJECT'); O = self.O(); evs = O.events(wid); prev = evs[-1]
+        from sandwich_studio import authoring
+        a = authoring.store_image(authoring.open_project(self.proj), fixed, 'PNG', 'art', 'forged.png')
+        from sandwich_studio import server
+        if server.LEASE is not None: server.LEASE.close(); server.LEASE = None
+        e = {'n': len(evs) + 1, 'state': 'ACCEPTED', 'actor': 'HUMAN', 'at': prev['at'], 'previous': prev['hash'], 'channel': 'HUMAN_LOCAL_BROWSER_SESSION', 'effect': {'artwork_candidate': a}}; e['hash'] = wo.digest(e)
+        (O.rec(wid) / 'events' / f"{e['n']:04d}.json").write_text(json.dumps(e), encoding='utf-8')  # written by hand after a HUMAN rejection
+        self.assertEqual(self.O().state(wid), 'ACCEPTED', 'the chain itself holds')
+        p = agent(self.proj, 'artwork.preview_replacement', page=P, candidate=a['path'])
+        self.assertIn('WORK_ORDER_DOES_NOT_AUTHORIZE_IT', agent(self.proj, 'artwork.replace', ok=False, work_order=wid, page=P, candidate=a['path'], state_hash=p['head'], revision=p['revision'], preview_digest=p['preview_digest']), 'a rejected order accepted by hand is no HUMAN acceptance')
 
 
 if __name__ == '__main__': unittest.main()

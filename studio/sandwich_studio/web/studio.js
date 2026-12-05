@@ -516,7 +516,7 @@ async function orders() {
       const actions = [];
       if (w.state === 'PREPARED') actions.push(b('Mark reviewed', 'REVIEW'));
       if (w.state === 'REVIEWED') { ph.placeholder = 'type: ' + d.phrases.authorize; actions.push(ph, b('Authorize', 'AUTHORIZE', {get confirmation() { return ph.value; }})); }
-      if (w.state === 'VALIDATED') { ph.placeholder = 'type: ' + d.phrases.accept; actions.push(ph, b('Accept as candidate', 'ACCEPT', {get confirmation() { return ph.value; }})); }
+      if (w.state === 'VALIDATED') { ph.placeholder = 'type: ' + d.phrases.accept; actions.push(ph, b('Accept as candidate', 'ACCEPT', {get confirmation() { return ph.value; }})); if (['PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION'].includes(w.order.operation)) actions.push(el('p', {class: 'muted'}, 'Accepting this result also lets Codex put the image on this page in a new working draft revision (lettering unchanged, undo returns the earlier artwork). It selects and approves nothing.')); }
       if (['PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED'].includes(w.state)) actions.push(reason, b('Reject', 'REJECT', {get reason() { return reason.value; }}));
       const task = el('div', {class: 'codex-task'});
       const copy = el('button', {class: 'wo-copy', onclick: async () => { try { const t = await get('/api/work-order/codex-task?id=' + encodeURIComponent(o.id));
