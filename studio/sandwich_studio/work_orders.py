@@ -29,7 +29,12 @@ STATES = ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VA
 OPERATIONS = {
     'PAGE_LETTERING_REVIEW_NOTES': {'needs_page': True, 'deliverable': 'NOTES.md: plain review notes on the page\'s latest saved preview (text only, no edits).'},
     'ARTWORK_CANDIDATE_FOR_PAGE': {'needs_page': True, 'deliverable': 'One PNG or JPEG artwork candidate for the page (a local file the HUMAN supplied or authorized). It is not placed on the page.'},
-    'STORY_HANDOFF_IMPORT': {'needs_page': False, 'deliverable': 'One story handoff package folder (SANDWICH_STORY_HANDOFF/v1, see STORY-HANDOFF.md). Accepting it only creates a story proposal.'}}
+    'STORY_HANDOFF_IMPORT': {'needs_page': False, 'deliverable': 'One story handoff package folder (SANDWICH_STORY_HANDOFF/v1, see STORY-HANDOFF.md). Accepting it only creates a story proposal.'},
+    # production work (WP06, docs/PRODUCTION-WORK-ORDERS.md): the image work is done by Codex with its own tools; the order says what, from which source
+    'PANEL_REPAIR': {'needs_page': True, 'needs_note': True, 'record': 'REPAIR.md', 'deliverable': 'The page artwork with the panel(s) named in the note repaired: one PNG or JPEG of exactly the pixel size of the bound page artwork, started from that artwork, plus REPAIR.md: which panels, what was repaired and how. Nothing else in the picture changes. It is not placed on the page.'},
+    'PAGE_REWORK': {'needs_page': True, 'needs_note': True, 'record': 'REWORK.md', 'deliverable': 'A reworked page artwork as the note asks: one PNG or JPEG of exactly the pixel size of the bound page artwork, plus REWORK.md: what was changed and why. It is not placed on the page.'},
+    'ARTWORK_NORMALIZATION': {'needs_page': True, 'needs_note': False, 'record': 'NORMALIZATION.md', 'deliverable': 'The bound page artwork normalized (colour, levels, panel borders as the note says), keeping every panel as drawn: one PNG or JPEG of exactly its pixel size, plus NORMALIZATION.md: what was normalized. It is not placed on the page.'}}
+PRODUCTION = ('PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION')
 AUTHORIZE_PHRASE = 'AUTHORIZE THIS WORK ORDER'
 ACCEPT_PHRASE = 'ACCEPT THIS RESULT AS A CANDIDATE'
 AGENT = {'start': ('AUTHORIZED', 'EXECUTING'), 'submit': ('EXECUTING', 'RESULT_READY')}
@@ -152,6 +157,7 @@ class Orders:
         need(operation in OPERATIONS, 'WORK_ORDER_OPERATION_UNKNOWN: ' + ', '.join(OPERATIONS)); spec = OPERATIONS[operation]
         need(bool(page) == spec['needs_page'], 'WORK_ORDER_PAGE_SCOPE_INVALID')
         need(note is None or (isinstance(note, str) and len(note) <= 2000 and story_mod.text_ok(note, 2000, True)), 'WORK_ORDER_NOTE_INVALID')
+        need(not spec.get('needs_note') or (note and note.strip()), 'WORK_ORDER_NOTE_REQUIRED: say what is to be repaired or reworked (for example the panel and the problem)')
         cur = story_mod.Store(self.w.root).current() if (self.w.root / 'sources/story/proposals').is_dir() else None
         source = {'story_version': cur['version_id'] if cur else None}; inputs = []
         if page:
@@ -260,6 +266,20 @@ def check_result(o, r, w):
         try: authoring.upright(authoring.read_image(r / files[0])[0])
         except authoring.AuthoringError as ex: return [said(ex)]
         return []
+    if op in PRODUCTION:
+        rec = OPERATIONS[op]['record']; imgs = [f for f in files if f.lower().endswith(('.png', '.jpg', '.jpeg'))]
+        if len(imgs) != 1 or sorted(files) != sorted(imgs + [rec]): return [f'RESULT_MUST_BE_ONE_PNG_OR_JPEG_AND_{rec.replace(".", "_").upper()}']
+        b = (r / rec).read_bytes()
+        try: t = b.decode('utf-8')
+        except UnicodeDecodeError: return [f'{rec}_NOT_UTF8']
+        if len(b) > 65536 or not t.strip(): return [f'{rec}_EMPTY_OR_TOO_LARGE']
+        if story_mod.EXTERNAL.search(t): return [f'{rec}_EXTERNAL_REFERENCE']
+        try:
+            data, _, size = authoring.read_image(r / imgs[0]); authoring.upright(data)
+            src = authoring.read_image(w.path(o['inputs'][0]['path'], 'page artwork'))[2]
+        except authoring.AuthoringError as ex: return [said(ex)]
+        if tuple(size) != tuple(src): return [f'RESULT_SIZE_DIFFERS: {size[0]}x{size[1]}, the bound page artwork is {src[0]}x{src[1]}']
+        return []
     if op == 'STORY_HANDOFF_IMPORT':
         try: story_mod.read_package(r)
         except story_mod.StoryError as ex: return [said(ex)]
@@ -279,6 +299,9 @@ def accept_effect(o, r, w, expected=None):
     if o['operation'] == 'ARTWORK_CANDIDATE_FOR_PAGE':
         (name, b), = data.items(); d, fmt, size = authoring.read_image_bytes(b); a = authoring.store_image(w, d, fmt, 'art', f'{o["id"]}/{name}')
         return {'artwork_candidate': a, 'note': 'copied into assets/art as a candidate; no page was changed'}
+    if o['operation'] in PRODUCTION:
+        (name, b), = [(k, v) for k, v in data.items() if k.lower().endswith(('.png', '.jpg', '.jpeg'))]; d, fmt, size = authoring.read_image_bytes(b); a = authoring.store_image(w, d, fmt, 'art', f'{o["id"]}/{name}')
+        return {'artwork_candidate': a, 'source_artwork_sha256': o['source']['artwork_sha256'], 'note': 'copied into assets/art as a candidate; no page was changed. Using it on the page is artwork.replace with this work order.'}
     if o['operation'] == 'STORY_HANDOFF_IMPORT':
         with tempfile.TemporaryDirectory(prefix='sandwich-accept-') as tmp:
             for rel, b in data.items(): (Path(tmp) / rel).parent.mkdir(parents=True, exist_ok=True); (Path(tmp) / rel).write_bytes(b)

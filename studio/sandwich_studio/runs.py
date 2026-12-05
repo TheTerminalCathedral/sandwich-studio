@@ -124,7 +124,7 @@ class Runs:
             files.append(('RECEIPT', 'work-order/RESULT.json', (st.rec(wid) / 'RESULT.json').read_bytes(), {}))
             for rel, h in sorted(res['files'].items()):
                 data = st.result_file(wid, rel).read_bytes(); need(ic.sha(data) == h, 'RESULT_FILES_CHANGED_AFTER_SUBMISSION')
-                role = 'ART' if rel.lower().endswith(('.png', '.jpg', '.jpeg')) else 'REVIEW' if o['operation'] == 'PAGE_LETTERING_REVIEW_NOTES' else 'OTHER'
+                role = 'ART' if rel.lower().endswith(('.png', '.jpg', '.jpeg')) else 'REVIEW' if o['operation'] == 'PAGE_LETTERING_REVIEW_NOTES' else 'RECEIPT' if o['operation'] in wo.PRODUCTION else 'OTHER'  # a repair's REPAIR.md says what was done
                 files.append((role, 'result/' + rel, data, {}))
         if note is not None: ic.text(note, 'note', 4000)
         return self._attempt(page, rid, files, actor, {'work_order': {'id': wid, 'operation': o['operation'], 'state': state}, **({'note': note} if note else {})})

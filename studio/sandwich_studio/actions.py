@@ -599,12 +599,12 @@ def _aprev(c, page, candidate):
     return dict(p, before_image=before(), after_image=shot('after', p['candidate']), before_artwork=p['current']['path'], after_artwork=p['candidate'], note='Look at both. The check cannot judge whether the balloons fit the new drawing.')
 
 
-@op('artwork.replace', EDIT, 'Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. With authorization (a document whose CURRENT version the HUMAN appointed and that names the page and both artworks) it also writes the artwork successor; without, none.', ['Replace artwork: apply'], page='text*', candidate='text*', state_hash='text*', revision='int*', preview_digest='text*', authorization='text')
-def _arep(c, page, candidate, state_hash, revision, preview_digest, authorization=None):
+@op('artwork.replace', EDIT, 'Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. With authorization (a document whose CURRENT version the HUMAN appointed and that names the page and both artworks) or work_order (an artwork work order of the page that the HUMAN authorized and accepted, with this candidate as its result) it also writes the artwork successor; without, none.', ['Replace artwork: apply'], page='text*', candidate='text*', state_hash='text*', revision='int*', preview_digest='text*', authorization='text', work_order='text')
+def _arep(c, page, candidate, state_hash, revision, preview_digest, authorization=None, work_order=None):
     from . import artwork
     if c.studio: c.studio.require_no_editor()
     return artwork.apply(c.w, page, {'candidate': candidate, 'expected_state_hash': state_hash, 'expected_revision': revision, 'preview_digest': preview_digest, 'confirmation': artwork.PHRASE}, c.node,
-                         {'actor': 'AGENT', 'property': 'registration.source', 'channel': 'AGENT_ACTION_LAYER', 'claimed_human_instruction': c.instruction, 'instruction_verified': False, **({'authorization': authorization} if authorization else {})})
+                         {'actor': 'AGENT', 'property': 'registration.source', 'channel': 'AGENT_ACTION_LAYER', 'claimed_human_instruction': c.instruction, 'instruction_verified': False, **({'authorization': authorization} if authorization else {}), **({'work_order': work_order} if work_order else {})})
 
 
 # ---- lettering ------------------------------------------------------------------------------------------------------------------
