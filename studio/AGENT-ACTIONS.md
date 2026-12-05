@@ -135,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `artwork.replace` | Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. With authorization (a document whose CURRENT version the HUMAN appointed and that names the page and both artworks) it also writes the artwork successor; without, none. | page*, candidate*, state_hash*, revision*, preview_digest*, authorization |
+| `artwork.replace` | Use the previewed artwork in a new draft revision; balloons and dialogue stay identical. With authorization (a document whose CURRENT version the HUMAN appointed and that names the page and both artworks) or work_order (an artwork work order of the page that the HUMAN authorized and accepted, with this candidate as its result) it also writes the artwork successor; without, none. | page*, candidate*, state_hash*, revision*, preview_digest*, authorization, work_order |
 | `document.link_page` | Record which scene-script version a page's dialogue came from (every dialogue line must be in it), so script changes show which pages they affect. | page*, document*, version_id* |
 | `editor.close` | Close the lettering editor (every edit is already saved). | - |
 | `editor.open` | Open the lettering editor for a page so the HUMAN can look and edit. | page* |

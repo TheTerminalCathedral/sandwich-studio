@@ -30,6 +30,11 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **Production work orders** (`studio/docs/PRODUCTION-WORK-ORDERS.md`): `PANEL_REPAIR`, `PAGE_REWORK` and
+  `ARTWORK_NORMALIZATION`, carried out by Codex under a work order the HUMAN authorized. The result is one image of the
+  page artwork's exact size plus a text of what was done, checked by the product. After the HUMAN accepts it,
+  `artwork.replace work_order=…` puts it on the page and records the artwork successor with the HUMAN's acceptance, and
+  `run.add_attempt` archives the try. The Studio's Work orders view has a note field for the request.
 - **CANON store** (`studio/docs/DOCUMENTS.md`): CANON documents by category (STORY, CHARACTERS, SYSTEMS, WORLD,
   VISUAL), versioned with HUMAN appointment like every document; import keeps the bytes and imported labels
   (`document.create category=…`, `document.list category=…`, `document list --category`).

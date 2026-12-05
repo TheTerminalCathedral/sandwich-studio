@@ -19,7 +19,7 @@ dialogue, from a HUMAN authorization document. It writes records only:
   no HUMAN acceptance and writes none."""
 import hashlib, json, re
 from pathlib import Path
-from sandwich_lettering import dialogue_extensions as dx, safe_files
+from sandwich_lettering import dialogue_extensions as dx, safe_files, draft_store
 from sandwich_lettering.english import said
 from . import documents, workspace as ws
 
@@ -202,18 +202,42 @@ def for_replacement(w, page, previous, new_state, check, decision, provenance):
     A replacement an agent carries out is accepted by a HUMAN authorization it names (provenance 'authorization': a
     document whose CURRENT version the HUMAN appointed and that names the page and both artworks); that version is the
     successor's acceptance, and the agent is recorded as the one who carried it out. An agent's replacement without one
-    writes no successor (None); an authorization that does not fit refuses the replacement."""
-    d, _, base, _ = _page(w, page); art = new_state['registration']['source']; auth = about = None
+    writes no successor (None); an authorization that does not fit refuses the replacement. A work order the HUMAN
+    authorized and accepted (provenance 'work_order') is such an authorization too: see work_order_acceptance."""
+    d, _, base, _ = _page(w, page); art = new_state['registration']['source']; auth = about = None; more = []
     if provenance.get('actor') != 'HUMAN':
-        if not provenance.get('authorization'): return None
-        auth, about = authorization(w, provenance['authorization'], page, names=[previous['sha256'], art['sha256']], ordered=True)
+        need(not (provenance.get('authorization') and provenance.get('work_order')), 'AUTHORIZATION_AMBIGUOUS: name an order document or a work order, not both')
+        if provenance.get('work_order'): auth, about, more = work_order_acceptance(w, provenance['work_order'], page, previous, art)
+        elif provenance.get('authorization'): auth, about = authorization(w, provenance['authorization'], page, names=[previous['sha256'], art['sha256']], ordered=True)
+        else: return None
     acc = put(w, 'ARTWORK_ACCEPTANCE', {'schema': ACCEPTANCE, 'page': page, 'decision': decision, 'phrase': check['phrase'], 'from': previous, 'to': art,
                                         'actor': provenance.get('actor'), 'channel': provenance.get('channel'), 'preview_digest': check['preview_digest'],
                                         **({'carried_out_by': 'AGENT', 'authorization': auth, 'authorization_document': about} if auth else {}),
                                         **({'claimed_human_instruction': provenance['claimed_human_instruction']} if 'claimed_human_instruction' in provenance else {})})
     ev = put(w, 'ARTWORK_CHECK', {'schema': EVIDENCE, 'page': page, 'check': {k: v for k, v in check.items() if k not in ('svg', 'phrase')}})
-    rec = successor_record(art, previous['sha256'], auth or acc, [ev] + ([acc] if auth else []), None, [r['id'] for r in new_state.get('regions', []) if isinstance(r, dict) and 'id' in r], about)
+    rec = successor_record(art, previous['sha256'], auth or acc, [ev] + ([acc] if auth else []) + more, None, [r['id'] for r in new_state.get('regions', []) if isinstance(r, dict) and 'id' in r], about)
     return _check_successor(w, d, base, art, rec)['record']
+
+
+def work_order_acceptance(w, wid, page, previous, art):
+    """A work order as the HUMAN authorization of an agent's replacement: an artwork work order of this page that the
+    HUMAN authorized and accepted in the Studio, whose accepted image is exactly the new artwork and whose bound source is
+    exactly the artwork it replaces (the repair source). Returns (the HUMAN's acceptance event, what it is, evidence)."""
+    from . import work_orders as wo
+    st = wo.Orders(w); o = st.order(wid); ev = st.events(wid)
+    need(o['operation'] in wo.PRODUCTION and o['scope'].get('page') == page, f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} is no repair, rework or normalization work order of {page} (accepting one of those says that Codex may put its image on the page)')
+    flow = [e['state'] for e in ev]; human = {'REVIEWED', 'AUTHORIZED', 'ACCEPTED'}
+    need(flow == ['PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'ACCEPTED'] and all(e.get('actor') == 'HUMAN' and e.get('channel') == 'HUMAN_LOCAL_BROWSER_SESSION' for e in ev if e['state'] in human),
+         f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} was not reviewed, authorized and accepted by the HUMAN in the Studio, in that order')
+    need(all(e.get('order_sha256') == o['order_sha256'] for e in ev if e['state'] in human), f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} is not the work order the HUMAN reviewed, authorized and accepted')
+    acc = ev[-1]
+    for x in draft_store.history(w.page_dir(page) / 'draft'):
+        need((x.get('provenance') or {}).get('work_order') != wid, f'WORK_ORDER_ALREADY_USED: {wid} already put its image on {page}; a new try needs a new work order')
+    need(((acc.get('effect') or {}).get('artwork_candidate') or {}).get('sha256') == art['sha256'], f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: the artwork {wid} accepted is not this one')
+    need(o['source'].get('artwork_sha256') == previous['sha256'], f'WORK_ORDER_DOES_NOT_AUTHORIZE_IT: {wid} started from another artwork than the one it would replace')
+    rec = st.rec(wid); rel = lambda p: p.relative_to(w.root).as_posix(); f = rec / 'events' / f"{acc['n']:04d}.json"
+    ref = lambda p: {'path': rel(p), 'sha256': sha(p.read_bytes())}
+    return ref(f), {'work_order': wid, 'operation': o['operation'], 'accepted_event': acc['n']}, [ref(rec / 'WORK_ORDER.json')] + ([ref(rec / 'RESULT.json')] if (rec / 'RESULT.json').is_file() else [])
 
 
 def listing(w):
@@ -227,7 +251,7 @@ def listing(w):
                 data = p.read_bytes(); ok = not safe_files.is_link(p) and sha(data) == h; r = json.loads(data) if ok else {}
             except (OSError, ValueError): ok, r = False, {}
             about = r.get('authorization_document') or r.get('acceptance_document'); still = None
-            if isinstance(about, dict):
+            if isinstance(about, dict) and 'document' in about:
                 try: cur = documents.Store(w.root).current(about.get('document')); still = bool(cur and cur.get('by') == 'HUMAN_DECISION' and cur.get('version_id') == about.get('version_id'))
                 except ValueError: still = False
             out.append({'path': rel, 'kind': kind, 'intact': ok, **({'authorization_still_current': still} if still is not None else {}), **({k: r.get(k) for k in ('schema', 'page', 'parent_source_sha256', 'source_sha256', 'changes', 'retained_regions') if k in r}),

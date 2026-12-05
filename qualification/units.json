@@ -59,6 +59,7 @@
   "test_independence": 8,
   "test_masters": 30,
   "test_panel_borders": 15,
+  "test_production_work_orders": 60,
   "test_providers": 1,
   "test_reliability.Metadata": 436,
   "test_reliability.Saves": 216,

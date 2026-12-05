@@ -60,6 +60,10 @@ An entry file for `extension.create` and `successor.create_dialogue` is a JSON l
   acceptance, and the replacement's own record (the agent, its claimed instruction, the preview) is kept as evidence with
   `carried_out_by: AGENT`. An authorization that does not hold refuses the replacement. Without one, an agent's
   replacement is a draft edit on its claimed instruction and writes no successor.
+- **A replacement under a work order** (`artwork.replace work_order=WO-…`): an artwork work order of the page that the
+  HUMAN authorized and accepted, whose accepted image is the new artwork and whose bound source is the artwork it
+  replaces, is the HUMAN authorization. Its `ACCEPTED` event is the successor's acceptance
+  (`PRODUCTION-WORK-ORDERS.md`).
 - **Written once.** A record that exists is never changed or removed. A record whose check fails is removed only when
   the same call wrote it. A replacement that fails after its records were written leaves them unused; they appoint
   nothing.

@@ -98,7 +98,10 @@ Imported originals are read once and never modified. The page's balloons start a
 
 Operations: `PAGE_LETTERING_REVIEW_NOTES` (result: exactly `NOTES.md`), `ARTWORK_CANDIDATE_FOR_PAGE` (one PNG/JPEG;
 accepting copies it into `assets/art/`, no page changes), `STORY_HANDOFF_IMPORT` (one package folder; accepting
-creates a proposal only). Review, authorize, reject and accept are HUMAN actions in the Studio (Work orders view).
+creates a proposal only), and the production work orders `PANEL_REPAIR`, `PAGE_REWORK`, `ARTWORK_NORMALIZATION` (one
+PNG/JPEG of the page artwork's exact pixel size plus a text of what was done, named after the operation; accepting copies
+the image into `assets/art/`; `artwork.replace work_order=ID` then puts it on the page and records the artwork successor,
+see `docs/PRODUCTION-WORK-ORDERS.md`). Review, authorize, reject and accept are HUMAN actions in the Studio (Work orders view).
 Work-order commands do not need the lease. The agent's result goes only into `work-orders/<ID>/result/`; the product
 itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 
