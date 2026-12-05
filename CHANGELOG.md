@@ -30,6 +30,11 @@ were private beta candidates/pre-releases kept for historical provenance.
     followed. It must be a relative path and may never be inside the parts the Studio reads (`entries`, `story_source`);
     every other undeclared reference is still refused.
 
+- **Composition proposals and working-art acceptance** (`studio/docs/PAGE-PREPARATION.md`): the work order
+  `COMPOSITION_PROPOSAL` has Codex propose a page layout (a sketch and its panel boxes, as many as the page map row);
+  the HUMAN's acceptance approves it, and the image work order for the page then draws to it. `page.add work_order=`
+  makes the new page from the working art the HUMAN accepted, takes the panels from the approved composition, and
+  records the work order, the HUMAN's acceptance event and the composition with the page.
 - **Page direction and next-page preparation** (`studio/docs/PAGE-PREPARATION.md`): page direction packs as
   versioned `PAGE_DIRECTION` documents whose page sections direct pages once the HUMAN appoints them;
   `page.prepare_next` (and **Check preparation** in the Work orders view) shows what a book page would be drawn from,

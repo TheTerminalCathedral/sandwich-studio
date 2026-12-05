@@ -36,7 +36,7 @@ def main(argv):
     pg = sub.add_parser('page', help='pages').add_subparsers(dest='sub', required=True)
     x = pg.add_parser('add', help='new page from artwork + dialogue of the appointed story')
     x.add_argument('--project', required=True); x.add_argument('--page', required=True); x.add_argument('--title', required=True)
-    g = x.add_mutually_exclusive_group(required=True); g.add_argument('--art'); g.add_argument('--art-asset')
+    g = x.add_mutually_exclusive_group(required=True); g.add_argument('--art'); g.add_argument('--art-asset'); g.add_argument('--work-order', help='an accepted PAGE_ARTWORK_FROM_DIRECTION work order for this page')
     x.add_argument('--panels', help='x,y,w,h;x,y,w,h in artwork pixels (default: one panel = whole artwork)')
     g2 = x.add_mutually_exclusive_group(required=True); g2.add_argument('--dialogue', help='comma-separated story dialogue ids'); g2.add_argument('--from-plan', action='store_true')
     x.add_argument('--assign', help='DIALOGUE_ID=P2,... (default: all in P1)')
@@ -172,7 +172,7 @@ def run(a):
         from . import documents; return documents.run(a)
     if a.cmd == 'history':
         from . import history; return history.run(a)
-    if a.cmd == 'page': return authoring.add_page(a.project, a.page, a.title, art=a.art, art_asset=a.art_asset, panels=a.panels, dialogue=a.dialogue, from_plan=a.from_plan, assign=a.assign)
+    if a.cmd == 'page': return authoring.add_page(a.project, a.page, a.title, art=a.art, art_asset=a.art_asset, panels=a.panels, dialogue=a.dialogue, from_plan=a.from_plan, assign=a.assign, work_order=a.work_order)
     if a.cmd == 'work-order':
         w = ws.Workspace(a.project); o = work_orders.Orders(w)
         if a.sub == 'prepare': return o.prepare(a.operation, a.page, a.note, actor='CLI_AGENT', language=a.language, book_page=a.book_page)

@@ -315,10 +315,10 @@ def _prep(c, page, state_hash, revision):
     v = c.A.prepare(page, state_hash, revision); return {'version_id': v['version_id'], 'blockers': v['checks']['blockers'], 'warnings': v['checks']['warnings'], 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png", 'next': 'decision.request kind=PAGE_SELECT; the HUMAN then sees before and after in the Studio and decides there'}
 
 
-@op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text')
-def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogue=None, panels=None, assign=None):
+@op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story. With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text', work_order='text')
+def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogue=None, panels=None, assign=None, work_order=None):
     from . import authoring
-    with authoring.held(c.w.root): r = authoring.add_page(c.w.root, page, title, art=art_file, art_asset=art_asset, panels=panels, dialogue=dialogue, from_plan=from_plan, assign=assign)
+    with authoring.held(c.w.root): r = authoring.add_page(c.w.root, page, title, art=art_file, art_asset=art_asset, panels=panels, dialogue=dialogue, from_plan=from_plan, assign=assign, work_order=work_order)
     try: c.reload()
     except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
     return r
@@ -452,7 +452,7 @@ def _asucc_create(c, page, parent_sha256, authorization, extension=None):
     with authoring.held(c.w.root): return successors.create_artwork_successor(c.w, page, parent_sha256.upper(), authorization, extension=_record_ref(c, extension) if extension else None)
 
 
-@op('page.prepare_next', READ, 'What a book page (the next one when none is given) would be drawn from: the appointed page map row, the appointed page direction section, the previous page; blockers and warnings. Writes nothing.', ['Check preparation'], book_page='int')
+@op('page.prepare_next', READ, 'What a book page (the next one when none is given) would be drawn from: the appointed page map row, the appointed page direction section, the previous page; blockers and warnings; and the composition the HUMAN approved for it, if any. Writes nothing.', ['Check preparation'], book_page='int')
 def _prep_next(c, book_page=None):
     from . import production
     return production.prepare(c.w, book_page)
@@ -704,7 +704,7 @@ def _wr(c, id, path):
     f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
 
 
-@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION takes book_page instead of page.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int')
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int')
 def _wp(c, operation, page=None, note=None, language=None, book_page=None):
     need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
     return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page)

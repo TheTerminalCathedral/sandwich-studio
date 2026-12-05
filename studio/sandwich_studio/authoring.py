@@ -154,7 +154,17 @@ def _panels(spec, size):
     need(len(out) <= 12, 'TOO_MANY_PANELS'); return out
 
 
-def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialogue=None, from_plan=False, assign=None, python=None):
+def _scaled(comp, size):
+    """The approved composition's panel boxes, from sketch pixels to artwork pixels (as a panels spec)."""
+    (sw, sh), (W, H) = comp['size'], size; out = []
+    for p in comp['panels']:
+        x, y, bw, bh = p['box']; w_, h_ = max(40, round(bw * W / sw)), max(40, round(bh * H / sh))  # a panel is at least 40 px: a small box grows, inside the artwork
+        need(w_ <= W and h_ <= H, f'COMPOSITION_DOES_NOT_FIT_ARTWORK: the artwork is {W}x{H}'); x0, y0 = min(round(x * W / sw), W - w_), min(round(y * H / sh), H - h_)
+        out.append(f'{x0},{y0},{w_},{h_}')
+    return ';'.join(out)
+
+
+def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialogue=None, from_plan=False, assign=None, python=None, work_order=None):
     w = open_project(root); need(ws.PAGE_ID.match(page_id or '') is not None, 'PAGE_ID_INVALID'); need(page_id not in w.config['pages'], 'PAGE_EXISTS: never overwritten')
     need(isinstance(title, str) and title.strip() and len(title) <= 120, 'PAGE_TITLE_INVALID')
     cur = Store(w.root).current(); need(cur is not None, 'NO_APPOINTED_STORY_SOURCE: confirm a story handoff in the Studio first')
@@ -165,11 +175,29 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
         ids = list(plan.get('dialogue', []))
     else: ids = [x for x in (dialogue or '').split(',') if x]
     need(ids and len(ids) == len(set(ids)) and len(ids) <= 40, 'PAGE_DIALOGUE_SELECTION_INVALID'); need(all(i in idx for i in ids), 'PAGE_DIALOGUE_NOT_IN_APPOINTED_STORY')
+    prov = comp = None
+    if work_order:  # the working art the HUMAN accepted (ART-016): an image work order for exactly this new page
+        from . import work_orders as wo
+        need(art is None and art_asset is None, 'GIVE_EITHER_ART_OR_ART_ASSET_OR_WORK_ORDER')
+        st = wo.Orders(w); o, ev, acc = st.human_accepted(work_order, (wo.FROM_DIRECTION,)); eff = acc.get('effect') or {}
+        need(page_id == o['scope'].get('new_page'), f"WORK_ORDER_IS_FOR_ANOTHER_PAGE: {work_order} drew book page {o['scope'].get('book_page')} as {o['scope'].get('new_page')}")
+        need(isinstance(eff.get('artwork_candidate'), dict), f'WORK_ORDER_HAS_NO_ARTWORK: {work_order}'); art_asset = eff['artwork_candidate']['path']
+        if o['source'].get('composition'):
+            comp = st.human_accepted(o['source']['composition'], (wo.COMPOSITION,))[2]['effect']['composition']
+            need(comp.get('book_page') == o['scope'].get('book_page'), f"COMPOSITION_IS_FOR_ANOTHER_PAGE: {o['source']['composition']}")
+        evf = st.rec(work_order) / 'events' / f"{acc['n']:04d}.json"
+        prov = {'work_order': work_order, 'operation': o['operation'], 'order_sha256': o['order_sha256'], 'accepted_event': {'path': evf.relative_to(w.root).as_posix(), 'sha256': sha(evf.read_bytes())},
+                'book_page': o['scope']['book_page'], 'preparation_sha256': o['source'].get('preparation_sha256'), 'composition': o['source'].get('composition'),
+                'note': 'Working art the HUMAN accepted in the Studio (its work order and acceptance event); not SELECTED, not FINAL.'}
     need((art is None) != (art_asset is None), 'GIVE_EITHER_ART_OR_ART_ASSET')
     if art: data, fmt, size = read_image(art); a = store_image(w, data, fmt, 'art', art)
     else:
         p = w.path(art_asset, 'artwork asset'); need(p.is_file(), 'ART_ASSET_MISSING'); data, fmt, size = read_image(p); upright(data); a = {'path': art_asset, 'sha256': sha(data)}
         need(Path(art_asset).name.startswith(a['sha256']), 'ART_ASSET_NAME_NOT_CONTENT_ADDRESSED')
+    if prov:
+        need(a['sha256'] == eff['artwork_candidate']['sha256'], f'WORK_ORDER_ARTWORK_CHANGED: the artwork {work_order} accepted is not in its place')
+        prov['panels_from'] = 'GIVEN' if panels else 'APPROVED_COMPOSITION' if comp else 'WHOLE_ARTWORK'
+        if comp and not panels: panels = _scaled(comp, size)
     boxes = _panels(panels, size); amap = {}
     for part in (assign or '').split(','):
         if part:
@@ -184,6 +212,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
            'source_to_trim_pt': {'mode': 'UNIFORM_CONTAIN_NO_STRETCH', 'scale': [s, s], 'translation': [round(ox, 4), round(oy, 4)], 'crop': None, 'aspect_correction': 1},
            'production': {'trim_pt': PAGE_FORMAT['trim_pt'], 'bleed_pt': PAGE_FORMAT['bleed_pt'], 'dpi': PAGE_FORMAT['dpi'], 'format': PAGE_FORMAT['id']},
            'panels': {k: {'source_bounds': b, 'dimensions_pt': [b[2] * s, b[3] * s], 'origin_bleed_pt': [ox + b[0] * s, oy + b[1] * s]} for k, b in boxes.items()}}
+    if prov: reg['provenance'] = prov
     regions, balloons, entries, src_entries = [], [], [], []
     per_panel = {}
     for n, did in enumerate(ids, 1):
