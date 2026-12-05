@@ -98,13 +98,16 @@ available is marked.
 | **FINAL** | a separate decision on a SELECTED page | you only |
 | **Work order** | a bounded task for Codex: prepared, reviewed, authorized, executed, validated, accepted or rejected | you authorize and accept; Codex executes |
 
-A passing check means *well formed*. It never means *approved*.
+A passing check means *well formed*. It never means *approved*. And a failed creative check never means *refused*:
+every finding about how a page looks is advice, and you may approve the page anyway. The record then says you accepted
+those findings; it never says they were fixed. Only technical, security and authorization checks can stop you.
 
 ## 5. What the Studio does not automate
 
 - It never approves, selects or finalizes a page by itself, and no Codex command can.
 - It never confirms a story source or accepts a Codex result by itself.
-- It does not generate images, publish anything, or contact online services while it runs.
+- It does not generate images itself, publish anything, or contact online services while it runs. Images are made by
+  Codex with its own tools, only under a work order you authorized and accept (see `docs/IMAGE-METHOD.md`).
 - It does not invent story content: missing parts stay missing until you add them.
 - The local approval channel is a browser session on your computer, **not proof of who you are**. Use the Studio on
   a computer you control (`SECURITY.md`).

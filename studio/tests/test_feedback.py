@@ -177,7 +177,7 @@ class Feedback(unittest.TestCase):
                   'A security problem never goes into a public issue or comment', '`UNVERIFIED`', 'duplicate', '--comment',
                   'feedback check --draft <file> --title "<title>" --project <comic>', 'submit exactly that title and that file',
                   'nothing else: no other comments, labels, pushes, branches, pull requests, merges, releases or other repositories, and no change to a comic or an approval.',
-                  'Reporting a problem never authorizes fixing it.', 'no image generation, no credentials.', 'Never** appoint a story source', 'no publishing comic material',
+                  'Reporting a problem never authorizes fixing it.', 'no image generation except the image work of a work order the HUMAN authorized (see `docs/IMAGE-METHOD.md`), no credentials.', 'Never** appoint a story source', 'no publishing comic material',
                   'They are public and appear under your GitHub account.', 'keep drafts, and only the HUMAN reopens the question.', '"human_may_allow": true',
                   'The first time in a conversation, say that the permission is ON, its date, and the GitHub account you submit as.',
                   'use your own approval prompt to write exactly that one file', 'A first line that is neither ON nor OFF counts as OFF.'):

@@ -189,7 +189,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. | operation*, page, note, language, book_page |
+| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result. See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region |
 | `workorder.start` | Start a HUMAN-authorized work order. | id* |
 | `workorder.submit` | Submit the result file or folder (write it to cache/agent-results/<id>/ in the project first). | id*, result* |
 | `workorder.validate` | Let the product check the submitted result. | id* |
@@ -234,7 +234,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Pages | production runs: the tries at a page with their art, receipts, work orders, QA and reviews (`docs/RUNS.md`); keep earlier runs as read-only history | `run.list`, `run.show`, `run.create`, `run.add_attempt`, `run.import_check`, `run.import` | agent (read only for both); an imported HUMAN approval is evidence, not a decision |
 | Pages | the next page: what Codex draws a book page from (appointed page map row, appointed page direction section, previous page, approved composition), a composition proposal and an image work order for it, and the page made from the accepted working art (`docs/PAGE-PREPARATION.md`) | `page.prepare_next`, `direction.list`, `workorder.prepare operation=COMPOSITION_PROPOSAL`, `workorder.prepare operation=PAGE_ARTWORK_FROM_DIRECTION`, `page.add work_order=` | both; only the HUMAN appoints the map and the direction, and authorizes and accepts the work orders (accepting a composition approves it; accepting the image accepts the working art) |
 | History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
-| Work orders | Prepare, with result language | `workorder.prepare` | both |
+| Work orders | Prepare, with result language; for image work orders the cast, the reference limit and a repair region (`docs/IMAGE-METHOD.md`) | `workorder.prepare` | both |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
 | Work orders | Mark reviewed, Authorize, Accept, Reject | `decision.request` | HUMAN decides; agent asks |
 | Decisions | look | `decision.list`, `decision.show`, `decision.kinds` | both |

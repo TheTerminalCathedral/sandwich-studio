@@ -39,6 +39,15 @@ part of or an official version of AI Madpakken, and it is not endorsed by that p
 | **Codex (Layer 2 / DID)** | executes bounded operations: install, validate, import, build pages from your artwork, carry out authorized work orders |
 | **Sandwich Studio** | organizes the project and its history, and is where you review and decide |
 
+### Who decides: you have the final creative authority
+
+The Studio never vetoes a creative decision of yours. Everything it finds about a page (balloons that collide, a
+balloon over a protected face, text that does not fit, a balloon outside its panel, a long tail) is advice: it detects,
+explains, highlights and suggests a fix, and you may approve the page anyway. An approval with open findings asks you
+to confirm that you saw them, and the record keeps them as accepted by you, never as fixed. Only technical problems
+(the page cannot be drawn as it is saved), security and the rules about who may decide what can stop an action. No
+agent can acknowledge a finding or approve for you.
+
 Read `HUMAN-SANDWICH.md` (one page: the roles and what you control). `WORKFLOW.md` walks from an idea to a reviewed page.
 
 ## How to start
@@ -79,7 +88,7 @@ The Studio opens on **Start** for a new comic; it walks you through these steps.
 | New in 0.5.0, tested only automatically | the first page (create or continue a comic), backup and restore, bringing in a comic from another folder, the handoff package, Start Layer 1, Continue with new AI chats. Tested with simulated people and a stand-in for Codex, not with a real person or real Codex |
 | Designed for, not yet verified | a real Codex session using this version's agent operations (tested with a deterministic stand-in; one real Codex work order was done with 0.2.0) |
 | Not verified | moving a comic to another PC: tested only between separate folders on one PC |
-| Not available | image generation, other page formats, macOS / Linux qualification |
+| Not available | image generation inside the Studio (Codex makes images under work orders you authorize), other page formats, macOS / Linux qualification |
 | Not done | a usability study with real users (browser flows were tested by automated, synthetic test actions) |
 
 ## Your content is yours

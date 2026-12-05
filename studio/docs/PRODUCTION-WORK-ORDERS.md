@@ -47,10 +47,18 @@ A work order authorizes this replacement only when all of these hold:
 Otherwise the replacement is refused (`WORK_ORDER_DOES_NOT_AUTHORIZE_IT`). Nothing here selects, finalizes or approves a
 page.
 
+## References and regions
+
+How the image work itself is done (references in their roles, the image tool's limit, the least destructive repair) is
+in IMAGE-METHOD.md. A repair or rework can name a `cast` (the characters in the region, whose identity files Codex
+gets) and a `reference_limit`; without a cast it has no reference images. `PANEL_REPAIR region=x,y,w,h` or `region=P3`
+bounds a repair: on acceptance only the region is taken from the result, into a copy of the bound artwork, and the
+acceptance records how much the result had changed outside it.
+
 ## Limits of this version
 
 - Like every local record, the work order's journal is protected by checks, not by cryptography: a program running as
   the user that rewrites a whole journal consistently cannot be told apart from the HUMAN's own.
 - Repair-source selection is the page's current artwork when the work order is prepared; choosing an earlier attempt as
   the source comes later.
-- Composition proposals, working-art acceptance as its own record, and batch preflight are not part of this version.
+- Batch preflight is not part of this version (composition proposals and working-art acceptance: PAGE-PREPARATION.md).

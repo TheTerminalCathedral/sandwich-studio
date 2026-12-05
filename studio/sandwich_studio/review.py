@@ -21,6 +21,17 @@ def research(f):
     d = f.get('detail'); return f.get('level') != 'HARD_INVALID' and isinstance(d, dict) and d.get('classification') == RESEARCH
 
 
+TECHNICAL = ('UNSUPPORTED_STATE_FEATURE',)  # the page cannot be drawn as it is saved: integrity, not taste
+
+
+def advisory(checks):
+    """The HUMAN has the final creative authority: only a technical finding blocks an approval. Every creative finding,
+    HARD ones included (collisions, protected regions, panel bounds, text overflow), is shown, explained and must be
+    acknowledged by the HUMAN, who may approve anyway; it stays in the record as acknowledged, never as resolved."""
+    b = list(checks.get('blockers', [])); tech = [f for f in b if f.get('code') in TECHNICAL]
+    return dict(checks, blockers=tech, warnings=[f for f in b if f.get('code') not in TECHNICAL] + list(checks.get('warnings', [])))
+
+
 def split(warnings): return [f for f in warnings if not research(f)], [f for f in warnings if research(f)]
 
 
@@ -133,10 +144,10 @@ def look(w, A, page, prepare=False, decisions=None):
         except ws.WorkspaceError as ex: return dict(out, state='PREVIEW_NEEDED' if said(ex).startswith(('SAVE_CHECKPOINT_FIRST', 'EXPORT_VERSION_MISMATCH')) else 'NOT_REVIEWABLE', problem=said(ex))
     if v is None: return dict(out, state='PREVIEW_NEEDED')
     out['after'] = {'what': 'CURRENT_DRAFT', 'revision': h['revision'], 'version_id': v['version_id'], 'image': f'/page/{page}/version/{v["version_id"]}/REVIEW.png'}
-    b = before(w, A, page, st, h, v['version_id']); out['before'] = b and {k: b[k] for k in ('what', 'revision', 'image')}; same = st['status'] == 'HUMAN_REVIEW_APPROVED' and st['version_id'] == v['version_id']; must, shown = split(v['checks']['warnings'])
+    b = before(w, A, page, st, h, v['version_id']); out['before'] = b and {k: b[k] for k in ('what', 'revision', 'image')}; same = st['status'] == 'HUMAN_REVIEW_APPROVED' and st['version_id'] == v['version_id']; ck = advisory(v['checks']); must, shown = split(ck['warnings'])
     again = st['status'] == 'WITHDRAWN' and st['version_id'] == v['version_id']; lost = b is None and not same and earlier(w, A, page, h, v['version_id'])
-    out.update(earlier_unavailable=lost, summary=('This is the version you approved.' if same else ('This is the version whose approval you withdrew. ' if again else '') + (LOST if lost else '' if again and b is None else told(b, s, v['files']['REVIEW.png']))).strip(), blockers=[note(f, s) for f in v['checks']['blockers']], warnings=[note(f, s) for f in must], notes=[note(f, s) for f in shown],
-               state='ALREADY_APPROVED' if same else 'WAITING_FOR_YOU', can_approve=not same and not v['checks']['blockers'] and st.get('output_state') != 'RECOVERY_REQUIRED')
+    out.update(earlier_unavailable=lost, summary=('This is the version you approved.' if same else ('This is the version whose approval you withdrew. ' if again else '') + (LOST if lost else '' if again and b is None else told(b, s, v['files']['REVIEW.png']))).strip(), blockers=[note(f, s) for f in ck['blockers']], warnings=[note(f, s) for f in must], notes=[note(f, s) for f in shown],
+               state='ALREADY_APPROVED' if same else 'WAITING_FOR_YOU', can_approve=not same and not ck['blockers'] and st.get('output_state') != 'RECOVERY_REQUIRED')
     for d in reversed(decisions.list() if decisions else []):
         if d['state'] == 'OPEN' and d['request']['kind'] == 'PAGE_SELECT' and d['request']['facts']['version_id'] == v['version_id']: out['request'] = {k: d['request'][k] for k in ('id', 'request_sha256', 'note', 'requested_by')}; break
     return out

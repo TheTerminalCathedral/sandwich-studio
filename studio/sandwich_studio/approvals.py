@@ -61,12 +61,14 @@ class Unknown(WorkspaceError):
 def atomic(p, data): safe_files.put(p, data)
 
 
-def classify(scene, policy=REVIEW_POLICY):
+def classify(scene, policy=REVIEW_POLICY, earlier=False):
     """Page-review classification. The product core has no separate validator report, so only the scene findings
-    branch of the original applies: HARD_INVALID findings are blockers; everything else needs HUMAN acknowledgment."""
+    branch of the original applies. The HUMAN has the final creative authority: only a technical finding (the page cannot
+    be drawn as saved) is a blocker; every other finding, HARD_INVALID ones included, needs the HUMAN's acknowledgment
+    and never prevents an explicit approval (review.advisory)."""
     need(policy == REVIEW_POLICY, 'UNKNOWN_PAGE_REVIEW_POLICY')
     hard, warnings = [], []
-    for f in scene.get('findings', []): (hard if f.get('level') == 'HARD_INVALID' else warnings).append(f)
+    for f in scene.get('findings', []): (hard if f.get('level') == 'HARD_INVALID' and (earlier or f.get('code') in review.TECHNICAL) else warnings).append(f)  # earlier: how versions were classified before (still valid records)
     return {'blockers': hard, 'warnings': warnings, 'print_ready': False, 'scope': 'HUMAN_PAGE_REVIEW_NOT_PRINT_RELEASE', 'review_policy': policy}
 
 
@@ -126,7 +128,7 @@ class Approvals:
         need(digest(v['identity']) == vid and v['identity']['page'] == page and v['identity']['project_id'] == self.w.config['project_id'], 'REVIEW_VERSION_IDENTITY_FAILED')
         need(set(v['files']) == set(VERSION_FILES), 'REVIEW_FILES_INCOMPLETE')
         for n, h in v['files'].items(): need(sha(p / n) == h, 'REVIEW_VERSION_BYTES_CHANGED')
-        need(digest(v['checks']) == v['identity']['checks_digest'] and classify(read_json(p / 'scene.json'), v['review_policy']) == v['checks'], 'REVIEW_CHECKS_CHANGED')
+        need(digest(v['checks']) == v['identity']['checks_digest'] and v['checks'] in (classify(sc := read_json(p / 'scene.json'), v['review_policy']), classify(sc, v['review_policy'], earlier=True)), 'REVIEW_CHECKS_CHANGED')
         state = read_json(p / 'state.json')
         need(digest(state) == v['identity']['state_hash'] and sha(p / 'COMPOSITE_400DPI.png') == v['identity']['composite_sha256'] and sha(p / 'lettering.svg') == v['identity']['svg_sha256']
              and v['editor_revision'] == v['identity']['editor_revision'] and v['source_art'] == state['registration']['source'] and state.get('page') == page
@@ -335,9 +337,9 @@ class Approvals:
         if action == 'APPROVE':
             h, s, _ = self.current_draft(page)
             need(h['hash'] == v['identity']['state_hash'] and h['revision'] == v['editor_revision'], 'DRAFT_CHANGED_REVIEW_NEW_VERSION')
-            need(not v['checks']['blockers'], 'TECHNICAL_BLOCKERS_REMAIN')
+            ck = review.advisory(v['checks']); need(not ck['blockers'], 'TECHNICAL_BLOCKERS_REMAIN')
             need(request.get('confirmation') == APPROVE_PHRASE, 'EXPLICIT_PAGE_APPROVAL_REQUIRED')
-            must, notes = review.split(v['checks']['warnings']); need(not must or request.get('acknowledge_visual_findings') is True, 'VISUAL_FINDINGS_ACKNOWLEDGMENT_REQUIRED')
+            must, notes = review.split(ck['warnings']); need(not must or request.get('acknowledge_visual_findings') is True, 'VISUAL_FINDINGS_ACKNOWLEDGMENT_REQUIRED')
             need(image.exists() == record.exists(), 'INCOMPLETE_SELECTION_PROJECTION')
             status = 'HUMAN_REVIEW_APPROVED'
         elif action == 'WITHDRAW':
@@ -348,7 +350,7 @@ class Approvals:
         else: raise WorkspaceError('UNKNOWN_APPROVAL_ACTION')
         event = {'schema': 'SANDWICH_PAGE_APPROVAL_EVENT/v1', 'project_id': self.w.config['project_id'], 'page': page, 'revision': old['revision'] + 1, 'previous': old['hash'],
                  'status': status, 'version_id': vid, 'actor': 'LOCAL_HUMAN_BROWSER_CHANNEL', 'not_cryptographic_identity': True, 'time_utc': time.time(),
-                 'visual_findings_acknowledged': must if action == 'APPROVE' else [], 'validator_waivers': False, 'print_release': False}
+                 'visual_findings_acknowledged': must if action == 'APPROVE' else [], **({'findings_acknowledged_not_resolved': True} if action == 'APPROVE' and must else {}), 'validator_waivers': False, 'print_release': False}
         if action == 'APPROVE': event['research_notes_shown'] = notes if request.get('shown') is True else []  # shown is not acknowledged, and neither of them is the approval
         eh = digest(event); d = self.folder(page); atomic(self.P(d / 'events' / f'{eh}.json'), canonical(event))
         nh = {'revision': event['revision'], 'hash': eh, 'status': status, 'version_id': vid}

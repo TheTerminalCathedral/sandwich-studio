@@ -45,7 +45,7 @@ class Decisions:
             st, fin = self.A.status(page), self.A.final_status(page)
             if kind == 'PAGE_SELECT':
                 v, _ = self.A.version(page, args.get('version_id')); d = st['current_draft']
-                need(d.get('state_hash') == v['identity']['state_hash'] and d.get('revision') == v['editor_revision'], 'DRAFT_CHANGED_REVIEW_NEW_VERSION'); need(not v['checks']['blockers'], 'TECHNICAL_BLOCKERS_REMAIN')
+                need(d.get('state_hash') == v['identity']['state_hash'] and d.get('revision') == v['editor_revision'], 'DRAFT_CHANGED_REVIEW_NEW_VERSION'); need(not ap.review.advisory(v['checks'])['blockers'], 'TECHNICAL_BLOCKERS_REMAIN')
                 need(not (st['status'] == 'HUMAN_REVIEW_APPROVED' and st['version_id'] == args['version_id']), 'ALREADY_SELECTED')
                 return {'page': page, 'version_id': args['version_id'], 'editor_revision': v['editor_revision'], 'state_hash': v['identity']['state_hash'], 'composite_sha256': v['identity']['composite_sha256'], 'art_sha256': v['identity']['art_sha256'],
                         'warnings': [[f['level'], f['code'], f.get('objects') or []] for f in v['checks']['warnings']], 'approval_revision': st['revision'], 'approval_hash': st['hash']}
