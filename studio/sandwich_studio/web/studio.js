@@ -61,9 +61,9 @@ const short = h => h ? h.slice(0, 12) + '…' : '—';
 let current = null, editorUrl = null, looking = null, closed = false;
 
 function show(view) {
-  for (const v of ['start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'production', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
+  for (const v of ['start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'production') production(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
+  if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'production') production(); if (view === 'reader') reader(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
 $('#connect-codex').onclick = () => connect();
@@ -144,9 +144,11 @@ async function page(id) {
           el('td', {class: r.verified ? 'ok' : 'bad'}, r.verified ? 'consistent' : 'NOT VALID: save this preview again'), el('td', {}, el('button', {'data-review': r.state_hash, onclick: () => review(id, r.state_hash)}, 'Review'))))) : el('p', {class: 'muted'}, 'None yet.'),
       el('h3', {}, `Revision history (${rev.length})`),
       el('table', {}, ...rev.slice(0, 30).map(r => el('tr', {}, el('td', {}, r.n), el('td', {}, r.operation), el('td', {}, r.actor || ''), el('td', {class: 'mono'}, short(r.new_hash))))),
-      el('div', {id: 'decision-details'})));
+      el('div', {id: 'decision-details'})),
+    more('History and checkpoints', el('div', {id: 'page-history'})));
   if (pg.saved_revisions.some(r => !r.verified)) $('#page-decisions').append(el('div', {class: 'tag'}, 'A saved preview is not complete and is not used (see Details).'));
   if (pg.recorded) recorded(pg.recorded);
+  pageHistory(id, $('#page-history'));
   await decisions(id, pg);
 }
 
@@ -385,7 +387,7 @@ async function review(pageId, hash) {
 
 async function story() {
   const s = await get('/api/story');
-  if (s.versioned) return storyVersions(s);
+  if (s.versioned) { await storyVersions(s); $('#view-story').prepend(await storyGlance()); return; }
   if (s.sections) { $('#view-story').replaceChildren(el('h2', {}, s.title), el('div', {class: 'card'}, el('span', {class: 'state'}, s.state), ' ', s.note || ''),
     el('h3', {}, 'Sources'), el('table', {id: 'story-sources'}, ...s.sources.map(x => el('tr', {}, el('td', {}, x.role), el('td', {class: 'mono'}, x.path), el('td', {class: 'mono'}, short(x.sha256)), el('td', {class: x.current ? 'ok' : 'bad'}, x.current ? 'current' : 'STALE')))),
     ...s.sections.map(sec => el('details', {class: 'card'}, el('summary', {}, sec.title), el('table', {}, ...sec.items.map(it => el('tr', {}, el('td', {}, it.label), el('td', {}, it.detail), el('td', {class: 'mono'}, (it.pages || []).join(', ')))))))); return; }
@@ -596,7 +598,10 @@ async function production() {
       }
       runsBox.replaceChildren(el('h3', {}, `Runs of ${pg}`), ...(cards.length ? cards : [el('p', {class: 'muted'}, 'No runs yet.')]));
     } catch (e) { runsBox.replaceChildren(el('p', {class: 'bad'}, 'The runs cannot be read: ' + e.message)); } };
-  box.replaceChildren(el('h2', {}, 'Production'), el('p', {class: 'muted'}, 'Every book page from the page map and the project, compiled from the records now. Nothing here decides anything: checking pages writes nothing, and prepared work orders still need your review and authorization.'), msg,
+  const idx = await get('/api/project/index').catch(() => null);
+  box.replaceChildren(el('h2', {}, 'Production'), idx ? more('Sources of truth', el('pre', {id: 'pr-index', style: 'white-space:pre-wrap'}, [`story: ${idx.story ? idx.story.title + ' ' + idx.story.version_id : '—'}`, `page map: ${idx.page_map || '—'} · numbering: ${idx.numbering ? 'epoch ' + idx.numbering.epoch : 'from the page ids'}`,
+      `style authority: ${idx.style_authority.document ? idx.style_authority.document + ' ' + idx.style_authority.label : idx.style_authority.none}`, `library: ${Object.entries(idx.library).map(([k, n]) => n + ' ' + k.toLowerCase()).join(', ') || '—'} · pages: ${idx.pages}`,
+      ...Object.entries(idx.documents).map(([t, ds]) => `${t}: ` + ds.map(d => d.problem ? `${d.document} (cannot be read)` : `${d.document} ${d.current || '—'}${d.by === 'IMPORTED_LABEL' ? ' (imported label)' : ''}`).join(', '))].join('\n'))) : '', el('p', {class: 'muted'}, 'Every book page from the page map and the project, compiled from the records now. Nothing here decides anything: checking pages writes nothing, and prepared work orders still need your review and authorization.'), msg,
     el('p', {class: 'mono muted'}, `page map ${s.page_map || '— (' + (s.page_map_note || '') + ')'} · numbering ${s.numbering ? 'epoch ' + s.numbering.epoch : 'from the page ids'} · state ${short(s.state_sha256)}`),
     el('table', {id: 'pr-state'}, el('tr', {}, ...['Book page', 'Page', 'Stage', 'Approval', 'Work orders', 'Runs', ''].map(h => el('th', {}, h))),
       ...s.pages.map(e => el('tr', {'data-book-page': e.book_page}, el('td', {}, e.book_page), el('td', {class: 'mono'}, (e.page || '—') + (e.reserved ? ' (reserved)' : '')), el('td', {}, STAGE_WORDS[e.stage] || e.stage, e.problem ? el('div', {class: 'bad'}, e.problem) : ''),
@@ -622,6 +627,42 @@ async function production() {
           ...r.across_pages.map(d => el('div', {class: 'muted'}, `${d.page}: ${d.property} usually ${JSON.stringify(d.page_usual)}; most pages have ${JSON.stringify(d.book_usual)}`)));
       } catch (e) { box.replaceChildren(el('p', {class: 'bad'}, 'The lettering could not be read: ' + e.message)); } }}, 'Check lettering consistency')),
     runsBox);
+}
+
+// ---- Story at a glance, working ideas, the reader, page history (WP02/WP07/WP08 P1; docs/CREATOR-TOOLS.md) ----
+async function storyGlance() {
+  const box = el('section', {id: 'story-glance', class: 'card'}, el('h3', {}, 'Story at a glance'));
+  try { const d = await get('/api/story/dashboard'), msg = el('p', {class: 'muted'});
+    const idea = el('input', {id: 'idea-text', size: 50, maxlength: 2000, placeholder: 'an idea to come back to (one line)'});
+    box.append(el('p', {class: 'muted'}, d.story ? `${d.story.title} · story ${d.story.version_id}` : 'No story is appointed yet.'),
+      d.scenes.length ? el('table', {id: 'glance-scenes'}, el('tr', {}, ...['Scene', 'Title', 'Lines', 'Speakers', 'Book pages'].map(h => el('th', {}, h))), ...d.scenes.map(s => el('tr', {}, el('td', {class: 'mono'}, s.id), el('td', {}, s.title), el('td', {}, s.dialogue), el('td', {}, s.speakers.join(', ')), el('td', {}, s.book_pages.join(', ') || '—')))) : '',
+      d.scripts.length ? el('p', {class: 'mono'}, 'Scripts: ' + d.scripts.map(x => x.problem ? `${x.document} (cannot be read)` : `${x.document} ${x.current || '—'}${x.by === 'IMPORTED_LABEL' ? ' (imported label)' : ''}`).join(' · ')) : '',
+      el('table', {id: 'glance-book'}, el('tr', {}, ...['Book page', 'Scene', 'Script', 'Page', 'Draft', 'Stage', ''].map(h => el('th', {}, h))),
+        ...d.book.map(b => el('tr', {}, el('td', {}, b.book_page), el('td', {class: 'mono'}, b.scene || '—'), el('td', {}, b.script_version || '—'), el('td', {class: 'mono'}, b.page || b.reserved || '—'), el('td', {}, b.draft_revision ?? '—'), el('td', {}, b.stage),
+          el('td', {}, b.page ? el('button', {class: 'glance-continue', onclick: () => openEditor(b.page)}, 'Continue editing') : '')))),
+      el('h4', {}, 'Working ideas'), el('p', {class: 'muted'}, 'A note to come back to: it is never appointed and directs nothing.'),
+      el('ul', {id: 'idea-list'}, ...d.ideas.map(t => el('li', {}, t))), el('div', {class: 'row'}, idea, el('button', {id: 'idea-add', onclick: async () => { try { await human('/human/idea', {text: idea.value}); story(); } catch (e) { tell(msg, e, 'Not added: '); } }}, 'Add idea')), msg);
+  } catch (e) { box.append(el('p', {class: 'bad'}, 'The story overview cannot be read: ' + e.message)); }
+  return box;
+}
+async function reader() {
+  const box = $('#view-reader'); let r; try { r = await get('/api/reader'); } catch (e) { box.replaceChildren(el('h2', {}, 'Reader'), el('p', {class: 'bad'}, e.message)); return; }
+  if (!r.pages.length) { box.replaceChildren(el('h2', {}, 'Reader'), el('p', {}, 'No pages yet.')); return; }
+  let k = Math.max(0, r.pages.findIndex(p => p.page === localStorage.getItem('sandwich-reader-page'))), full = localStorage.getItem('sandwich-reader-full') === '1';
+  const img = el('img', {class: 'art', id: 'reader-image', alt: ''}), cap = el('p', {class: 'muted', id: 'reader-caption'});
+  const go = n => { k = Math.min(r.pages.length - 1, Math.max(0, n)); const p = r.pages[k]; localStorage.setItem('sandwich-reader-page', p.page); img.src = p.image || ''; img.alt = p.title; img.style.cssText = full ? 'width:100%' : 'max-height:85vh;max-width:100%';
+    cap.textContent = `${p.book_page ? 'Book page ' + p.book_page + ' · ' : ''}${p.title} (${p.page}) · ${p.problem || p.shows} · ${k + 1} of ${r.pages.length}`; };
+  box.replaceChildren(el('h2', {}, 'Reader'), el('p', {class: 'muted'}, r.note), el('div', {class: 'row'}, el('button', {id: 'reader-prev', onclick: () => go(k - 1)}, '← Previous'), el('button', {id: 'reader-next', onclick: () => go(k + 1)}, 'Next →'),
+    el('button', {id: 'reader-fit', onclick: () => { full = !full; localStorage.setItem('sandwich-reader-full', full ? '1' : '0'); go(k); }}, 'Fit / full width'), el('button', {onclick: () => window.open(img.src, '_blank')}, 'Open the picture')), cap, img);
+  box.onkeydown = null; document.onkeydown = ev => { if ($('#view-reader').hidden) return; if (ev.key === 'ArrowRight') go(k + 1); if (ev.key === 'ArrowLeft') go(k - 1); }; go(k);
+}
+async function pageHistory(id, box) {
+  const label = el('input', {class: 'checkpoint-label', size: 24, maxlength: 120, placeholder: 'checkpoint name'}), msg = el('p', {class: 'muted'});
+  try { const t = await get('/api/page/timeline?page=' + encodeURIComponent(id));
+    box.replaceChildren(el('h3', {}, 'History'), el('p', {class: 'muted'}, t.note), el('div', {class: 'row'}, label, el('button', {class: 'checkpoint-add', onclick: async () => { try { await human('/human/checkpoint', {page: id, label: label.value}); pageHistory(id, box); } catch (e) { tell(msg, e, 'Not recorded: '); } }}, 'Record checkpoint')), msg,
+      el('table', {class: 'page-timeline'}, ...t.items.slice(0, 200).map(i => el('tr', {}, el('td', {}, i.kind), el('td', {class: 'mono'}, typeof i.at === 'number' ? new Date(i.at * 1000).toISOString().slice(0, 19) : (i.at || '')), el('td', {}, i.what),
+        el('td', {}, i.image ? el('a', {href: i.image, target: '_blank'}, 'picture') : '')))));
+  } catch (e) { box.replaceChildren(el('p', {class: 'bad'}, 'The history cannot be read: ' + e.message)); }
 }
 
 // ---- Start: what the Studio is, how it works, where this project stands (read only; never blocks other views) ----
@@ -681,6 +722,8 @@ async function decisionCard(d, focused) {
     kids.push(el('div', {class: 'mono'}, `${f.title} · draft ${f.draft.join(' v')} · ${f.proposal_id}`), ...(p ? [diffView(p.diff), el('details', {}, el('summary', {}, 'Read the proposed story'), ...storyBody(p.manifest, p.proposal_id))] : []), ...f.consequences.filter(c => c.currentness_after !== 'CURRENT').map(c => el('div', {class: 'bad'}, `${c.page}: would become ${c.currentness_after}. Lettering and decisions are kept.`))); }
   else if (r.kind === 'DOCUMENT_APPOINT') { const dd = await get(`/api/document/diff?id=${encodeURIComponent(f.document)}&from=${f.base_current || f.version_id}&to=${f.version_id}`).catch(() => null);
     const tx = !f.base_current || f.confirms_imported_label ? await get(`/api/document/text?id=${encodeURIComponent(f.document)}&version=${f.version_id}`).catch(() => null) : null;
+    const imp = await get(`/api/document/impact?id=${encodeURIComponent(f.document)}&version=${f.version_id}`).catch(() => null);
+    if (imp) kids.push(el('div', {class: 'document-impact'}, ...(imp.book_pages_changed && imp.book_pages_changed.length ? [el('p', {class: 'bad'}, `Book pages whose preparation changes: ${imp.book_pages_changed.join(', ')}.`)] : []), ...(imp.open_work_orders_that_would_go_stale.length ? [el('p', {class: 'bad'}, `Open work orders that would go stale: ${imp.open_work_orders_that_would_go_stale.map(o => o.id).join(', ')}.`)] : [])));
     kids.push(el('div', {class: 'mono'}, `${f.title} (${f.type}) · version ${f.label} · ${f.version_id}`), el('p', {}, f.confirms_imported_label ? 'It confirms the imported label: this version becomes CURRENT by your decision.' : f.base_current ? 'It replaces the CURRENT version. Earlier versions are kept.' : 'No version of this document is appointed yet.'),
       tx ? el('pre', {class: 'document-text'}, tx.text) : '', dd && dd.truncated ? el('p', {class: 'muted'}, 'The list of changes is shortened; read the whole version under Documents.') : '',
       f.pages_that_would_change.length ? el('p', {class: 'bad'}, `Pages whose dialogue no longer matches this version: ${f.pages_that_would_change.join(', ')}. Their lettering is not changed.`) : '',

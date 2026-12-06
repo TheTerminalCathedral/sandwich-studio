@@ -420,6 +420,15 @@ class Handler(BaseHTTPRequestHandler):
                     lim = g('reference_limit')
                     if lim and not (lim.isascii() and lim.isdigit()): raise ValueError('REFERENCE_LIMIT_INVALID')
                     return self.json(preflight.preflight(W, g('operation'), g('pages'), g('cast'), int(lim) if lim else None, g('note'), g('region'), g('repair_source')))
+            if p in ('/api/story/dashboard', '/api/ideas', '/api/document/impact', '/api/project/index', '/api/page/timeline', '/api/reader'):  # read only
+                from . import creator; g = lambda k: (q.get(k) or [''])[0]
+                with LOCK:
+                    if p == '/api/story/dashboard': return self.json(creator.dashboard(W))
+                    if p == '/api/ideas': return self.json(creator.ideas(W))
+                    if p == '/api/document/impact': return self.json(creator.impact(W, g('id'), g('version')))
+                    if p == '/api/project/index': return self.json(creator.index(W))
+                    if p == '/api/page/timeline': return self.json(creator.timeline(W, g('page')))
+                    return self.json(creator.reader(W))
             if p in ('/api/canon/status', '/api/canon/sweep'):  # read only: advice from the documents, pages and library
                 from . import canon
                 with LOCK: return self.json(canon.status(W) if p.endswith('status') else canon.sweep(W))
@@ -572,6 +581,10 @@ class Handler(BaseHTTPRequestHandler):
                     if reason is not None and not (isinstance(reason, str) and len(reason) <= 200 and reason.isprintable()): raise ValueError('REASON_INVALID: one line, up to 200 characters')
                     o = wo_mod.Orders(W).show(body.get('id'))['order']; ask_human(ORDER_QUESTIONS[body['operation']], f'Work order: {o["id"]}', f'Operation: {o["operation"]}', f'Page: {o["scope"]["page"] or "-"}', *([f'Reason: {body["reason"]}'] if body['operation'] == 'REJECT' and body.get('reason') else []))
                 with LOCK: return self.json(wo_mod.Orders(W).human(body))
+            if self.path in ('/human/idea', '/human/checkpoint'):  # the HUMAN adds an idea or records a checkpoint; neither decides anything
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                from . import creator
+                with LOCK: return self.json(creator.add_idea(W.root, body.get('text'), 'HUMAN') if self.path == '/human/idea' else creator.checkpoint(W.root, body.get('page'), body.get('label'), 'HUMAN'))
             if self.path == '/human/reference-ruling-request':  # the HUMAN asks to rule on a reference; it is answered under Decisions like every other
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: s = decisions_mod.Decisions(W, A).create('REFERENCE_RULING', {k: str(body.get(k) or '') for k in ('entity', 'sha256', 'role', 'ruling', 'reason')}, 'HUMAN')
