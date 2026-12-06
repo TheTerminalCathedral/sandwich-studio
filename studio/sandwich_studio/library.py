@@ -1,0 +1,119 @@
+"""The master library (WP04, P1: ART-002..007, APR-011, CAN-010). See docs/MASTERS.md.
+
+The masters catalog (sources/masters/MASTERS.json) keeps more than characters. An entry may now be of a kind:
+CHARACTER (the default), GROUP (with its members), LOCATION or PROP. Every kind has files with roles, as before.
+
+Rulings: the HUMAN rules on a reference file in the Studio (decision REFERENCE_RULING), and only there:
+- APPROVE, SELECT or REJECT: its status for its role;
+- STYLE_COMPATIBLE or STYLE_INCOMPATIBLE: whether it fits the book's style.
+Each ruling is written once (sources/masters/rulings/<NNNN>.json), names the one before by hash, and is never changed.
+The latest status ruling on a file wins over an imported label; a REJECTED file is never given to a work order. The
+current file of a role (its slot) is the one the HUMAN selected or approved last, else the one an import labelled.
+
+Continuity: `reference.from_page` crops a panel of an earlier page into the library as a CANDIDATE reference of an
+entity, with where it came from (page, panel, box, artwork, and the approved version when the page has one)."""
+import io, json, re, time
+from pathlib import Path
+from sandwich_lettering import safe_files
+from . import authoring, import_contract as ic, workspace as ws
+
+KINDS = ('CHARACTER', 'GROUP', 'LOCATION', 'PROP')
+RULINGS = ('APPROVE', 'SELECT', 'REJECT', 'STYLE_COMPATIBLE', 'STYLE_INCOMPATIBLE')
+STATUS_OF = {'APPROVE': 'APPROVED', 'SELECT': 'SELECTED', 'REJECT': 'REJECTED'}
+SCHEMA = 'SANDWICH_REFERENCE_RULING/v1'
+need = ic.need
+
+
+def _bytes(v): return (json.dumps(v, indent=1, sort_keys=True, ensure_ascii=False) + '\n').encode('utf-8')
+
+
+def add_entity(root, eid, kind, name, description=None, members=None):
+    w = authoring.open_project(root); need(isinstance(eid, str) and authoring.CHAR_ID.match(eid) is not None, 'MASTER_ID_INVALID: capitals, digits and _')
+    need(kind in KINDS, 'MASTER_KIND_INVALID: ' + ', '.join(KINDS)); ic.text(name, 'name', 120)
+    if description is not None: ic.text(description, 'description', 2000)
+    _, m = authoring._masters(w); need(eid not in m['masters'], 'MASTER_EXISTS: never overwritten')
+    e = {'name': name, 'role': '', 'description': description or '', 'assets': [], 'kind': kind}
+    if kind == 'GROUP':
+        ids = [x.strip() for x in (members or '').split(',') if x.strip()] if isinstance(members, str) or members is None else list(members)
+        need(ids and all(x in m['masters'] and m['masters'][x].get('kind', 'CHARACTER') == 'CHARACTER' for x in ids) and len(set(ids)) == len(ids), 'GROUP_MEMBERS_INVALID: characters of this comic, each once')
+        e['members'] = ids
+    else: need(members is None, 'GROUP_MEMBERS_INVALID: only a GROUP has members')
+    m['masters'][eid] = e; authoring._save(w, m); return {'id': eid, 'kind': kind}
+
+
+# ---- rulings (HUMAN decisions, through decisions.py) ------------------------------------------------------------------
+def rulings_dir(w): return w.root / 'sources' / 'masters' / 'rulings'
+
+
+def rulings(w):
+    """Every ruling, checked: contiguous numbers, each names the one before by hash. A damaged chain refuses."""
+    d = rulings_dir(w); out, prev = [], None
+    for q in (d.parent, d): need(not safe_files.is_link(q), 'RULINGS_LINK_REFUSED')
+    names = sorted(p.name for p in d.iterdir() if p.name.endswith('.json')) if d.is_dir() else []
+    for n, name in enumerate(names, 1):
+        need(name == f'{n:04d}.json' and not safe_files.is_link(d / name), f'RULINGS_DAMAGED: {name}; tell the HUMAN')
+        data = (d / name).read_bytes()
+        try: r = json.loads(data)
+        except ValueError: r = None
+        need(isinstance(r, dict) and r.get('schema') == SCHEMA and r.get('n') == n and r.get('previous') == prev and r.get('ruling') in RULINGS, f'RULINGS_DAMAGED: {name}; tell the HUMAN')
+        prev = ic.sha(data); out.append(dict(r, ruling_sha256=prev))
+    return out
+
+
+def by_file(w):
+    """{(entity, sha256, role): {'status': (ruling) or None, 'style': (ruling) or None, 'history': [...]}}"""
+    out = {}
+    for r in rulings(w):
+        k = (r['entity'], r['sha256'], r['role']); x = out.setdefault(k, {'status': None, 'style': None, 'history': []}); x['history'].append({k2: r[k2] for k2 in ('n', 'ruling', 'note', 'decided', 'created_utc')})
+        x['status' if r['ruling'] in STATUS_OF else 'style'] = r
+    return out
+
+
+def _file(w, eid, sha256, role):
+    ms = {m['id']: m for m in w.masters()['masters']}; need(eid in ms, 'MASTER_NOT_FOUND: ' + str(eid))
+    a = next((a for a in ms[eid]['assets'] if a['sha256'] == sha256 and (a.get('role') or '') == (role or '')), None)
+    need(a is not None, f'REFERENCE_NOT_FOUND: {eid} has no {role or "plain"} file {str(sha256)[:12]}'); return ms[eid], a
+
+
+def facts(w, args):
+    eid, h, role, ruling, note = args.get('entity'), args.get('sha256'), args.get('role') or '', args.get('ruling'), args.get('reason') or ''
+    need(ruling in RULINGS, 'RULING_INVALID: ' + ', '.join(RULINGS)); need(len(note) <= 200, 'RULING_NOTE_TOO_LONG')
+    m, a = _file(w, eid, h, role); need(role or ruling not in STATUS_OF, 'RULING_NEEDS_A_ROLE: a status is for a role; give the file a role first')
+    need(a['current'], 'REFERENCE_FILE_CHANGED: its bytes are not what the catalog says')
+    now = by_file(w).get((eid, h, role), {}); last = now.get('status' if ruling in STATUS_OF else 'style')
+    need(not last or last['ruling'] != ruling, 'RULING_ALREADY_IN_FORCE')
+    rs = rulings(w)
+    return {'entity': eid, 'name': m['name'], 'kind': m.get('kind', 'CHARACTER'), 'sha256': h, 'role': role, 'path': a['path'], 'ruling': ruling, 'note': note,
+            'status_now': a.get('effective_status'), 'base_ruling': rs[-1]['ruling_sha256'] if rs else None}
+
+
+def record(w, f, decision_request, channel):
+    need(channel == 'HUMAN_LOCAL_BROWSER_SESSION', 'RULING_REQUIRES_HUMAN_CHANNEL')
+    now = facts(w, {'entity': f['entity'], 'sha256': f['sha256'], 'role': f['role'], 'ruling': f['ruling'], 'reason': f['note']}); need(now == f, 'RULING_CHANGED_SINCE_ASKED: ask again')
+    rs = rulings(w); n = len(rs) + 1
+    r = {'schema': SCHEMA, 'n': n, 'previous': rs[-1]['ruling_sha256'] if rs else None, **{k: f[k] for k in ('entity', 'sha256', 'role', 'path', 'ruling', 'note')},
+         'decided': {'by': 'HUMAN', 'channel': channel, 'decision_request': decision_request}, 'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+    dest = rulings_dir(w) / f'{n:04d}.json'; need(not dest.exists(), 'RULINGS_BUSY: ask again'); safe_files.put(dest, _bytes(r))
+    return {'ruling': n, 'entity': f['entity'], 'role': f['role'], 'as': f['ruling']}
+
+
+# ---- continuity crops ---------------------------------------------------------------------------------------------------
+def from_page(root, eid, page, panel, role='CONTINUITY', label=None):
+    """A panel of a page, cut from the artwork the page shows (its SELECTED version's when it has one), as a CANDIDATE
+    reference of an entity, with its provenance."""
+    from PIL import Image
+    from . import masters as masters_mod, work_orders as wo
+    from .approvals import Approvals
+    w = authoring.open_project(root); _, m = authoring._masters(w); need(eid in m['masters'], 'MASTER_NOT_FOUND: ' + str(eid))
+    lay = wo.page_layout(w, page); need(panel in lay['panels'], f"PANEL_UNKNOWN: {panel} is not a panel of {page}")
+    a = Approvals(w); h = a.head(page); src = w.current_source(page); approved = None
+    if h['status'] == 'HUMAN_REVIEW_APPROVED' and h['version_id']:
+        v, _ = a.version(page, h['version_id']); src = v['source_art']; approved = h['version_id']
+    data = w.path(src['path'], 'page artwork').read_bytes(); need(ic.sha(data) == src['sha256'].upper(), 'PAGE_ARTWORK_CHANGED')
+    im = Image.open(io.BytesIO(data)); im.load(); x, y, bw, bh = lay['panels'][panel]; need(im.width >= x + bw and im.height >= y + bh, 'PANEL_OUTSIDE_THIS_ARTWORK')
+    b = io.BytesIO(); im.crop((x, y, x + bw, y + bh)).save(b, 'PNG'); crop = b.getvalue()
+    r = authoring.store_image(w, crop, 'PNG', 'masters', f'{page}_{panel}.png')
+    e = masters_mod.entry(r['path'], r['sha256'], role, label or f'{page} {panel}')
+    e['provenance'] = {'page': page, 'panel': panel, 'box': [x, y, bw, bh], 'artwork': {'path': src['path'], 'sha256': src['sha256']}, **({'selected_version': approved} if approved else {}), 'kind': 'CONTINUITY_CROP'}
+    added = masters_mod.add(m, eid, e); authoring._save(w, m)
+    return {'entity': eid, 'asset': e, 'added': added, 'note': 'A CANDIDATE reference: a crop of the page as it is; the HUMAN rules on it under Masters.'}

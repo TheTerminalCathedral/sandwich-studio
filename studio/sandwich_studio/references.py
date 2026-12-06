@@ -45,23 +45,34 @@ def parse_cast(cast):
 def logical(w, cast):
     """The logical references for a cast: identity files first (all of a character's IDENTITY files, the approved or
     selected ones when there are any), then the named LOOK files. Returns (references, warnings)."""
-    ms = {m['id']: m for m in w.masters()['masters']}; refs, looks, warnings = [], [], []
-    for cid, look in parse_cast(cast):
-        need(cid in ms, f'CAST_UNKNOWN_CHARACTER: {cid}'); files = [a for a in ms[cid]['assets'] if a.get('current', True)]
+    ms = {m['id']: m for m in w.masters()['masters']}; refs, looks, settings, warnings = [], [], [], []
+    cast_items = []
+    for cid, look in parse_cast(cast):  # a GROUP stands for its members
+        need(cid in ms, f'CAST_UNKNOWN_CHARACTER: {cid}')
+        if ms[cid].get('kind') == 'GROUP': need(look is None, f'CAST_INVALID: {cid} is a group; name a LOOK on a member'); cast_items += [(x, None) for x in ms[cid]['members'] if x not in [c for c, _ in cast_items]]
+        elif cid not in [c for c, _ in cast_items]: cast_items.append((cid, look))
+    need(len(cast_items) <= 16, 'CAST_INVALID: at most 16 entries with the members of groups')
+    for cid, look in cast_items:
+        files = [a for a in ms[cid]['assets'] if a.get('current', True) and a.get('effective_status') != 'REJECTED']  # a file the HUMAN rejected is never given
+        if ms[cid].get('kind') in ('LOCATION', 'PROP'):
+            need(look is None, f'CAST_INVALID: {cid} is a {ms[cid]["kind"].lower()}; it has no LOOK')
+            pick = [a for a in files if a.get('effective_status') in STRONG] or files; need(pick, f'CAST_HAS_NO_FILE: {cid} has no reference file')
+            if not [a for a in files if a.get('effective_status') in STRONG]: warnings.append(f'REFERENCE_NOT_APPROVED: {cid} has no APPROVED or SELECTED file; its candidates are given')
+            settings += [{'role': ms[cid]['kind'], 'character': cid, 'path': a['path'], 'sha256': a['sha256'], 'status': a.get('effective_status') or 'CANDIDATE'} for a in pick]; continue
         ident = [a for a in files if a.get('role') == 'IDENTITY']
-        strong = [a for a in ident if a.get('status') in STRONG and (a.get('authority') or {}).get('by') == 'IMPORTED_LABEL']  # a status without its source is a candidate
+        strong = [a for a in ident if a.get('effective_status') in STRONG and ((a.get('authority') or {}).get('by') == 'IMPORTED_LABEL' or a.get('ruling'))]  # a status without its source is a candidate
         if strong: ident = strong
         elif ident: warnings.append(f'IDENTITY_NOT_APPROVED: {cid} has no APPROVED or SELECTED identity file; its candidates are given')
         else:
             ident = [a for a in files if not a.get('role')]  # a plain catalog file (a project from before roles)
             need(ident, f'CAST_HAS_NO_IDENTITY_FILE: {cid} has no IDENTITY file; add one (reference.add role=IDENTITY) or leave the character out')
             warnings.append(f'IDENTITY_NOT_APPROVED: {cid} has only files without a role; they are given as its identity')
-        refs += [{'role': 'IDENTITY', 'character': cid, 'path': a['path'], 'sha256': a['sha256'], 'status': a.get('status') or 'CANDIDATE'} for a in ident]
+        refs += [{'role': 'IDENTITY', 'character': cid, 'path': a['path'], 'sha256': a['sha256'], 'status': a.get('effective_status') or a.get('status') or 'CANDIDATE'} for a in ident]
         if look:
             hits = [a for a in files if a.get('role') == 'LOOK' and a.get('label') == look]
             need(len(hits) == 1, f'LOOK_NOT_FOUND: {cid} has {len(hits)} LOOK files labelled {look!r}')
-            looks.append({'role': 'LOOK', 'character': cid, 'path': hits[0]['path'], 'sha256': hits[0]['sha256'], 'status': hits[0].get('status') or 'CANDIDATE', 'label': look})
-    return refs + looks, warnings  # every identity file first, then the LOOKs
+            looks.append({'role': 'LOOK', 'character': cid, 'path': hits[0]['path'], 'sha256': hits[0]['sha256'], 'status': hits[0].get('effective_status') or hits[0].get('status') or 'CANDIDATE', 'label': look})
+    return refs + looks + settings, warnings  # every identity file first, then the LOOKs, then locations and props
 
 
 def plan(refs, direct, limit):
@@ -102,7 +113,8 @@ def materialize(w, wid, groups, first_image=1):
     inputs, record, files = [], [], {}
     for n, g in enumerate(groups, first_image):
         if len(g) == 1:
-            r = g[0]; what = {'IDENTITY': f"identity of {r['character']}: what this character looks like", 'LOOK': f"LOOK {r.get('label')!r} of {r['character']}: what this character wears here; never who it is"}[r['role']]
+            r = g[0]; what = {'IDENTITY': f"identity of {r['character']}: what this character looks like", 'LOOK': f"LOOK {r.get('label')!r} of {r['character']}: what this character wears here; never who it is",
+                    'LOCATION': f"location {r['character']}: what this place looks like; not a character", 'PROP': f"prop {r['character']}: what this object looks like; not a character"}[r['role']]
             inputs.append({'path': r['path'], 'sha256': r['sha256'], 'role': f"IMAGE {n}, reference ({r['status']}): {what} (read only)"}); record.append({'image': n, 'references': [r]})
         else:
             data, cells = sheet(w, g); h = hashlib.sha256(data).hexdigest().upper(); rel = f'work-orders/{wid}/references/SHEET_{n:02d}.png'; files[f'references/SHEET_{n:02d}.png'] = data

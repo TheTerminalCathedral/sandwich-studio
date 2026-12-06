@@ -128,12 +128,24 @@ class Workspace:
         shared = {}
         for mid, m in cat['masters'].items():
             for a in m['assets']: shared.setdefault(a['sha256'], set()).add(mid)
+        from . import library
+        ruled = library.by_file(self)  # the HUMAN's rulings (a damaged chain refuses: no status is guessed)
         for mid, m in cat['masters'].items():
-            assets = [dict(self.bound_source(a, f'master {mid} asset')[1], **{k: a[k] for k in ('role', 'label', 'status', 'authority') if k in a}, shared_with=sorted(shared[a['sha256']] - {mid})) for a in m['assets']]
+            assets = [dict(self.bound_source(a, f'master {mid} asset')[1], **{k: a[k] for k in ('role', 'label', 'status', 'authority', 'provenance') if k in a}, shared_with=sorted(shared[a['sha256']] - {mid})) for a in m['assets']]
+            for a in assets:
+                r = ruled.get((mid, a['sha256'], a.get('role') or '')) or {}
+                st = r.get('status'); a['effective_status'] = library.STATUS_OF[st['ruling']] if st else (a.get('status') or 'CANDIDATE') if a.get('role') else None
+                if st: a['ruling'] = {'n': st['n'], 'ruling': st['ruling'], 'by': 'HUMAN_DECISION', 'decision_request': st['decided']['decision_request'], 'note': st.get('note')}
+                if r.get('style'): a['style_ruling'] = r['style']['ruling']
+                if r.get('history'): a['rulings'] = r['history']
+            for role in {a['role'] for a in assets if a.get('role')}:  # the slot: what the HUMAN selected or approved last, else what an import labelled
+                mine = [a for a in assets if a.get('role') == role and a['effective_status'] in ('SELECTED', 'APPROVED')]
+                pick = max((a for a in mine if a.get('ruling')), key=lambda a: a['ruling']['n'], default=None) or next((a for a in mine if (a.get('authority') or {}).get('by') == 'IMPORTED_LABEL'), None)
+                if pick: pick['slot_current'] = True
             roles = sorted({(a['role'], a.get('status') or 'CANDIDATE') for a in assets if a.get('role')})
             issues = [f"{a.get('role')} {a.get('status')} has no source: it is not an imported label" for a in assets if a.get('status') in ('SELECTED', 'APPROVED') and not (a.get('authority') or {}).get('by') == 'IMPORTED_LABEL'] \
                 + [f"{a.get('role')} has the unknown status {a.get('status')}" for a in assets if a.get('status') not in (None, 'CANDIDATE', 'SELECTED', 'APPROVED')]
-            out.append({'id': mid, 'name': m['name'], 'role': m.get('role', ''), 'description': m.get('description', ''), 'assets': assets,
+            out.append({'id': mid, 'name': m['name'], 'kind': m.get('kind', 'CHARACTER'), **({'members': m['members']} if m.get('members') else {}), 'role': m.get('role', ''), 'description': m.get('description', ''), 'assets': assets,
                         'roles': [{'role': r, 'status': s, 'files': sum(1 for a in assets if (a.get('role'), a.get('status') or 'CANDIDATE') == (r, s))} for r, s in roles], **({'issues': issues} if issues else {}),
                         'assigned_pages': assigned[mid], 'state': 'CURRENT' if all(a['current'] for a in assets) else 'STALE_ASSET'})
         for p in self.page_ids():

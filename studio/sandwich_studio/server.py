@@ -259,6 +259,7 @@ def entered(final, body, ticked=None, checks=None):
 
 
 def decision_facts(f):
+    if 'ruling' in f and 'entity' in f: return [f"reference: {native.plain(f['name'], 80)} ({f['kind'].lower()}), {f['role'] or 'no role'}", f"file: {native.plain(f['path'], 120)}", f"ruling: {f['ruling']}", *([f"reason: {native.plain(f['note'], 200)}"] if f['note'] else [])]
     if 'changes' in f:  # a numbering: what moves, as the window can show it
         ch = ', '.join(f"{c['page']} {c['from'] or 'new'} to {c['to']}" for c in f['changes'][:12]) + (f" and {len(f['changes']) - 12} more" if len(f['changes']) > 12 else '')
         return [f'book pages: {native.plain(ch, 400)}', *([f"reserved for the new page: {f['reserved']}"] if f.get('reserved') else []), *([f"documents for the earlier numbering: {native.plain(', '.join(f['documents_for_earlier_numbering']), 200)}"] if f['documents_for_earlier_numbering'] else []), *([f"said to be written for the new numbering: {native.plain(', '.join(f['numbered_documents']), 200)}"] if f.get('numbered_documents') else [])]
@@ -552,7 +553,7 @@ class Handler(BaseHTTPRequestHandler):
                     if op == 'WITHDRAW_PAGE_APPROVAL': return self.json(A.apply(page, body, 'WITHDRAW', 'HUMAN_UI'))
                     if op == 'APPOINT_FINAL_PAGE': return self.json(A.appoint_final(page, body, 'HUMAN_UI'))
                 raise ValueError('OPERATION_NOT_AUTHORIZED')
-            if self.path in ('/human/story', '/human/work-order', '/human/decision', '/human/document-appoint-request') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+            if self.path in ('/human/story', '/human/work-order', '/human/decision', '/human/document-appoint-request', '/human/reference-ruling-request') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
             if self.path == '/human/story':  # appointing a story source is a HUMAN decision (browser channel only)
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 if body.get('operation') != 'CONFIRM_STORY_PROPOSAL': raise ValueError('OPERATION_NOT_AUTHORIZED')
@@ -568,6 +569,10 @@ class Handler(BaseHTTPRequestHandler):
                     if reason is not None and not (isinstance(reason, str) and len(reason) <= 200 and reason.isprintable()): raise ValueError('REASON_INVALID: one line, up to 200 characters')
                     o = wo_mod.Orders(W).show(body.get('id'))['order']; ask_human(ORDER_QUESTIONS[body['operation']], f'Work order: {o["id"]}', f'Operation: {o["operation"]}', f'Page: {o["scope"]["page"] or "-"}', *([f'Reason: {body["reason"]}'] if body['operation'] == 'REJECT' and body.get('reason') else []))
                 with LOCK: return self.json(wo_mod.Orders(W).human(body))
+            if self.path == '/human/reference-ruling-request':  # the HUMAN asks to rule on a reference; it is answered under Decisions like every other
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                with LOCK: s = decisions_mod.Decisions(W, A).create('REFERENCE_RULING', {k: str(body.get(k) or '') for k in ('entity', 'sha256', 'role', 'ruling', 'reason')}, 'HUMAN')
+                return self.json({'id': s['request']['id'], 'state': s['state']})
             if self.path == '/human/document-appoint-request':  # the HUMAN asks to appoint a version; it is answered under Decisions like every other
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: s = decisions_mod.Decisions(W, A).create('DOCUMENT_APPOINT', {'document': str(body.get('id')), 'version_id': str(body.get('version_id'))}, 'HUMAN')

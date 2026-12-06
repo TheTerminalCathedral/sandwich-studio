@@ -52,8 +52,38 @@ A file without a role is a plain reference, as before.
   from a package an agent made looks the same in the catalog as one from an older tool's registry.
 - `status` is `CANDIDATE` by default; `SELECTED` or `APPROVED` needs `authority`.
 
+## The library: groups, locations and props
+
+The catalog keeps more than characters. `master.add id=… kind=GROUP|LOCATION|PROP name=…` (and `members=A,B` for a
+group) adds an entry, never overwritten; its files are added with `reference.add` like a character's. The Studio's
+**Masters** shows each entry with its kind.
+
+- **In image work orders:** a cast may name groups, locations and props (`cast=CREW,HARBOUR`). A group stands for its
+  members. A location or prop gives its approved or selected files (else its candidates, with a warning), after the
+  identities and LOOKs, each with its legend: "what this place looks like; not a character".
+
+## Rulings: approve, select, reject, style
+
+Only the HUMAN rules on a reference, in the Studio (**Masters**: *Approve*, *Select*, *Reject*, *Fits the style*,
+*Does not fit*), confirmed under **Decisions** (decision `REFERENCE_RULING`; an agent can only ask, with
+`decision.request kind=REFERENCE_RULING entity=… sha256=… role=… ruling=… reason=…`).
+
+- **Kept.** Each ruling is written once (`sources/masters/rulings/<NNNN>.json`), names the one before by hash, and is
+  never changed. A damaged chain refuses: no status is guessed.
+- **What counts.** A file's status for its role is the HUMAN's latest status ruling, else the imported label, else
+  `CANDIDATE`. A style ruling is recorded beside it.
+- **Rejected is never used.** A `REJECTED` file is never given to a work order.
+- **The slot.** The file in use for a role is the one the HUMAN selected or approved last, else the one an import
+  labelled.
+
+## Continuity crops
+
+`reference.from_page entity=… page=… panel=P2` cuts a panel of an earlier page into the library as a `CANDIDATE`
+(role `CONTINUITY` unless given). It is cut from the page's SELECTED version when the page has one, else from its
+current artwork. Its provenance names the page, the panel, the box, the artwork and the approved version.
+
 ## Limits of this version
 
 - Runs and attempts per character (the history of generation) are not part of this version.
-- Reference approval, rejection and style rulings in the Studio, location and prop references and a master library with
-  categories come with the rest of the masters work.
+- Rulings are per file and role; there is no ruling on a whole entity.
+- A continuity crop is a rectangle around the panel's box.
