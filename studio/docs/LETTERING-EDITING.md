@@ -11,6 +11,7 @@ the HUMAN.
 it: the NORMAL balloon style, no emphasis, the page's font family and size, the creation width (its panel's width less
 a margin, 60 to 150 pt), normal body size, an automatic tail tip and attachment, and computed line breaks.
 
+- **Chosen line breaks are dropped** (also under a width lock); a later width change computes new ones.
 - **Locks are kept.** A locked width, body size, tail tip or tail attachment stays as it is, and the record says which
   lock kept what (`kept_by_lock`).
 - **The position stays.** Where a balloon sits is not a default.
@@ -39,10 +40,10 @@ balloons, and every balloon the HUMAN placed, stay where they are.
   involved.
   - Each balloon, in reading order, is tried at a grid of positions in its panel.
   - It is placed where it covers least of the other balloons, the critical protected features, the contextual
-    clearances and the speaker targets.
+    clearances, the speaker targets and the way the tails of the balloons already placed are likely to take.
   - It goes near and above its speaker target, and an earlier balloon is not put below a later one.
 - **A proposal on the page.** The placed balloons are marked `AUTO_PLACEMENT`; the record says which were placed. Move
-  any of them: what you move is yours.
+  any of them: what you (or Codex on your instruction) move is no longer placed automatically.
 
 ## Line breaks
 
@@ -56,7 +57,7 @@ balloons the line breaks are computed.
 
 ## Consistency
 
-*Check lettering consistency* in Production (agent `lettering.consistency`, for all pages or named ones) reads the
+*Check lettering consistency* in Production (agent `production.lettering_consistency`, for all pages or named ones) reads the
 saved draft of each page and reports:
 - **Within a page:** balloons whose font family, text size, balloon style, emphasis, body size or layout (compact,
   chosen line breaks) differ from what most balloons of the page have, with where the value was set (the balloon, its

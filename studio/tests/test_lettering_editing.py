@@ -58,8 +58,8 @@ class LetteringEditing(unittest.TestCase):
         for bad, code in ((dict(balloons=ids[0], lock='everything'), 'BATCH_CHANGES_INVALID'), (dict(balloons=ids[0] + ',NOPE'), 'BALLOON_NOT_FOUND'), (dict(balloons=ids[0], text_style='LOUD'), 'BATCH_CHANGES_INVALID')):
             self.assertIn(code, agent(self.proj, 'lettering.batch_edit', ok=False, **self.at(), **({'reset': True} if 'lock' not in bad and 'text_style' not in bad else {}), **bad))
         agent(self.proj, 'lettering.batch_edit', **self.at(), balloons=ids[0], balloon_style='JAGGED')
-        cons = agent(self.proj, 'lettering.consistency', pages=P); self.assertIn({'balloon': ids[0], 'property': 'balloon_style', 'value': 'JAGGED', 'page_usual': 'NORMAL', 'set_on': None}, cons['pages'][P]['differences'])
-        self.assertIn(P, agent(self.proj, 'lettering.consistency')['pages'], 'every page by default')
+        cons = agent(self.proj, 'production.lettering_consistency', pages=P); self.assertIn({'balloon': ids[0], 'property': 'balloon_style', 'value': 'JAGGED', 'page_usual': 'NORMAL', 'set_on': None}, cons['pages'][P]['differences'])
+        self.assertIn(P, agent(self.proj, 'production.lettering_consistency')['pages'], 'every page by default')
 
     def test_placement_is_mechanical_deterministic_and_leaves_placed_balloons_alone(self):
         self.assertIn('AUTO_PLACE_NOTHING_TO_PLACE', agent(self.proj, 'lettering.auto_place', ok=False, **self.at()), 'the fixture balloons were placed by design')
@@ -71,6 +71,9 @@ class LetteringEditing(unittest.TestCase):
         rec = json.loads((self.proj / 'pages' / NEW / 'draft' / 'history.jsonl').read_text(encoding='utf-8').splitlines()[-1])['provenance']
         self.assertEqual(rec['method'], 'MECHANICAL_DETERMINISTIC'); self.assertNotIn(first, rec['placed']); self.assertIn(second, rec['placed'])
         self.assertIn('AUTO_PLACE_NOT_ELIGIBLE', agent(self.proj, 'lettering.auto_place', ok=False, **self.at(page=NEW), balloons=first))
+        self.assertLessEqual(a['hard_findings'], s['hard_findings'], 'placement adds no hard finding on this page')
+        third = s['balloons'][2]['id']; agent(self.proj, 'lettering.move', **self.at(page=NEW), balloon=third, x_pt=30, y_pt=30)
+        moved = agent(self.proj, 'lettering.auto_place', **self.at(page=NEW)); self.assertEqual(self.b(moved, third)['origin_pt'], [30.0, 30.0], 'a balloon moved on an instruction stays')
 
     def test_a_balloon_gets_the_line_breaks_chosen_from_its_options(self):
         s = self.show(); bid = next(b['id'] for b in s['balloons'] if b['text_spans'])
@@ -81,6 +84,7 @@ class LetteringEditing(unittest.TestCase):
         w = ws.Workspace(self.proj); d = w.page_dir(NEW); st = w._snapshot(d, json.loads((d / 'draft' / 'head.json').read_text(encoding='utf-8'))['hash'])
         self.assertEqual(next(b for b in st['balloons'] if b['id'] == bid)['interactive_reflow']['lines'], pick)
         self.assertIn('REFLOW_OPTION_INVALID', agent(self.proj, 'lettering.apply_reflow', ok=False, **self.at(page=NEW), balloon=bid, option=99))
+        r = agent(self.proj, 'lettering.resize', **self.at(page=NEW), balloon=bid, width_pt=120); self.assertEqual(next(b for b in r['balloons'] if b['id'] == bid)['width_pt'], 120.0, 'a new width computes new line breaks')
 
 
 if __name__ == '__main__': unittest.main()

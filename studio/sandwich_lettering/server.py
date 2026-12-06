@@ -261,6 +261,7 @@ def bounded_command(q, origin='AGENT'):
             from . import editing
             if op == 'RESET_BALLOON_DEFAULTS':
                 b = editing.balloon(s, q.get('balloon_id')); done, kept = editing.reset(s, b); provenance = {'operation': op, 'balloon': b['id'], 'reset': done, 'kept_by_lock': kept}
+                if origin == 'HUMAN_UI': b['protected_properties'] = sorted(set(b.get('protected_properties', []) + [p for p in ('width', 'body_scale', 'tail_tip', 'tail_attachment') if p not in kept]))  # the HUMAN chose these defaults
             elif op == 'BATCH_EDIT': provenance = editing.batch(s, q, e.xp)
             elif op == 'AUTO_PLACE':
                 only = q.get('balloon_ids')
@@ -282,12 +283,14 @@ def bounded_command(q, origin='AGENT'):
         if op == 'MOVE':
             if not isinstance(q.get('origin_micropt'), list) or len(q['origin_micropt']) != 2 or any(type(v) != int or abs(v) > 10**9 for v in q['origin_micropt']): raise ValueError('INVALID_COORDINATE')
             b['origin_micropt'] = q['origin_micropt']
+            if (b.get('provenance') or {}).get('position') in ('DEFAULT_PLACEMENT', 'AUTO_PLACEMENT'): b['provenance']['position'] = 'MOVED'  # WP05: placed by someone now; automatic placement leaves it
         elif op == 'RESIZE':
             if type(q.get('width_micropt')) != int or not 15000000 <= q['width_micropt'] <= 450000000: raise ValueError('INVALID_WIDTH')
             b['width_micropt'] = q['width_micropt']
             if len(b['text'].split()) > 18:  # Phase 2A: original long-dialogue resize reflow restored
                 from . import bounded_reflow
                 b['interactive_reflow'] = bounded_reflow.propose(e, e.xp, s, b, b['width_micropt'] / 1e6)
+            else: b.pop('interactive_reflow', None)  # WP05: chosen line breaks belong to the old width (a short balloon had none before)
         # Phase 2C: the three branches below are the original runtime's, unchanged in semantics and validation.
         elif op == 'TAIL_TIP':
             value = q['tip_micropt']  # original: a missing field is an error, not 'auto'

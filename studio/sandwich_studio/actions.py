@@ -691,7 +691,7 @@ edit('lettering.auto_place', 'AUTO_PLACE', 'Place the balloons nobody has placed
 edit('lettering.reflow_options', 'REFLOW_OPTIONS', 'The line breaks a balloon can have at its width (default type), each checked by the exact fitter, best first. Saves nothing.', ['Line breaks…'], lambda a: bal(a), PREVIEW, **B)
 
 
-@op('lettering.consistency', READ, 'Lettering consistency of pages (all, or ids comma-separated), from their saved drafts: balloons whose font, size, style, emphasis, body size or layout differs from what the page usually has, pages that differ from the book, and spacing in the text. Advice; changes nothing.', ['Production: Lettering consistency'], pages='text')
+@op('production.lettering_consistency', READ, 'Lettering consistency of pages (all, or ids comma-separated), from their saved drafts: balloons whose font, size, style, emphasis, body size or layout differs from what the page usually has, pages that differ from the book, and spacing in the text. Advice; changes nothing.', ['Production: Lettering consistency'], pages='text')
 def _lcons(c, pages=None):
     from . import consistency
     return consistency.report(c.w, pages)

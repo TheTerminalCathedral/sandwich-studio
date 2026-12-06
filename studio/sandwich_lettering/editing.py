@@ -48,7 +48,8 @@ def reset(s, b):
     if b['locks'].get('width'): kept.append('width')
     else:
         if b['width_micropt'] != creation_width(s, b) or b.get('compact_layout') or b.get('interactive_reflow'): done.append('width')
-        b['width_micropt'] = creation_width(s, b); b.pop('compact_layout', None); b.pop('interactive_reflow', None); b.setdefault('provenance', {})['width'] = 'DEFAULT_PLACEMENT'
+        b['width_micropt'] = creation_width(s, b); b.pop('compact_layout', None); b.setdefault('provenance', {})['width'] = 'DEFAULT_PLACEMENT'
+    if b.pop('interactive_reflow', None) is not None and 'width' not in done: done.append('line_breaks')  # line breaks are computed again, also under a width lock
     for comp, key, default in (('body_scale', 'body_scale_ppm', 1000000), ('tail_tip', 'tail_tip_micropt', None), ('tail_attachment', 'tail_attachment_segment', None)):
         if b['locks'].get(comp): kept.append(comp); continue
         if b.get(key, default) != default: done.append(comp)
@@ -111,11 +112,16 @@ def auto_place(s, x, only=None):
         pw, ph = s['registration']['panels'][b['panel']]['dimensions_pt']; w, h = size[b['id']]['width'], size[b['id']]['height']
         regs = [r for r in s['regions'] if r['panel'] == b['panel']]; tgt = next((r['bbox_pt'] for r in regs if r['id'] == b.get('target_id')), None)
         mates = [(o, placed[o['id']]) for o in s['balloons'] if o['panel'] == b['panel'] and o['id'] in placed]
+        tails = []  # the way from each placed balloon to its speaker: a narrow band its tail is likely to take
+        for o, pb in mates:
+            t = next((r['bbox_pt'] for r in regs if r['id'] == o.get('target_id')), None)
+            if t:
+                cx, ty = pb[0] + pb[2] / 2, t[1] + t[3] / 2; top, bottom = min(pb[1] + pb[3], ty), max(pb[1] + pb[3], ty); tails.append([min(cx, t[0] + t[2] / 2) - 6, top, abs(cx - (t[0] + t[2] / 2)) + 12, bottom - top])
         xs = [4.0] if w >= pw - 8 else [4 + (pw - w - 8) * k / 8 for k in range(9)]; ys = [4.0] if h >= ph - 8 else [4 + (ph - h - 8) * k / 8 for k in range(9)]
         best = None
         for yy in ys:
             for xx in xs:
-                c = [xx, yy, w, h]; score = sum(10 * _ov(c, pb) for _, pb in mates)
+                c = [xx, yy, w, h]; score = sum(10 * _ov(c, pb) for _, pb in mates) + sum(8 * _ov(c, t) for t in tails)
                 for r in regs:
                     weight = {'CRITICAL_PROTECTED_FEATURE': 20, 'CONTEXTUAL_CLEARANCE': 3, 'SPEAKER_TARGET': 5}.get(r['kind'], 1); score += weight * _ov(c, r['bbox_pt'])
                 if tgt:

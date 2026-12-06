@@ -128,7 +128,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `production.state` | The current production pointer: every book page (page map rows and numbered project pages) with its page id, stage, approval, artwork, work orders and runs, compiled from the records now and bound by one hash. Writes nothing. | - |
 | `production.preflight` | Check target pages for one kind of work order, all of them, never stopping at the first problem: blockers and warnings per page, and for a ready page its closure (exactly what the work order would be bound to). pages: book numbers such as 4-8 or 4,6 (for COMPOSITION_PROPOSAL and PAGE_ARTWORK_FROM_DIRECTION; empty: the next page), or page ids. Writes nothing. | operation*, pages, cast, reference_limit, note, region, repair_source |
 | `pages.numbering` | The book number of every page, and the numbering epochs the HUMAN confirmed: the crosswalk between numberings. | - |
-| `lettering.consistency` | Lettering consistency of pages (all, or ids comma-separated), from their saved drafts: balloons whose font, size, style, emphasis, body size or layout differs from what the page usually has, pages that differ from the book, and spacing in the text. Advice; changes nothing. | pages |
+| `production.lettering_consistency` | Lettering consistency of pages (all, or ids comma-separated), from their saved drafts: balloons whose font, size, style, emphasis, body size or layout differs from what the page usually has, pages that differ from the book, and spacing in the text. Advice; changes nothing. | pages |
 
 **PREVIEW**
 
@@ -266,7 +266,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Editor | To front, Forward, Backward, To back | `lettering.layer` | both |
 | Editor | Reset to defaults; Line breaks…, Use these lines (`docs/LETTERING-EDITING.md`) | `lettering.reset_defaults`, `lettering.reflow_options`, `lettering.apply_reflow` | both |
 | Editor | Several balloons: Preview, Apply; Place automatically | `lettering.preview_batch_edit`, `lettering.batch_edit`, `lettering.auto_place` | both; unlocking stays HUMAN only |
-| Production | Check lettering consistency | `lettering.consistency` | both (read only; advice) |
+| Production | Check lettering consistency | `production.lettering_consistency` | both (read only; advice) |
 | Editor | Allow connection, Disconnect | `lettering.connect`, `lettering.disconnect` | both |
 | Editor | Make compact, apply | `lettering.preview_compact`, `lettering.apply_compact` | both |
 | Editor | lock | `lettering.lock` | both |
