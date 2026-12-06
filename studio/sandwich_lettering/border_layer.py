@@ -57,7 +57,7 @@ def apply_pieces(s, root, pieces, work_order):
 
 def scale(s, root, P, panel, percent):
     need(percent is None or (type(percent) is int and 25 <= percent <= 100), 'PANEL_SCALE_INVALID: 25 to 100 percent, or none for the artwork as drawn')
-    base, W, H = _base(s, root); x, y, w, h = _box(s, panel, W, H)
+    base, W, H = _base(s, root); need(W * H <= panel_borders.MAX_PIXELS, f'PANEL_SCALE_PAGE_TOO_LARGE: a border layer holds at most {panel_borders.MAX_PIXELS} pixels'); x, y, w, h = _box(s, panel, W, H)
     base.paste((0, 0, 0, 0), (x, y, x + w, y + h)); sc = dict(s.get('panel_image_scales') or {})
     if percent is None: sc.pop(panel, None)
     else:

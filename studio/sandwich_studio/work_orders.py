@@ -502,7 +502,7 @@ def own_inputs_changed(o, w):
         if i['path'].startswith((f"work-orders/{o['id']}/references/", f"work-orders/{o['id']}/borders/")):
             try: same = sha(w.path(i['path'], 'reference sheet')) == i['sha256']
             except (OSError, ValueError): same = False
-            if not same: out.append(f"REFERENCE_SHEET_CHANGED: {i['path']} is not what the work order was prepared with")
+            if not same: out.append(f"{'REFERENCE_SHEET' if '/references/' in i['path'] else 'BORDER_INPUT'}_CHANGED: {i['path']} is not what the work order was prepared with")
     return out
 
 

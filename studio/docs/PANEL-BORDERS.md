@@ -47,7 +47,7 @@ Looking at a return before deciding: the Work orders card shows each panel as it
 
 `borders.apply page=… work_order=… [panels=P1]` (agent) lays the accepted pieces over the page's border layer, at their
 panels' places. It is a new draft revision that Undo takes back; applying panels one at a time gives one Undo each. It is
-refused when the order was not accepted by the HUMAN, is for another page or another artwork, or a piece file changed.
+refused when the order was not accepted by the HUMAN, is for another page or another artwork, or a piece file changed, and for a panel that no longer shows what its border was drawn on (`BORDERS_PAGE_CHANGED`: its size or border changed since the order was prepared).
 
 ## Panel size
 
@@ -64,6 +64,7 @@ words and its intensity series.
 
 ## Limits
 
+- A border layer holds at most 16 million pixels; larger artwork is refused when the order is prepared.
 - Panels are rectangles: the mask is a band along the panel's box. Non-rectangular panels get a rectangular band.
 - The Studio does not judge how a border looks: it keeps the band and records the rest. The HUMAN decides.
 - A size change replaces the panel's area in the layer; borders on that panel are drawn again afterwards.

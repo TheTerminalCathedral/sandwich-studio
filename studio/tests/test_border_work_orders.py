@@ -70,6 +70,8 @@ class BorderWorkOrders(unittest.TestCase):
         extra = self.run_order({'P1.png': self.make('P1'), 'NOTES.txt': b'x', 'BORDERS.md': b'x\n'}, panels='P1'); self.assertIn('RESULT_FILES_NOT_ALLOWED', json.dumps(self.O().events(extra['id'])[-1]))
         fit = self.run_order({'P1.png': self.make('P1', scale=.5), 'BORDERS.md': b'x\n'}, panels='P1', size_fit=True); self.human(fit['id'], 'ACCEPT')
         self.assertEqual(self.O().events(fit['id'])[-1]['effect']['borders']['panels']['P1']['fit'], 'SIZE_ONLY')
+        agent(self.proj, 'lettering.panel_scale', **self.at(), panel='P1', percent=60)
+        self.assertIn('BORDERS_PAGE_CHANGED', agent(self.proj, 'borders.apply', ok=False, **self.at(), work_order=fit['id']), 'a border drawn before a size change is not laid over it')
         self.assertIn('BORDER_PANEL_UNKNOWN', agent(self.proj, 'workorder.prepare', ok=False, operation='PANEL_BORDER', page=P, panels='P9'))
         self.assertIn('WORK_ORDER_BORDER_SCOPE_INVALID', agent(self.proj, 'workorder.prepare', ok=False, operation='PANEL_REPAIR', page=P, note='x', panels='P1'))
 
@@ -81,6 +83,8 @@ class BorderWorkOrders(unittest.TestCase):
         o = agent(self.proj, 'workorder.prepare', operation='PANEL_BORDER', page=P, panels='P1', border_style='INK_FRAME', intensity=50)['order']
         self.assertEqual((o['scope']['border_style']['intensity'], o['scope']['border_style']['series']), (50, [25, 50, 100])); self.assertIn('border style INK_FRAME', ' | '.join(i['role'] for i in o['inputs']))
         self.assertIn('BORDER_INTENSITY_INVALID', agent(self.proj, 'workorder.prepare', ok=False, operation='PANEL_BORDER', page=P, border_style='INK_FRAME', intensity=75))
+        sj = self.proj / 'sources/border-styles/INK_FRAME/STYLE.json'; d = json.loads(sj.read_text(encoding='utf-8')); d['base']['path'] = 'sandwich-project.json'; sj.write_text(json.dumps(d), encoding='utf-8')
+        self.assertIn('BORDER_STYLE_DAMAGED', agent(self.proj, 'workorder.prepare', ok=False, operation='PANEL_BORDER', page=P, border_style='INK_FRAME'), 'a style reads only its own base image')
         self.assertIn('BORDER_STYLE_NOT_FOUND', agent(self.proj, 'workorder.prepare', ok=False, operation='PANEL_BORDER', page=P, border_style='NOPE'))
 
     def test_a_panel_art_is_shown_smaller_in_its_slot_and_back_as_drawn(self):

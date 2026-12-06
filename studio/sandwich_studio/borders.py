@@ -47,9 +47,15 @@ def styles_dir(w): return w.root / 'sources' / 'border-styles'
 
 def style(w, sid):
     need(isinstance(sid, str) and STYLE_ID.match(sid) is not None, 'BORDER_STYLE_ID_INVALID: capitals, digits and _')
-    d = styles_dir(w) / sid; need((d / 'STYLE.json').is_file() and not safe_files.is_link(d), 'BORDER_STYLE_NOT_FOUND: ' + sid)
-    s = json.loads((d / 'STYLE.json').read_text(encoding='utf-8')); need(s.get('schema') == STYLE_SCHEMA and s.get('id') == sid, 'BORDER_STYLE_DAMAGED: ' + sid)
-    p = w.root / s['base']['path']; need(p.is_file() and not safe_files.is_link(p) and sha(p.read_bytes()) == s['base']['sha256'], 'BORDER_STYLE_DAMAGED: its base image changed')
+    d = styles_dir(w) / sid; need((d / 'STYLE.json').is_file() and not safe_files.is_link(d) and not safe_files.is_link(d / 'STYLE.json'), 'BORDER_STYLE_NOT_FOUND: ' + sid)
+    try:
+        s = json.loads((d / 'STYLE.json').read_text(encoding='utf-8')); need(isinstance(s, dict) and s.get('schema') == STYLE_SCHEMA and s.get('id') == sid, 'BORDER_STYLE_DAMAGED: ' + sid)
+        rel = s['base']['path']; need(rel in (f'sources/border-styles/{sid}/base.png', f'sources/border-styles/{sid}/base.jpg'), 'BORDER_STYLE_DAMAGED: its base image is not its own')
+        p = w.path(rel, 'border style base'); need(p.is_file() and not safe_files.is_link(p) and sha(p.read_bytes()) == s['base']['sha256'], 'BORDER_STYLE_DAMAGED: its base image changed')
+        need(isinstance(s.get('intensities'), list) and isinstance(s.get('recipe'), str) and isinstance(s.get('name'), str), 'BORDER_STYLE_DAMAGED: ' + sid)
+    except (ValueError, KeyError, TypeError, OSError) as ex:
+        if isinstance(ex, BorderError): raise
+        raise BorderError('BORDER_STYLE_DAMAGED: ' + sid) from None
     return s
 
 
@@ -95,6 +101,8 @@ def plan(w, page, wid, panels, style_id=None, intensity=None, size_fit=False):
     need(ids and len(ids) <= MAX_PANELS and len(set(ids)) == len(ids), f'BORDER_PANELS_INVALID: 1 to {MAX_PANELS} different panels')
     for p in ids: need(p in all_panels, f"BORDER_PANEL_UNKNOWN: {p} is not a panel of {page} ({', '.join(all_panels)})")
     need(type(size_fit) is bool, 'BORDER_SIZE_FIT_INVALID'); pic = page_picture(w, page, lay['state']); inputs, files, scope_panels = [], {}, {}
+    from sandwich_lettering import panel_borders
+    need(pic.width * pic.height <= panel_borders.MAX_PIXELS, f'BORDER_PAGE_TOO_LARGE: a border layer holds at most {panel_borders.MAX_PIXELS} pixels; this artwork has {pic.width * pic.height}')
     for k, p in enumerate(ids, 1):
         x, y, bw, bh = all_panels[p]; need(bw >= 16 and bh >= 16, f'BORDER_PANEL_TOO_SMALL: {p}')
         crop = png(pic.crop((x, y, x + bw, y + bh))); b = band(bw, bh)
@@ -132,7 +140,9 @@ def results(o, data, w):
             if r.size != crop.size:
                 need(o['scope'].get('size_fit') and abs(r.width / r.height - crop.width / crop.height) <= .01 * crop.width / crop.height, f'SIZE_DIFFERS: {r.width}x{r.height}, the crop is {crop.width}x{crop.height}' + ('' if o['scope'].get('size_fit') else ' (no size-only fit was allowed)'))
                 r = r.resize(crop.size, Image.LANCZOS); fit = 'SIZE_ONLY'
-            diff = ImageChops.difference(r, crop).convert('L').point(lambda q: 255 if q else 0)
+            bands = ImageChops.difference(r, crop).split(); diff = bands[0]
+            for x in bands[1:]: diff = ImageChops.lighter(diff, x)
+            diff = diff.point(lambda q: 255 if q else 0)  # any change in any channel, alpha included
             outside = ImageChops.multiply(diff, ImageChops.invert(mask)).histogram()[255]; inside = ImageChops.multiply(diff, mask).getbbox() is not None
             piece = Image.new('RGBA', crop.size, (0, 0, 0, 0)); piece.paste(r, (0, 0), mask)
             out[p] = {'status': 'OK', 'fit': fit, 'pixels_changed_outside_mask': outside, 'mask_changed': inside, 'piece': piece}
@@ -146,6 +156,17 @@ def check(o, r, w):
     allowed = {f'{p}.png' for p in o['scope']['border_panels']} | {'BORDERS.md'}
     if 'BORDERS.md' not in files: return ['RESULT_NEEDS_BORDERS_MD: what was drawn per panel, and any panel that failed']
     if set(files) - allowed: return ['RESULT_FILES_NOT_ALLOWED: ' + ', '.join(sorted(set(files) - allowed)) + ' (one <panel>.png per panel, and BORDERS.md)']
+    from . import story as story_mod
+    md = (r / 'BORDERS.md').read_bytes()
+    try: t = md.decode('utf-8')
+    except UnicodeDecodeError: return ['BORDERS_MD_NOT_UTF8']
+    if len(md) > 65536 or not t.strip(): return ['BORDERS_MD_EMPTY_OR_TOO_LARGE']
+    if story_mod.EXTERNAL.search(t): return ['BORDERS_MD_EXTERNAL_REFERENCE']
+    st = o['scope'].get('border_style')
+    if st:
+        try: same = sha(w.path(st['base']['path'], 'border style base').read_bytes()) == st['base']['sha256']
+        except (OSError, ValueError): same = False
+        if not same: return ['BORDER_STYLE_CHANGED: its base image is not what the work order was prepared with']
     for v in o['scope']['border_panels'].values():
         for k in ('crop', 'mask'):
             try: same = sha(w.path(v[k]['path'], 'border ' + k).read_bytes()) == v[k]['sha256']
@@ -179,10 +200,13 @@ def pieces_for(root, page, wid, state, panels=None):
     need(o['scope']['page'] == page, f"WORK_ORDER_IS_FOR_ANOTHER_PAGE: {wid} is for {o['scope']['page']}")
     eff = (acc.get('effect') or {}).get('borders') or {}; need(eff.get('page') == page, 'WORK_ORDER_EFFECT_MISSING: ' + wid)
     need(str(state['registration']['source']['sha256']).upper() == str(eff['artwork_sha256']).upper(), f'BORDERS_ARTWORK_CHANGED: {wid} drew borders for another artwork of {page}')
+    need(panels is None or isinstance(panels, str) or (isinstance(panels, list) and all(isinstance(x, str) for x in panels)), 'BORDER_PANELS_INVALID')
     want = list(eff['panels']) if not panels else [x.strip() for x in (panels.split(',') if isinstance(panels, str) else panels)]
     need(want and all(p in eff['panels'] for p in want), f"BORDER_PANELS_NOT_ACCEPTED: {wid} has accepted borders for {', '.join(eff['panels']) or 'no panel'}")
-    out = []
-    for p in want:
+    out = []; pic = page_picture(w, page, state)
+    for p in want:  # the page must still show, at each panel, exactly what the border was drawn on (a size change or another border since is refused)
+        x, y, bw, bh = eff['panels'][p]['box']
+        need(sha(png(pic.crop((x, y, x + bw, y + bh)))) == o['scope']['border_panels'][p]['crop']['sha256'], f'BORDERS_PAGE_CHANGED: {p} no longer shows what its border was drawn on (its size or border changed since); prepare a new border work order')
         v = eff['panels'][p]; f = w.path(v['piece']['path'], 'border piece'); b = f.read_bytes(); need(sha(b) == v['piece']['sha256'], 'BORDER_PIECE_CHANGED: ' + v['piece']['path'])
         im = Image.open(io.BytesIO(b)); im.load(); out.append((p, v['box'], im.convert('RGBA')))
     return out
