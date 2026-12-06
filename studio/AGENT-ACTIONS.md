@@ -195,10 +195,12 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `page.add` | New page from artwork and dialogue of the appointed story. With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign, work_order |
 | `history.import` | Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing. | package* |
 | `page.import_existing` | Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence. | package* |
-| `reference.add` | Copy a reference image for a character; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN). | character*, file*, role, label |
+| `reference.add` | Copy a reference image for a character, group, location or prop; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN). | character*, file*, role, label |
 | `run.import` | Keep existing production runs of a page as read-only history, byte for byte. A past HUMAN approval document in them is evidence, not a Studio decision. | package* |
 | `story.import` | Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT). | package* |
 | `border_style.add` | Add a border style to the catalog (never overwritten): id, name, a PNG or JPEG base image, the recipe in words, and its intensity series (percentages, comma-separated; default 25,50,75,100). | id*, name*, file*, recipe*, intensities |
+| `master.add` | Add a GROUP (with members: character ids, comma-separated), a LOCATION or a PROP to the master library (never overwritten); its files are added with reference.add. | id*, kind*, name*, description, members |
+| `reference.from_page` | Cut a panel of a page (from its SELECTED version when it has one) into the library as a CANDIDATE reference of a character, location or prop, with where it came from (role CONTINUITY unless given). | entity*, page*, panel*, role, label |
 
 **RUN_WORK_ORDER**
 
@@ -214,7 +216,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, proposal, note |
+| `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, proposal, entity, sha256, role, ruling, reason, note |
 | `pages.insert` | Propose inserting a new book page at a number: the pages from it on move one on, and an id is reserved for the new page. Files decision PAGE_NUMBERING; only the HUMAN confirms it. numbered_documents: appointed page maps or direction packs (comma-separated) already written for the new numbering. | at*, reason*, numbered_documents, note |
 | `pages.renumber` | Propose other book numbers for pages (PAGE_004=5,PAGE_005=4). Files decision PAGE_NUMBERING; only the HUMAN confirms it. Pages keep their ids. | numbers*, reason*, numbered_documents, note |
 
@@ -244,6 +246,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Story | Appoint this proposal | `decision.request` | HUMAN decides; agent asks |
 | Masters | look | `masters.list` | both |
 | Masters | import characters and their files with roles; add a reference as a CANDIDATE for a role | `master.import_check`, `master.import`, `reference.add` | agent; SELECTED and APPROVED come only from an import, as imported labels |
+| Masters | add a group, location or prop; a continuity crop of an earlier page (`docs/MASTERS.md`) | `master.add`, `reference.from_page` | agent; files come in as CANDIDATE |
+| Masters | Approve, Select, Reject, Fits the style, Does not fit | `decision.request` kind=REFERENCE_RULING | HUMAN decides; agent asks |
 | Documents | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
 | Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
 | Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |

@@ -24,7 +24,7 @@ class MasterLibrary(unittest.TestCase):
 
     def rule(self, eid, sha, role, ruling, reason=''):
         """The agent asks; SIMULATED HUMAN: the answer under Decisions, after the Studio's window."""
-        r = agent(self.proj, 'decision.request', kind='REFERENCE_RULING', entity=eid, sha256=sha, role=role, ruling=ruling, reason=reason)
+        r = agent(self.proj, 'decision.request', kind='REFERENCE_RULING', entity=eid, sha256=sha, role=role, ruling=ruling, **({'reason': reason} if reason else {}))
         w = ws.Workspace(self.proj); D = decisions.Decisions(w, approvals.Approvals(w)); q = D.show(r['id'])['request']
         D.answer({'id': r['id'], 'request_sha256': q['request_sha256'], 'answer': 'CONFIRM', 'looked': True}); return r['id']
 
@@ -62,7 +62,7 @@ class MasterLibrary(unittest.TestCase):
         r = agent(self.proj, 'reference.from_page', entity='LAMP', page=P, panel='P1')
         e = r['asset']; pv = e['provenance']; self.assertEqual((e['role'], e['status'], pv['page'], pv['panel'], pv['kind']), ('CONTINUITY', 'CANDIDATE', P, 'P1', 'CONTINUITY_CROP'))
         w = ws.Workspace(self.proj); self.assertEqual(pv['artwork']['sha256'], w.current_source(P)['sha256'])
-        self.assertEqual(list(Image.open(self.proj / e['path']).size), pv['box'][2:])
+        with Image.open(self.proj / e['path']) as im: self.assertEqual(list(im.size), pv['box'][2:])
         self.assertIn('PANEL_UNKNOWN', agent(self.proj, 'reference.from_page', ok=False, entity='LAMP', page=P, panel='P9'))
 
 

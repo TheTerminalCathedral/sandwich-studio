@@ -5,6 +5,12 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## Unreleased (on main, not in a release)
 
+- **The master library** (`studio/docs/MASTERS.md`): groups, locations and props beside characters (`master.add`); a
+  cast may name them, and locations and props reach image work orders after the identities and LOOKs. The HUMAN rules
+  on reference files in the Masters view (approve, select, reject, fits the style or not), confirmed under Decisions
+  (`REFERENCE_RULING`), kept as an append-only chain; a rejected file is never given to a work order, and the file in
+  use for a role is the one last selected or approved. `reference.from_page` makes a continuity reference from a panel
+  of an earlier page, with its provenance.
 - **Panel borders and panel size** (`studio/docs/PANEL-BORDERS.md`): a work order `PANEL_BORDER` asks Codex for the border
   of one or more panels, one image call per panel, from a frozen crop and mask of each. Each panel is judged on its own;
   on the HUMAN's acceptance only the pixels inside each mask are kept, and `borders.apply` puts them into the page's
