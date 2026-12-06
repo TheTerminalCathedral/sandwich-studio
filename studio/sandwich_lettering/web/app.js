@@ -45,6 +45,7 @@ function point(ev){return new DOMPoint(ev.clientX,ev.clientY).matrixTransform($(
 if($('back').getAttribute('href'))$('back').hidden=false;
 load().catch(e=>$('notice').textContent=e.message);
 const manualScript=document.createElement('script');manualScript.async=false;manualScript.src='/manual_editor.js';document.body.append(manualScript);
+const panelsScript=document.createElement('script');panelsScript.async=false;panelsScript.src='/panels.js';document.body.append(panelsScript);  /* WP05 P1: panel size */
 
 /* Phase 2B: layers and connections — carried over from the shared lettering editor's app.js. */
 const bubbleFeatureControls=document.createElement('section');bubbleFeatureControls.id='bubble-feature-controls';bubbleFeatureControls.hidden=true;
