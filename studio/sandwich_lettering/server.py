@@ -110,10 +110,12 @@ def agent_preview(svg):
 
 GEOMETRY = ('MOVE', 'RESIZE', 'BODY_SCALE', 'TAIL_TIP', 'TAIL_ATTACHMENT')  # Phase 2C: same budgeted set as the original
 EXPRESSIVE = {'SET_TEXT_STYLE', 'SET_BALLOON_STYLE', 'SET_FONT_SIZE', 'SET_FONT_FAMILY'}
+EDITING = {'RESET_BALLOON_DEFAULTS', 'BATCH_EDIT', 'AUTO_PLACE', 'APPLY_REFLOW'}  # WP05 P1: editing.py
+EDITING_READS = {'PREVIEW_BATCH_EDIT', 'REFLOW_OPTIONS'}
 from . import native
 AGENT_TOKEN = os.environ.pop('SANDWICH_EDITOR_AGENT_TOKEN', None)  # given by the Studio that started this editor
 STUDIO_URL = os.environ.pop('SANDWICH_STUDIO_URL', '')
-READ_ONLY = ('GET_STATE', 'EXPORT', 'PREVIEW_COMPACT_BALLOON')
+READ_ONLY = ('GET_STATE', 'EXPORT', 'PREVIEW_COMPACT_BALLOON', 'PREVIEW_BATCH_EDIT', 'REFLOW_OPTIONS')
 
 
 def agent_request(q):
@@ -173,9 +175,9 @@ def _command(q, origin):
         h = head(); s = e.read(H / 'draft/snapshots' / f"{h['hash']}.json")
         if e.digest(s) != h['hash']: raise ValueError('STALE_DRAFT_HASH')
         return payload(s, h)
-    if op in GEOMETRY or op in EXPRESSIVE:
+    if op in GEOMETRY or op in EXPRESSIVE or op in EDITING or op in EDITING_READS:
         try:
-            with e.compact_search_budget(seconds=30 if origin == 'AGENT_INSTRUCTED' else 15 if op in EXPRESSIVE else 3, partitions=4096, reason='INTERACTIVE_REFLOW_BUDGET_REACHED'):
+            with e.compact_search_budget(seconds=30 if origin == 'AGENT_INSTRUCTED' else 15 if op in EXPRESSIVE or op in EDITING or op in EDITING_READS else 3, partitions=4096, reason='INTERACTIVE_REFLOW_BUDGET_REACHED'):
                 return bounded_command(q, origin)
         except e.wrap_search.CompactSearchLimit as error:
             if str(error) != 'INTERACTIVE_REFLOW_BUDGET_REACHED': raise
@@ -190,6 +192,15 @@ def bounded_command(q, origin='AGENT'):
             if q.get('base_hash') != h['hash'] or q.get('revision') != h['revision']: raise ValueError('STATE_CONFLICT_STALE_WRITE')
         from . import compact_balloon
         return compact_balloon.preview(s, q, e, e.xp, scene_for)
+    if q['operation'] in EDITING_READS:  # read only: the same change on a copy, or the line breaks a balloon can have
+        with LOCK:
+            h = head(); s = state()
+            if q.get('base_hash') != h['hash'] or q.get('revision') != h['revision']: raise ValueError('STATE_CONFLICT_STALE_WRITE')
+        from . import editing
+        if q['operation'] == 'REFLOW_OPTIONS': return editing.reflow_options(e, e.xp, s, editing.balloon(s, q.get('balloon_id')))
+        before = scene_for(s); t = copy.deepcopy(s); prov = editing.batch(t, q, e.xp); after = scene_for(t)
+        return {'status': 'PREVIEW', 'balloons': prov['balloons'], 'changes': prov['per_balloon'], 'findings': editing.findings_diff(before, after),
+                'note': 'Nothing was saved. Applying it makes one new revision that one Undo takes back.'}
     with LOCK:
         h = head(); s = state(); op = q['operation']
         if op == 'EXPORT':
@@ -245,6 +256,19 @@ def bounded_command(q, origin='AGENT'):
                     keep.append({'id': x['id'], 'panel': x['panel'], 'kind': x['kind'], 'bbox_pt': bx, 'authority': 'AUTO_DERIVED_PROPOSAL'})
             s['regions'] = keep
             provenance = recorded({'operation': 'APPLY_REGION_PROPOSAL', 'work_order': q['work_order'], 'regions': [x['id'] for x in props]}); nh = commit(s, q, provenance, h); return payload(state(), nh)
+        if op in EDITING:  # WP05 P1: reset, batch, automatic placement, chosen line breaks (editing.py); one revision each
+            if not allowed: raise ValueError('HUMAN_UI_AUTHORITY_REQUIRED')
+            from . import editing
+            if op == 'RESET_BALLOON_DEFAULTS':
+                b = editing.balloon(s, q.get('balloon_id')); done, kept = editing.reset(s, b); provenance = {'operation': op, 'balloon': b['id'], 'reset': done, 'kept_by_lock': kept}
+                if origin == 'HUMAN_UI': b['protected_properties'] = sorted(set(b.get('protected_properties', []) + [p for p in ('width', 'body_scale', 'tail_tip', 'tail_attachment') if p not in kept]))  # the HUMAN chose these defaults
+            elif op == 'BATCH_EDIT': provenance = editing.batch(s, q, e.xp)
+            elif op == 'AUTO_PLACE':
+                only = q.get('balloon_ids')
+                if only is not None and not (isinstance(only, list) and all(isinstance(i, str) for i in only) and len(only) <= editing.MAX_BATCH): raise ValueError('BATCH_BALLOONS_INVALID')
+                provenance = {'operation': op, 'placed': editing.auto_place(s, e.xp, only), 'method': 'MECHANICAL_DETERMINISTIC'}
+            else: provenance = editing.apply_reflow(e, e.xp, s, editing.balloon(s, q.get('balloon_id')), q.get('lines'))
+            nh = commit(s, q, recorded(provenance), h); return payload(state(), nh)
         if op not in ('MOVE', 'RESIZE', 'SET_LOCK', 'TAIL_TIP', 'TAIL_ATTACHMENT', 'BODY_SCALE'): raise ValueError('OPERATION_NOT_ALLOWED')
         b = next((b for b in s['balloons'] if b['id'] == q.get('balloon_id')), None)
         if b is None: raise ValueError('BALLOON_NOT_FOUND')
@@ -259,12 +283,14 @@ def bounded_command(q, origin='AGENT'):
         if op == 'MOVE':
             if not isinstance(q.get('origin_micropt'), list) or len(q['origin_micropt']) != 2 or any(type(v) != int or abs(v) > 10**9 for v in q['origin_micropt']): raise ValueError('INVALID_COORDINATE')
             b['origin_micropt'] = q['origin_micropt']
+            if (b.get('provenance') or {}).get('position') in ('DEFAULT_PLACEMENT', 'AUTO_PLACEMENT'): b['provenance']['position'] = 'MOVED'  # WP05: placed by someone now; automatic placement leaves it
         elif op == 'RESIZE':
             if type(q.get('width_micropt')) != int or not 15000000 <= q['width_micropt'] <= 450000000: raise ValueError('INVALID_WIDTH')
             b['width_micropt'] = q['width_micropt']
             if len(b['text'].split()) > 18:  # Phase 2A: original long-dialogue resize reflow restored
                 from . import bounded_reflow
                 b['interactive_reflow'] = bounded_reflow.propose(e, e.xp, s, b, b['width_micropt'] / 1e6)
+            else: b.pop('interactive_reflow', None)  # WP05: chosen line breaks belong to the old width (a short balloon had none before)
         # Phase 2C: the three branches below are the original runtime's, unchanged in semantics and validation.
         elif op == 'TAIL_TIP':
             value = q['tip_micropt']  # original: a missing field is an error, not 'auto'
@@ -306,7 +332,7 @@ def unlocking(q):
     if gone: native.confirm(['Unlock this lettering property?', '', *[native.plain(x) for x in gone[:12]], *([f'and {len(gone) - 12} more'] if len(gone) > 12 else []), f'Page: {e.PAGE}', f'Project: {e.PROJECT.project_id}']); CONFIRMED.add(unlock_key(h, q, gone))
 
 
-STATIC = {'/app.js': ('app.js', 'text/javascript'), '/manual_editor.js': ('manual_editor.js', 'text/javascript'), '/compact.js': ('compact_ui.js', 'text/javascript')}
+STATIC = {'/app.js': ('app.js', 'text/javascript'), '/manual_editor.js': ('manual_editor.js', 'text/javascript'), '/compact.js': ('compact_ui.js', 'text/javascript'), '/editing.js': ('editing_ui.js', 'text/javascript')}
 
 
 class Handler(BaseHTTPRequestHandler):

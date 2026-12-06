@@ -671,6 +671,39 @@ edit('lettering.preview_compact', 'PREVIEW_COMPACT_BALLOON', 'A more compact pro
 edit('lettering.apply_compact', 'APPLY_COMPACT_BALLOON', 'Apply exactly the previewed compact proposal.', ['Apply proposal'], lambda a: bal(a, proposal_hash=a['proposal_hash']), **B, proposal_hash='text*')
 edit('lettering.lock', 'SET_LOCK', 'Lock position, width, tail_tip, tail_attachment or body_scale. (Unlocking is a HUMAN decision: decision.request kind=LETTERING_UNLOCK.)', ['Lock …'], lambda a: bal(a, component=a['component'], locked=True), **B, component='text*')
 edit('regions.apply', 'APPLY_REGION_PROPOSAL', 'Apply the region proposals of a PAGE_REGION_PROPOSAL work order the HUMAN accepted for this page and artwork: a new draft revision that can be undone. It replaces only placeholder speaker targets and earlier proposals. Findings against the regions are advice to the HUMAN.', [], lambda a: {'work_order': a['work_order']}, work_order='text*')
+def batch_changes(a):
+    """The change of a batch edit: reset, family (or 'default'), size_pt (0: the default), text_style, balloon_style, lock (components)."""
+    ids = [x.strip() for x in a['balloons'].split(',') if x.strip()]; ch = {}
+    if a.get('reset'): ch['reset'] = True
+    if 'family' in a: ch['font_family'] = None if a['family'] == 'default' else a['family']
+    if 'size_pt' in a: ch['font_size_micropt'] = None if a['size_pt'] == 0 else micro(a['size_pt'])
+    for k in ('text_style', 'balloon_style'):
+        if k in a: ch[k] = a[k]
+    if a.get('lock'): ch['lock'] = [x.strip() for x in a['lock'].split(',') if x.strip()]
+    return {'balloon_ids': ids, 'changes': ch}
+
+
+BATCH = dict(balloons='text*', reset='bool', family='text', size_pt='num', text_style='text', balloon_style='text', lock='text')
+edit('lettering.reset_defaults', 'RESET_BALLOON_DEFAULTS', 'Reset a balloon to the defaults of a new page: NORMAL style, no emphasis, the page font and size, the creation width, normal body size, automatic tail. Locked components and the position are kept.', ['Reset to defaults'], lambda a: bal(a), **B)
+edit('lettering.preview_batch_edit', 'PREVIEW_BATCH_EDIT', 'What one change for several balloons would do (balloons: ids, comma-separated; reset, family or default, size_pt or 0 for the default, text_style, balloon_style, lock: components). Findings added and removed. Saves nothing.', ['Selected balloons: Preview'], batch_changes, PREVIEW, **BATCH)
+edit('lettering.batch_edit', 'BATCH_EDIT', 'One change for several balloons, saved as ONE revision that one Undo takes back (same arguments as lettering.preview_batch_edit).', ['Selected balloons: Apply'], batch_changes, **BATCH)
+edit('lettering.auto_place', 'AUTO_PLACE', 'Place the balloons nobody has placed (still at their creation position, not locked, not set by the HUMAN), or the named ones, mechanically: where they cover least of other balloons, protected regions and speaker targets, near and above their speaker, in reading order. One revision.', ['Place automatically'], lambda a: {'balloon_ids': [x.strip() for x in a['balloons'].split(',') if x.strip()]} if a.get('balloons') else {}, balloons='text')
+edit('lettering.reflow_options', 'REFLOW_OPTIONS', 'The line breaks a balloon can have at its width (default type), each checked by the exact fitter, best first. Saves nothing.', ['Line breaks…'], lambda a: bal(a), PREVIEW, **B)
+
+
+@op('production.lettering_consistency', READ, 'Lettering consistency of pages (all, or ids comma-separated), from their saved drafts: balloons whose font, size, style, emphasis, body size or layout differs from what the page usually has, pages that differ from the book, and spacing in the text. Advice; changes nothing.', ['Production: Lettering consistency'], pages='text')
+def _lcons(c, pages=None):
+    from . import consistency
+    return consistency.report(c.w, pages)
+
+
+@op('lettering.apply_reflow', EDIT, 'Use one of the line breaks of lettering.reflow_options (option: its number, from 1).', ['Use these line breaks'], page='text*', state_hash='text*', revision='int*', balloon='text*', option='int*')
+def _reflow(c, page, state_hash, revision, balloon, option):
+    o = c.lettering(page, {'operation': 'REFLOW_OPTIONS', 'base_hash': state_hash, 'revision': revision, 'balloon_id': balloon})['options']
+    need(1 <= option <= len(o), f'REFLOW_OPTION_INVALID: 1 to {len(o)}')
+    return c.lettering(page, {'operation': 'APPLY_REFLOW', 'base_hash': state_hash, 'revision': revision, 'balloon_id': balloon, 'lines': o[option - 1]['lines']})
+
+
 edit('lettering.undo', 'UNDO', 'Back to the previous revision.', ['Undo'], lambda a: {})
 edit('lettering.redo', 'REDO', 'Forward again.', ['Redo'], lambda a: {})
 

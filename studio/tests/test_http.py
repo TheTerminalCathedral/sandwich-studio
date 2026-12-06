@@ -72,7 +72,7 @@ class SaveReopen(unittest.TestCase):
             try:
                 j = svc.state(); b = j['state']['balloons'][0]; h = j['head']
                 for q, code in (({'operation': 'RESIZE', 'width_micropt': 10}, 'INVALID_WIDTH'), ({'operation': 'MOVE', 'origin_micropt': [1.5, 2]}, 'INVALID_COORDINATE'),
-                                ({'operation': 'SET_TEXT_STYLE'}, 'HUMAN_EXPRESSIVE_STYLE_AUTHORITY_REQUIRED'), ({'operation': 'TAIL_TIP', 'tip_micropt': [1.5, 2]}, 'INVALID_TAIL_TIP'), ({'operation': 'TAIL_TIP'}, 'tip_micropt'), ({'operation': 'BODY_SCALE', 'value_ppm': 1300000}, 'BODY_SCALE_OUT_OF_ENVELOPE'), ({'operation': 'RESET_BALLOON_DEFAULTS'}, 'OPERATION_NOT_ALLOWED'), ({'operation': 'SET_LOCK', 'component': 'position', 'locked': True}, 'HUMAN_LOCK_AUTHORITY_REQUIRED')):
+                                ({'operation': 'SET_TEXT_STYLE'}, 'HUMAN_EXPRESSIVE_STYLE_AUTHORITY_REQUIRED'), ({'operation': 'TAIL_TIP', 'tip_micropt': [1.5, 2]}, 'INVALID_TAIL_TIP'), ({'operation': 'TAIL_TIP'}, 'tip_micropt'), ({'operation': 'BODY_SCALE', 'value_ppm': 1300000}, 'BODY_SCALE_OUT_OF_ENVELOPE'), ({'operation': 'RESET_BALLOON_DEFAULTS'}, 'HUMAN_UI_AUTHORITY_REQUIRED'), ({'operation': 'SET_LOCK', 'component': 'position', 'locked': True}, 'HUMAN_LOCK_AUTHORITY_REQUIRED')):
                     s, err = svc.command(dict(q, balloon_id=b['id'], base_hash=h['hash'], revision=h['revision']))
                     self.assertEqual(s, 409); self.assertIn(code, err['error'])
                 self.assertEqual(svc.state()['head'], h)

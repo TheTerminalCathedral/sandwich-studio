@@ -71,3 +71,5 @@ draw=function(){drawBeforeFaces();const b=balloon();if(!b||!current.scene.typogr
 
 /* Phase 2C: compact-balloon proposal dialog, loaded exactly like the shared editor loads it. */
 const compactScript=document.createElement('script');compactScript.async=false;compactScript.src='/compact.js';document.body.append(compactScript);
+/* WP05 P1: reset, several balloons, placement, line breaks. */
+const editingScript=document.createElement('script');editingScript.async=false;editingScript.src='/editing.js';document.body.append(editingScript);

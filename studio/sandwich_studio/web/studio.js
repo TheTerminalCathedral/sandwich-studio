@@ -593,6 +593,12 @@ async function production() {
       el('p', {class: 'muted'}, 'Checks every page you name for this kind of work order and says, per page, what blocks it. A ready page shows its closure: exactly what its work order will be bound to.'), pfBox),
     more(`Book numbering (${nb.epochs.length} change${nb.epochs.length === 1 ? '' : 's'} confirmed)`, el('p', {class: 'muted'}, 'A page keeps its id. Only you confirm a new numbering, under Decisions; each confirmed numbering is listed here with what it moved.'),
       ...nb.epochs.map(x => el('div', {class: 'card'}, el('b', {}, `Numbering ${x.n}`), ` · ${x.created_utc} · ${x.reason}`, el('div', {class: 'mono'}, x.changes.map(c => `${c.page} ${c.from ?? 'new'}→${c.to}`).join(', '))))),
+    el('div', {class: 'card'}, el('h3', {}, 'Lettering consistency'), el('p', {class: 'muted'}, 'Balloons whose font, size, style, emphasis, body size or layout differs from what their page usually has, pages that differ from the book, and spacing in the text. A difference can be intended: you decide.'),
+      el('button', {id: 'pr-consistency', onclick: async ev => { const box = ev.target.parentNode.querySelector('.pr-cons') || ev.target.parentNode.appendChild(el('div', {class: 'pr-cons'})); try { const r = await get('/api/lettering/consistency');
+        box.replaceChildren(el('p', {class: r.differences || r.spacing_issues ? 'muted' : 'ok'}, `${r.differences} difference(s), ${r.spacing_issues} spacing note(s).`),
+          ...Object.entries(r.pages).map(([pg, x]) => x.problem ? el('div', {class: 'bad'}, `${pg}: ${x.problem}`) : (x.differences.length || x.spacing.length) ? el('div', {class: 'card'}, el('b', {}, pg), el('ul', {}, ...x.differences.map(d => el('li', {}, `${d.balloon}: ${d.property} ${JSON.stringify(d.value)} (the page usually has ${JSON.stringify(d.page_usual)}${d.set_on && d.set_on !== 'default' ? '; set on the ' + d.set_on : ''})`)), ...x.spacing.map(t => el('li', {class: 'muted'}, `${t.balloon}: ${t.issue}`)))) : ''),
+          ...r.across_pages.map(d => el('div', {class: 'muted'}, `${d.page}: ${d.property} usually ${JSON.stringify(d.page_usual)}; most pages have ${JSON.stringify(d.book_usual)}`)));
+      } catch (e) { box.replaceChildren(el('p', {class: 'bad'}, 'The lettering could not be read: ' + e.message)); } }}, 'Check lettering consistency')),
     runsBox);
 }
 

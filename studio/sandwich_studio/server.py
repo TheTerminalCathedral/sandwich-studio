@@ -419,6 +419,9 @@ class Handler(BaseHTTPRequestHandler):
                     lim = g('reference_limit')
                     if lim and not (lim.isascii() and lim.isdigit()): raise ValueError('REFERENCE_LIMIT_INVALID')
                     return self.json(preflight.preflight(W, g('operation'), g('pages'), g('cast'), int(lim) if lim else None, g('note'), g('region'), g('repair_source')))
+            if p == '/api/lettering/consistency':  # read only: advice from the saved drafts
+                from . import consistency
+                with LOCK: return self.json(consistency.report(W, (q.get('pages') or [None])[0] or None))
             if p == '/api/run/file':  # an ART image of a run attempt, only while it is exactly the archived bytes (never as HTML)
                 from . import runs as runs_mod; g = lambda k: (q.get(k) or [''])[0]
                 with LOCK: f = runs_mod.Runs(W).art_file(g('page'), g('run'), g('attempt'), g('file')); data = f.read_bytes()
