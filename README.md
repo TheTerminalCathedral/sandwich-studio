@@ -6,7 +6,7 @@ Sandwich Studio runs locally on your Windows PC. You make every creative decisio
 handles technical work in the Studio; a normal **AI chat** helps you plan and think. Your comic lives in its own folder
 outside the application and outlives every AI conversation.
 
-> **Public Beta (`v0.5.0-beta.3`).** Published as a [public GitHub pre-release](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.3)
+> **Public Beta (`v0.6.0-beta.1`).** Published as a [public GitHub pre-release](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.6.0-beta.1)
 > — downloadable without a GitHub account. Tested automatically on Windows 11 x64 with simulated users and a deterministic
 > Codex stand-in. **Installing, upgrading and feedback with this version are not yet verified with a real person and real
 > Codex.** See [Status](#status) and [`CHANGELOG.md`](CHANGELOG.md).
@@ -80,8 +80,8 @@ What an upgrade is, and what it is not:
 
 - **Upgrading the program** puts the new version in its own folder and makes it the active one; the old folder stays, and
   `upgrade rollback` makes it active again. This is what the prompt does.
-- **Changing the format of a comic** is a separate step that only some versions need. `0.5.0-beta.1`, `0.5.0-beta.2` and
-  `0.5.0-beta.3` use the same comic format. A version that changes it says so in its `UPGRADE.md`, and the backup and
+- **Changing the format of a comic** is a separate step that only some versions need. `0.5.0-beta.1` to
+  `0.6.0-beta.1` use the same comic format. A version that changes it says so in its `UPGRADE.md`, and the backup and
   snapshot come first.
 - **Bringing in a comic made with other tools** is a different thing and is not supported yet
   ([issue #6](https://github.com/TheTerminalCathedral/sandwich-studio/issues/6)).
@@ -131,11 +131,11 @@ repository's **Security** tab if enabled, or contact the repository owner privat
 
 | | |
 |---|---|
-| **Public pre-release** | [`v0.5.0-beta.3`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.3) — identity `d565da46fec175d70539d2e1107ebda8c1cdbb06511e7139c57b2af6405aba54` (308 files). Earlier: [`v0.5.0-beta.2`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.2), [`v0.5.0-beta.1`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.1) |
-| **Implemented** | First-run welcome page (create a new comic, continue an existing one), verified backup and restore, importing a comic folder from elsewhere, handoff packages for a new Layer 1 chat, Start Layer 1, Continue with new AI chats, read-only agent operation `handoff.prepare` (67 operations), `doctor` without creating `cache\`, product feedback with Codex after a one-time permission (`feedback check`), and the *Install with Codex* and *Upgrade with Codex* prompts |
+| **Public pre-release** | [`v0.6.0-beta.1`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.6.0-beta.1) — identity `62aa22ea62fd8a9b80aa1c3deab1c30f95aca99f808c5bc82637876e7e7670c0` (364 files). Earlier: [`v0.5.0-beta.3`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.3), [`v0.5.0-beta.2`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.2), [`v0.5.0-beta.1`](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.5.0-beta.1) |
+| **Implemented** | First-run welcome page (create a new comic, continue an existing one), verified backup and restore, importing a comic folder from elsewhere, handoff packages for a new Layer 1 chat, Start Layer 1, Continue with new AI chats, read-only agent operation `handoff.prepare` (129 operations); since `0.6.0-beta.1` the whole creative production of a comic: documents and page direction, Codex image work orders with the recovered image method, repairs, panel borders, lettering editing, the master library, canon checks, Production and the Reader (`CHANGELOG.md`), `doctor` without creating `cache\`, product feedback with Codex after a one-time permission (`feedback check`), and the *Install with Codex* and *Upgrade with Codex* prompts |
 | **Tested automatically** | Automated regression and upgrade/rollback suites on Windows 11 x64 with simulated users and a deterministic Codex stand-in |
-| **Verified with a real person and real Codex** | Earlier versions only, in private pilots (`0.3.3`). For `0.5.0-beta.2`: a real Codex checked an existing `0.5.0-beta.1` installation and the release state without changing anything. Nothing yet for `0.5.0-beta.3` |
-| **Not yet verified** | Installing, upgrading to `0.5.0-beta.3` and product feedback with a real person and real Codex; moving a comic between two physical PCs (tested only between separate folders on one PC); a reinstall of Windows; other machines |
+| **Verified with a real person and real Codex** | Earlier versions only, in private pilots (`0.3.3`). For `0.5.0-beta.2`: a real Codex checked an existing `0.5.0-beta.1` installation and the release state without changing anything. Nothing yet for `0.5.0-beta.3` or `0.6.0-beta.1` |
+| **Not yet verified** | The production workflows of `0.6.0-beta.1` with a real comic; installing, upgrading to `0.6.0-beta.1` and product feedback with a real person and real Codex; moving a comic between two physical PCs (tested only between separate folders on one PC); a reinstall of Windows; other machines |
 
 Known findings: [`CHANGELOG.md`](CHANGELOG.md). The workflow method behind the Studio:
 [`studio/HUMAN-SANDWICH.md`](studio/HUMAN-SANDWICH.md) and
