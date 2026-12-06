@@ -47,7 +47,7 @@ class Binding(Base):
         st = self.studio(); r = self.human(st, '/human/connect'); self.assertTrue(r['ready']); self.assertIn(r['code'], r['message']); self.assertIn(str(self.proj.resolve()), r['message']); self.assertIn(PID, r['message']); self.assertIn('AGENTS.md', r['message'])
         self.assertNotIn('full access', r['message'].replace('do not ask for full access', '')); self.assertEqual(self.human(st, '/human/connect')['code'], r['code'], 'the same conversation starter while the Studio is open')
         o = raw(self.proj, '--connection', r['code'], 'status'); self.assertTrue(o['ok']); self.assertTrue(o['result']['connected']); self.assertEqual(next(iter(o)), 'you_are_in'); self.assertIn(PID, o['you_are_in']); self.assertIn(version.VERSION, o['you_are_in'])
-        s, c = st.http.get('/api/connect'); self.assertEqual(s, 200); self.assertIsNotNone(c['last_used_utc']); self.assertEqual((c['project_id'], c['studio_version'], c['agents_md'], c['operations']), (PID, version.VERSION, 'present', 98))
+        s, c = st.http.get('/api/connect'); self.assertEqual(s, 200); self.assertIsNotNone(c['last_used_utc']); self.assertEqual((c['project_id'], c['studio_version'], c['agents_md'], c['operations']), (PID, version.VERSION, 'present', 104))
         self.assertNotIn(r['code'], json.dumps(c)); self.assertNotIn(r['code'].split('-')[2], ''.join(p.read_text(encoding='utf-8', errors='replace') for p in self.proj.rglob('*') if p.is_file() and p.suffix in ('.json', '.jsonl', '.md')), 'the code itself is kept nowhere')
         agent(self.proj, 'project.set_language', CODE=r['code'], language='fr'); e = actions.journal(self.w())[-1]; self.assertEqual(e['connection'], connection.short(r['code']))
 
