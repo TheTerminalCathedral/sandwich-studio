@@ -122,3 +122,27 @@ def from_page(root, eid, page, panel, role='CONTINUITY', label=None):
     e['provenance'] = {'page': page, 'panel': panel, 'box': [x, y, bw, bh], 'artwork': {'path': src['path'], 'sha256': src['sha256']}, **({'selected_version': approved} if approved else {}), 'kind': 'CONTINUITY_CROP'}
     added = masters_mod.add(m, eid, e); authoring._save(w, m)
     return {'entity': eid, 'asset': e, 'added': added, 'note': 'A CANDIDATE reference: a crop of the page as it is; the HUMAN rules on it under Masters.'}
+
+
+# ---- related sources: a library entry linked to a bounded section of a document version (CAN-009) ----------------------
+def related(w, eid):
+    d = w.root / 'sources' / 'masters' / 'related' / eid; out = []
+    for p in (sorted(q for q in d.iterdir() if q.name.endswith('.json')) if d.is_dir() and not safe_files.is_link(d) else []):
+        try:
+            r = json.loads(p.read_text(encoding='utf-8')); from . import documents as dm
+            s = dm.Store(w.root); v = s.version(r['document'], r['version_id']); from . import canon
+            txt = canon.section(dm.text_of(v['data'], r['version_id']), r['heading']); ok = txt is not None and ic.sha(txt.encode()) == r['section_sha256']
+            cur = s.current(r['document']); out.append(dict(r, text=txt if ok else None, intact=ok, version_is_current=bool(cur and cur['version_id'] == r['version_id'])))
+        except (OSError, ValueError, KeyError, TypeError) as ex: out.append({'file': p.name, 'problem': ic.said(ex)[:200]})
+    return out
+
+
+def link_source(root, eid, document, version_id, heading):
+    from . import documents as dm, canon
+    w = authoring.open_project(root); _, m = authoring._masters(w); need(eid in m['masters'], 'MASTER_NOT_FOUND: ' + str(eid)); ic.text(heading, 'heading', 200)
+    s = dm.Store(w.root); v = s.version(document, version_id); txt = canon.section(dm.text_of(v['data'], version_id), heading)
+    need(txt is not None, f'SECTION_NOT_FOUND: {document} {v["label"]} has no heading {heading!r}'); need(len(txt.encode()) <= canon.MAX_SECTION, f'SECTION_TOO_LARGE: at most {canon.MAX_SECTION // 1024} KB')
+    d = w.root / 'sources' / 'masters' / 'related' / eid; n = len([p for p in d.iterdir() if p.name.endswith('.json')]) + 1 if d.is_dir() else 1
+    r = {'schema': 'SANDWICH_RELATED_SOURCE/v1', 'entity': eid, 'document': document, 'version_id': version_id, 'label': v['label'], 'heading': heading, 'section_sha256': ic.sha(txt.encode()), 'bytes': len(txt.encode()),
+         'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+    dest = d / f'{n:04d}.json'; need(not dest.exists(), 'RELATED_SOURCE_BUSY'); safe_files.put(dest, _bytes(r)); return r

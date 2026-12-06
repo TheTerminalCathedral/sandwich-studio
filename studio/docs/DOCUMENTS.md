@@ -123,4 +123,4 @@ The page's lettering is never changed by this: it is shown, so the HUMAN can dec
 - Page maps are Markdown tables whose rows have as many cells as the header.
 - History of documents from older tools (branch-only versions, appointments made elsewhere) is kept in the history store
   (`HISTORY-STORE.md`); Documents holds the versions themselves.
-- CANON validators, entity and cast registers are not part of this version. The Documents view in the Studio does not show CANON categories yet.
+- CANON checks (candidates, superseded versions, the style authority, who is on each page) are in `CANON.md`; the Documents view in the Studio does not group CANON documents by category (Production → Check canon does).

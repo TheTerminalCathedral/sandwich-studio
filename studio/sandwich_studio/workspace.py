@@ -147,7 +147,7 @@ class Workspace:
                 + [f"{a.get('role')} has the unknown status {a.get('status')}" for a in assets if a.get('status') not in (None, 'CANDIDATE', 'SELECTED', 'APPROVED')]
             out.append({'id': mid, 'name': m['name'], 'kind': m.get('kind', 'CHARACTER'), **({'members': m['members']} if m.get('members') else {}), 'role': m.get('role', ''), 'description': m.get('description', ''), 'assets': assets,
                         'roles': [{'role': r, 'status': s, 'files': sum(1 for a in assets if (a.get('role'), a.get('effective_status') or 'CANDIDATE') == (r, s))} for r, s in roles], **({'issues': issues} if issues else {}),
-                        'assigned_pages': assigned[mid], 'state': 'CURRENT' if all(a['current'] for a in assets) else 'STALE_ASSET'})
+                        'related_sources': library.related(self, mid), 'assigned_pages': assigned[mid], 'state': 'CURRENT' if all(a['current'] for a in assets) else 'STALE_ASSET'})
         for p in self.page_ids():
             for m in self.config['pages'][p].get('masters', []): need(m in cat['masters'], 'PAGE_ASSIGNS_UNKNOWN_MASTER: ' + p)
         return {'catalog': ref, 'masters': out}

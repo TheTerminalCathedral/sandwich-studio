@@ -5,6 +5,11 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## Unreleased (on main, not in a release)
 
+- **CANON checks** (`studio/docs/CANON.md`): `canon.status` and *Check canon* in Production list every CANON document by
+  category with its CURRENT version, candidates and superseded versions. The one appointed CANON VISUAL document is the
+  style authority: image work orders get it, bound by its version. `canon.sweep` says who is on each page and scene and
+  whether the library has them; `page.set_cast` sets a page's visible cast; `master.link_source` links a library entry
+  to a section of a document version.
 - **The master library** (`studio/docs/MASTERS.md`): groups, locations and props beside characters (`master.add`); a
   cast may name them, and locations and props reach image work orders after the identities and LOOKs. The HUMAN rules
   on reference files in the Masters view (approve, select, reject, fits the style or not), confirmed under Decisions
