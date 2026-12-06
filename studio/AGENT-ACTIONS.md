@@ -252,7 +252,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Masters | import characters and their files with roles; add a reference as a CANDIDATE for a role | `master.import_check`, `master.import`, `reference.add` | agent; SELECTED and APPROVED come only from an import, as imported labels |
 | Masters | add a group, location or prop; a continuity crop of an earlier page (`docs/MASTERS.md`) | `master.add`, `reference.from_page` | agent; files come in as CANDIDATE |
 | Masters | Approve, Select, Reject, Fits the style, Does not fit | `decision.request` kind=REFERENCE_RULING | HUMAN decides; agent asks |
-| Production | Check canon: CANON versions, the style authority, who is on each page (`docs/CANON.md`); the visible cast of a page | `canon.status`, `canon.sweep`, `page.set_cast` | both; checks are advice |
+| Production | Check canon: CANON versions, the style authority, who is on each page (`docs/CANON.md`); the visible cast of a page | `canon.status`, `canon.sweep` (both), `page.set_cast` (agent) | checks are advice |
 | Masters | related sources: a section of a document version linked to an entry | `master.link_source` | agent |
 | Documents | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
 | Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |

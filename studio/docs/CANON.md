@@ -21,7 +21,7 @@ The **style authority** is the one CANON document of category `VISUAL` whose CUR
 - Every image work order (artwork from a direction, composition proposals, repairs, reworks, borders) gets it as a
   read-only input, bound by its version. Another appointed version makes the order stale.
 - When none is appointed, or when two are, no style is given and none is chosen: `canon.status` says
-  `STYLE_AUTHORITY_NOT_APPOINTED` or `STYLE_AUTHORITY_AMBIGUOUS`.
+  `STYLE_AUTHORITY_NOT_APPOINTED` or `STYLE_AUTHORITY_AMBIGUOUS`. When a document cannot be read (it might be a style), no style is chosen past it: `STYLE_AUTHORITY_UNVERIFIED`. This withholds a style and blocks no work.
 
 ## Who is on a page
 

@@ -590,14 +590,14 @@ def _csw(c, pages=None):
     return canon.sweep(c.w, pages)
 
 
-@op('page.set_cast', IMPORT, 'Set the visible cast of a page: library ids (characters, groups, locations, props), comma-separated; empty for none. The earlier cast is in the answer.', ['Production: Canon check'], page='text*', masters='text')
+@op('page.set_cast', IMPORT, 'Set the visible cast of a page: library ids (characters, groups, locations, props), comma-separated; empty for none. The earlier cast is in the answer.', [], page='text*', masters='text')
 def _pcast(c, page, masters=None):
     from . import authoring, canon
     with authoring.held(c.w.root): r = canon.set_cast(c.w.root, page, masters)
     c.reload(); return r
 
 
-@op('master.link_source', IMPORT, 'Link a library entry to a section of a document version (its heading, as written; at most 16 KB): shown with the entry, checked by hash.', ['Masters: related sources'], entity='text*', document='text*', version_id='text*', heading='text*')
+@op('master.link_source', IMPORT, 'Link a library entry to a section of a document version (its heading, as written; at most 16 KB): shown with the entry, checked by hash.', [], entity='text*', document='text*', version_id='text*', heading='text*')
 def _mls(c, entity, document, version_id, heading):
     from . import authoring, library
     with authoring.held(c.w.root): return library.link_source(c.w.root, entity, document, version_id, heading)

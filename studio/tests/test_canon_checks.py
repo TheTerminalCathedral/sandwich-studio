@@ -59,6 +59,13 @@ class CanonChecks(unittest.TestCase):
         rel = next(m for m in agent(self.proj, 'masters.list')['masters'] if m['id'] == mid)['related_sources'][0]
         self.assertEqual((rel['heading'], rel['intact'], rel['version_is_current']), ('Line', True, False)); self.assertIn('brush line', rel['text']); self.assertNotIn('Watercolour', rel['text'], 'only its section')
         self.assertIn('SECTION_NOT_FOUND', agent(self.proj, 'master.link_source', ok=False, entity=mid, document='STYLE_BIBLE', version_id=v1, heading='Paper'))
+        f = self.proj / 'sources/masters/related' / mid / '0001.json'; f.write_text('{"heading": null}', encoding='utf-8')
+        rel = next(m for m in agent(self.proj, 'masters.list')['masters'] if m['id'] == mid)['related_sources']; self.assertIn('problem', rel[0], 'a damaged link is reported; the library still reads')
+        from sandwich_studio import canon
+        self.assertEqual(canon.section('# A\n```\n# not a heading\n```\nafter\n# B\nb\n', 'A'), '# A\n```\n# not a heading\n```\nafter\n', 'a heading in fenced code is text')
+        self.assertIsNotNone(canon.section('## C#\nx\n', 'C#'))
+        (self.proj / 'sources/documents/STYLE_BIBLE/DOCUMENT.json').write_text('{', encoding='utf-8')
+        self.assertIn('STYLE_AUTHORITY_UNVERIFIED', agent(self.proj, 'canon.status')['style_authority']['none'], 'a document that cannot be read withholds the style')
 
 
 if __name__ == '__main__': unittest.main()

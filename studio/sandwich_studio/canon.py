@@ -39,16 +39,19 @@ def status(w):
 
 def style_authority(w):
     """{document, version_id, label, path, content_sha256} of the one appointed CANON VISUAL document, or a note why none."""
-    s = dm.Store(w.root); found = []
+    s = dm.Store(w.root); found, unverified = [], []
     for doc in s.ids():
         try:
             m = s.document(doc)
+        except (OSError, ValueError, KeyError, TypeError): unverified.append(doc); continue  # its category cannot be read: it may be a style
+        try:
             if m['type'] != 'CANON' or m.get('category') != 'VISUAL': continue
             c = s.current(doc)
             if c and c['by'] == 'HUMAN_DECISION':
                 v = s.version(doc, c['version_id']); found.append({'document': doc, 'title': m['title'], 'version_id': c['version_id'], 'label': v['label'], 'content_sha256': v['content_sha256'],
                                                                    'path': f"{dm.BASE}/{doc}/versions/{c['version_id']}/{v['file']}"})
-        except (OSError, ValueError, KeyError, TypeError): continue
+        except (OSError, ValueError, KeyError, TypeError): unverified.append(doc); continue
+    if unverified: return {'none': 'STYLE_AUTHORITY_UNVERIFIED: ' + ', '.join(unverified) + ' cannot be read; no style is chosen past it'}  # fail closed: withholds a style, blocks no work
     if len(found) == 1: return found[0]
     return {'none': 'STYLE_AUTHORITY_NOT_APPOINTED' if not found else 'STYLE_AUTHORITY_AMBIGUOUS: ' + ', '.join(f['document'] for f in found) + ' are all appointed VISUAL CANON documents; none is chosen'}
 
@@ -64,9 +67,13 @@ def _speakers(w, page, story):
 
 def sweep(w, pages=None):
     from . import story as story_mod
-    lib = {m['id']: m for m in w.masters()['masters']}; by_name = {}
+    try: lib = {m['id']: m for m in w.masters()['masters']}
+    except (OSError, ValueError, KeyError, TypeError) as ex: return {'pages': {}, 'scenes': [], 'findings': 0, 'problem': 'LIBRARY_UNREADABLE: ' + ic.said(ex)[:200]}
+    by_name = {}
     for m in lib.values(): by_name.setdefault(m['name'].strip().lower(), []).append(m['id'])
-    cur = story_mod.Store(w.root).current() if (w.root / 'sources/story/proposals').is_dir() else None; story = cur['version']['manifest'] if cur else None
+    try: cur = story_mod.Store(w.root).current() if (w.root / 'sources/story/proposals').is_dir() else None
+    except (OSError, ValueError, KeyError, TypeError): cur = None  # the pages are still swept by speaker name
+    story = cur['version']['manifest'] if cur else None
     def resolve(sid, name):
         if sid and sid.replace('-', '_') in lib: return sid.replace('-', '_')
         hits = by_name.get((name or '').strip().lower(), []); return hits[0] if len(hits) == 1 else None
@@ -81,9 +88,9 @@ def sweep(w, pages=None):
     ids = w.page_ids() if not pages else [p.strip() for p in pages.split(',') if p.strip()]
     out = {}
     for p in ids:
-        w.page_dir(p); f = []
+        f = []
         try:
-            cast = list(w.config['pages'][p].get('masters') or [])
+            w.page_dir(p); cast = list(w.config['pages'][p].get('masters') or [])
             for sid, name in _speakers(w, p, story):
                 mid = resolve(sid, name)
                 if mid is None: f.append({'level': 'WARNING', 'code': 'SPEAKER_NOT_IN_LIBRARY', 'speaker': name})
@@ -112,10 +119,16 @@ def set_cast(root, page, masters):
 
 def section(text, heading):
     """The section of a Markdown text under exactly this heading, to the next heading of the same or a higher level."""
-    lines = text.splitlines(keepends=True); hd = re.compile(r'^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$')
-    for i, l in enumerate(lines):
+    lines = text.splitlines(keepends=True); hd = re.compile(r'^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$'); fence = None; heads = []
+    for i, l in enumerate(lines):  # headings outside fenced code only
+        f = re.match(r'^ {0,3}(`{3,}|~{3,})', l)
+        if fence:
+            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence): fence = None
+            continue
+        if f: fence = f.group(1); continue
         m = hd.match(l.rstrip('\n'))
-        if m and m.group(2).strip() == heading.strip():
-            lv = len(m.group(1)); end = next((k for k in range(i + 1, len(lines)) if (n := hd.match(lines[k].rstrip('\n'))) and len(n.group(1)) <= lv), len(lines))
-            return ''.join(lines[i:end])
+        if m: heads.append((i, len(m.group(1)), m.group(2).strip()))
+    for i, lv, t in heads:
+        if t == heading.strip():
+            end = next((k for k, l2, _ in heads if k > i and l2 <= lv), len(lines)); return ''.join(lines[i:end])
     return None
