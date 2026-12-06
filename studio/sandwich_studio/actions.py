@@ -603,6 +603,54 @@ def _mls(c, entity, document, version_id, heading):
     with authoring.held(c.w.root): return library.link_source(c.w.root, entity, document, version_id, heading)
 
 
+@op('story.dashboard', READ, 'The appointed story at a glance: its scenes, the scripts with their CURRENT versions, and the book page by page (page map row, project page, draft revision, stage), with the working ideas.', ['Story: dashboard'])
+def _sdash(c):
+    from . import creator
+    return creator.dashboard(c.w)
+
+
+@op('ideas.show', READ, 'The working ideas: a note, never appointed; it directs nothing.', ['Story: working ideas'])
+def _ishow(c):
+    from . import creator
+    return creator.ideas(c.w)
+
+
+@op('ideas.add', IMPORT, 'Add one line to the working ideas (a new version of the WORKING_IDEAS note). It decides and directs nothing.', ['Story: add an idea'], text='text*')
+def _iadd(c, text):
+    from . import authoring, creator
+    with authoring.held(c.w.root): return creator.add_idea(c.w.root, text, 'AGENT')
+
+
+@op('document.impact', READ, 'What appointing a document version would change: pages whose dialogue no longer matches (scripts), book pages whose page map row or direction section changes, and the open work orders that would go stale.', ['Decisions: what it changes'], document='text*', version_id='text*')
+def _dimp(c, document, version_id):
+    from . import creator
+    return creator.impact(c.w, document, version_id)
+
+
+@op('project.index', READ, 'The current sources of truth in one place: the story, every document with its CURRENT version and who appointed it, the style authority, the page map, the numbering, the library and the pages.', ['Production: sources of truth'])
+def _pidx(c):
+    from . import creator
+    return creator.index(c.w)
+
+
+@op('page.checkpoint', IMPORT, 'Record a named checkpoint of a page: its exact draft revision, its SELECTED version and approval record, its FINAL record. Written once; approves, flattens and changes nothing.', ['Pages: History, checkpoint'], page='text*', label='text*')
+def _pchk(c, page, label):
+    from . import authoring, creator
+    with authoring.held(c.w.root): return creator.checkpoint(c.w.root, page, label, 'AGENT')
+
+
+@op('page.timeline', READ, 'Everything recorded for a page, newest first: draft revisions, review versions, SELECTED and FINAL records, checkpoints, runs and work orders.', ['Pages: History'], page='text*')
+def _ptl(c, page):
+    from . import creator
+    return creator.timeline(c.w, page)
+
+
+@op('book.reader', READ, 'The pages in book order, each with the picture that says most: SELECTED, else the latest saved preview, else the artwork.', ['Reader'])
+def _brd(c):
+    from . import creator
+    return creator.reader(c.w)
+
+
 @op('reference.add', IMPORT, 'Copy a reference image for a character, group, location or prop; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN).', character='text*', file='text*', role='text', label='text')
 def _radd(c, character, file, role=None, label=None):
     from . import authoring
