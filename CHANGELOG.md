@@ -5,6 +5,11 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## Unreleased (on main, not in a release)
 
+- **Creator tools** (`studio/docs/CREATOR-TOOLS.md`): *Story at a glance* (scenes, scripts, the book page by page with
+  its draft and *Continue editing*); *working ideas* (a NOTE, never appointed); what a document appointment would change
+  (`document.impact`, also in the Decisions card); *Sources of truth* in Production (`project.index`); a page's
+  *History and checkpoints* (`page.timeline`, `page.checkpoint`: a named reference, no approval); and the **Reader**,
+  the book in its order.
 - **CANON checks** (`studio/docs/CANON.md`): `canon.status` and *Check canon* in Production list every CANON document by
   category with its CURRENT version, candidates and superseded versions. The one appointed CANON VISUAL document is the
   style authority: image work orders get it, bound by its version. `canon.sweep` says who is on each page and scene and

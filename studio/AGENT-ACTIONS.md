@@ -132,6 +132,12 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `border_style.list` | The border style catalog: each style with its base image, recipe and intensity series. | - |
 | `canon.status` | The CANON documents by category: each with its CURRENT version (and who appointed it), its candidates (later versions, not appointed) and its superseded versions; and the style authority (the one appointed CANON VISUAL document). | - |
 | `canon.sweep` | Who is on each page and scene, and whether the library has them: speakers that are no library entry or not in the visible cast of their page, and visible cast without an approved identity or reference. Advice; changes nothing. | pages |
+| `story.dashboard` | The appointed story at a glance: its scenes, the scripts with their CURRENT versions, and the book page by page (page map row, project page, draft revision, stage), with the working ideas. | - |
+| `ideas.show` | The working ideas: a note, never appointed; it directs nothing. | - |
+| `document.impact` | What appointing a document version would change: pages whose dialogue no longer matches (scripts), book pages whose page map row or direction section changes, and the open work orders that would go stale. | document*, version_id* |
+| `project.index` | The current sources of truth in one place: the story, every document with its CURRENT version and who appointed it, the style authority, the page map, the numbering, the library and the pages. | - |
+| `page.timeline` | Everything recorded for a page, newest first: draft revisions, review versions, SELECTED and FINAL records, checkpoints, runs and work orders. | page* |
+| `book.reader` | The pages in book order, each with the picture that says most: SELECTED, else the latest saved preview, else the artwork. | - |
 
 **PREVIEW**
 
@@ -205,6 +211,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `reference.from_page` | Cut a panel of a page (from its SELECTED version when it has one) into the library as a CANDIDATE reference of a character, location or prop, with where it came from (role CONTINUITY unless given). | entity*, page*, panel*, role, label |
 | `page.set_cast` | Set the visible cast of a page: library ids (characters, groups, locations, props), comma-separated; empty for none. The earlier cast is in the answer. | page*, masters |
 | `master.link_source` | Link a library entry to a section of a document version (its heading, as written; at most 16 KB): shown with the entry, checked by hash. | entity*, document*, version_id*, heading* |
+| `ideas.add` | Add one line to the working ideas (a new version of the WORKING_IDEAS note). It decides and directs nothing. | text* |
+| `page.checkpoint` | Record a named checkpoint of a page: its exact draft revision, its SELECTED version and approval record, its FINAL record. Written once; approves, flattens and changes nothing. | page*, label* |
 
 **RUN_WORK_ORDER**
 
@@ -254,6 +262,11 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Masters | Approve, Select, Reject, Fits the style, Does not fit | `decision.request` kind=REFERENCE_RULING | HUMAN decides; agent asks |
 | Production | Check canon: CANON versions, the style authority, who is on each page (`docs/CANON.md`); the visible cast of a page | `canon.status`, `canon.sweep` (both), `page.set_cast` (agent) | checks are advice |
 | Masters | related sources: a section of a document version linked to an entry | `master.link_source` | agent |
+| Story | Story at a glance, Continue editing; working ideas, Add idea (`docs/CREATOR-TOOLS.md`) | `story.dashboard`, `ideas.show`, `ideas.add` | both |
+| Decisions | what a document appointment would change | `document.impact` | both (read only) |
+| Production | Sources of truth | `project.index` | both (read only) |
+| Pages | History and checkpoints, Record checkpoint | `page.timeline`, `page.checkpoint` | both; a checkpoint approves nothing |
+| Reader | Previous, Next, Fit / full width | `book.reader` | both (read only) |
 | Documents | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
 | Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
 | Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |
