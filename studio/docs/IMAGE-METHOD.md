@@ -7,7 +7,9 @@ under a work order the HUMAN authorizes and accepts (see PRODUCTION-WORK-ORDERS.
 
 ## Art first
 
-The artwork of a page is drawn without its lettering: the Studio letters it afterwards.
+The recommended default: the artwork of a page is drawn without its lettering, and the Studio letters it afterwards.
+The creator decides: where the page direction or the HUMAN's note asks for text in the art (sound effects drawn into
+the art, hand lettering, a caption that is part of the picture), Codex follows it and says so in the work order's record.
 
 - No balloons, captions, speech, sound effects as lettering, speaker names or planning labels in the art, and never the
   prompt itself.

@@ -207,13 +207,13 @@ class Documents(unittest.TestCase):
         self.assertFalse(r['documents'][0]['current_label_recorded']); self.assertEqual(s.current('MAP')['version_id'], v)
 
     # ---- page map and script links --------------------------------------------------------------------------------
-    def test_a_page_map_with_34_pages_and_203_panels_parses(self):
-        rows = ''.join(f"| {n} | `SC{1 + (n - 1) // 5:03d}` | {1 + (n - 1) % 5} of 5 | {6 if n <= 33 else 5} | v0.{n % 4} | READY |\n" for n in range(1, 35))
+    def test_a_page_map_with_30_pages_and_179_panels_parses(self):
+        rows = ''.join(f"| {n} | `SC{1 + (n - 1) // 5:03d}` | {1 + (n - 1) % 5} of 5 | {6 if n <= 29 else 5} | v0.{n % 4} | READY |\n" for n in range(1, 31))
         text = '# SYNTHETIC BOOK PAGE MAP\n\nSome words.\n\n| BOOK PAGE | SCENE ID | SCENE PAGE | PANELS | ACTIVE SCRIPT VERSION | SCRIPT STATUS |\n|---|---|---|---|---|---|\n' + rows + '\nAfter.\n'
         self.assertEqual(dm.page_map('PAGE | PANELS\n-|-\n1 | 4\n2 | 5\n')['panel_count'], 9, 'a table without outer pipes is a table')
-        m = dm.page_map(text); self.assertEqual((m['page_count'], m['panel_count']), (34, 203)); self.assertEqual(m['pages'][0], {'page': 1, 'panels': 6, 'scene': 'SC001', 'scene_page': '1 of 5', 'script_version': 'v0.1', 'status': 'READY'})
+        m = dm.page_map(text); self.assertEqual((m['page_count'], m['panel_count']), (30, 179)); self.assertEqual(m['pages'][0], {'page': 1, 'panels': 6, 'scene': 'SC001', 'scene_page': '1 of 5', 'script_version': 'v0.1', 'status': 'READY'})
         s = dm.Store(self.proj); s.create('BOOK_MAP', 'PAGE_MAP', 'Book page map'); v = s.add_version('BOOK_MAP', text.encode(), 'v0.1', 'AGENT')['version_id']
-        self.assertEqual(agent(self.proj, 'document.page_map', document='BOOK_MAP', version_id=v)['panel_count'], 203)
+        self.assertEqual(agent(self.proj, 'document.page_map', document='BOOK_MAP', version_id=v)['panel_count'], 179)
         for bad, code in (('no table', 'PAGE_MAP_TABLE_NOT_FOUND'), ('| PAGE | PANELS |\n|---|---|\n| 1 | 5 |\n| 3 | 5 |\n', 'PAGE_MAP_PAGES_NOT_IN_ORDER'), ('| PAGE | PANELS |\n|---|---|\n| one | 5 |\n', 'PAGE_MAP_ROW_INVALID'),
                           ('| PAGE | PANELS |\n|---|---|\n| 1 | 5 | 9 |\n', 'PAGE_MAP_ROW_INVALID'), ('| PAGE | PANELS | PANELS |\n|---|---|---|\n| 1 | 5 | 6 |\n', 'PAGE_MAP_HEADER_DUPLICATE'),
                           ('| PAGE | PANELS |\n|---|---|\n', 'PAGE_MAP_EMPTY'), ('| PAGE | PANELS |\n|---|---|\n| 1 | 0 |\n', 'PAGE_MAP_ROW_INVALID')):

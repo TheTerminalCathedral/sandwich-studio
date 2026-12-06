@@ -96,7 +96,7 @@ def _appointed_documents(w):
 
 def _new_id(w, n, taken):
     near = sorted((abs(k - n), p) for p, k in numbers(w).items() if NUMBER.search(p))
-    stem = f'BOOK_PAGE_{n:03d}' if not near else (lambda p: p[:NUMBER.search(p).start()] + f'{n:0{len(NUMBER.search(p).group(1))}d}')(near[0][1])
+    stem = f'PAGE_{n:03d}' if not near else (lambda p: p[:NUMBER.search(p).start()] + f'{n:0{len(NUMBER.search(p).group(1))}d}')(near[0][1])
     for c in [''] + [chr(k) for k in range(ord('B'), ord('Z') + 1)]:
         if stem + c not in taken: return stem + c
     raise ic.ImportContractError('PAGE_ID_UNAVAILABLE: ' + stem)

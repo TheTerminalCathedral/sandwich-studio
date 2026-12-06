@@ -9,8 +9,10 @@ record; the drawing is Codex's own.
 A page direction pack is a versioned document of type `PAGE_DIRECTION` (see DOCUMENTS.md): the creative direction
 for a run of pages, kept exactly as written.
 
-- **Its pages are its own headings.** A section that starts with a heading such as `# PAGE 7`, `## BOOK PAGE 7` or
-  `### Page 007` (levels 1 to 3) is the section of page 7. It runs to the next heading of the same or a higher level.
+- **Its pages are its own headings.** A section that starts with a heading `PAGE <number>` or `BOOK PAGE <number>`, in
+  any case and at levels 1 to 3 (`# PAGE 7`, `## Book page 7`, `### Page 007`), is the section of page 7; a title may
+  follow the number (`## PAGE 7: the harbour`). These are the forms the Studio reads: the format of the pack, not of
+  how your comic is written. A section runs to the next heading of the same or a higher level.
   The text before the first page section (or the first scene) is the pack's common part: what applies to every page
   in it. A heading up to
   three spaces in counts; one inside fenced code is text. A pack is refused, and blocks every page it would direct, when
@@ -18,14 +20,14 @@ for a run of pages, kept exactly as written.
   pages (a spread such as `PAGE 7-8` or `PAGES 7-8`: give each page its own heading). Only `#` headings count, not
   underlined ones.
 - **Scenes.** A heading that is not a page heading and holds some, but not all, of the pack's pages is a scene (for
-  example `# SC012 the harbour` over `## BOOK PAGE 7` and `## BOOK PAGE 8`). Its text, up to its first page or inner
+  example `# Scene 12: the harbour` over `## PAGE 7` and `## PAGE 8`). Its text, up to its first page or inner
   scene, is the scene context of every page it holds, outer scenes first. It goes to the work order for understanding
   the scene and its restraints, not as image prompt text. A heading over every page is the pack itself, not a scene.
 - **No text is lost silently.** Text that is in no page section, scene or common part (for example a check record after
   the last page) is not given to a work order. `direction.list` names its lines and size, and the preparation of a page
   from that pack notes it (`direction_notes`, outside the preparation's hash).
-- **Scene headings are higher than page headings.** A scene needs fewer `#` than its pages (`# SC012` over
-  `## BOOK PAGE 7`). A heading as deep as a page heading or deeper is part of the page section before it. A pack title
+- **Scene headings are higher than page headings.** A scene needs fewer `#` than its pages (`# Scene 12` over
+  `## PAGE 7`). A heading as deep as a page heading or deeper is part of the page section before it. A pack title
   at the same level as the scenes that holds some of the pages is read as a scene: give the title a heading of its own
   that holds no pages (as `# Pack title` followed by the contract sections, before the first scene).
 - **Only an appointed pack directs.** A pack directs pages only through a CURRENT version the HUMAN appointed in the
@@ -48,9 +50,11 @@ nothing.
 - **The direction:** the appointed pack with a section for the page, the section itself, its scene context (when it
   has one) and the pack's common part, each bound by hash.
 - **The previous page:** the project page for book page N-1. A page's book number is the number its id ends with
-  (`BOOK_PAGE_007` is page 7). When that page is SELECTED, its approved artwork and lettered page are the continuity
+  (`PAGE_007` is page 7). When that page is SELECTED, its approved artwork and lettered page are the continuity
   inputs. When it is not, its current artwork is given, marked NOT SELECTED, with a warning.
-- **The new page's id** follows the nearest page's prefix and width (`BOOK_PAGE_008` after `BOOK_PAGE_007`).
+- **The new page's id** follows the nearest page's prefix and width (`PAGE_008` after `PAGE_007`, `BOOK_PAGE_008`
+  after `BOOK_PAGE_007`; `PAGE_<number>`, such as `PAGE_001`, when the project has no
+  numbered page yet).
 - **Unreadable documents.** A page map or direction pack that cannot be read (or a document whose type cannot be read)
   is a blocker: it may be the appointed one, and nothing is chosen past it.
 - **Blockers and warnings.** A blocker stops an image work order. A warning is shown and stops nothing: a page that

@@ -25,3 +25,7 @@ its project, creative approval, privacy and feedback protections intact.
     cleaned bug reports and feature requests to this public repository without asking again for each, and follow-ups on
     its own issues. That permission covers those issues only: no source change, branch, push, pull request, merge, label
     of its own, release or other repository, and reporting a problem never authorizes fixing it.
+12. Sandwich Studio provides the creative environment. Each comic project provides its own creative identity. No
+    project's characters, world, style, page grammar, process names or conventions go into code, defaults, prompts,
+    docs, examples or tests. A recommended method stays a default the creator can override, never an absolute creative
+    restriction.

@@ -290,7 +290,7 @@ class Words(unittest.TestCase):
     def test_reasons_come_from_the_renderer_and_not_from_paths(self):
         r = raster_errors.raster_reason
         self.assertTrue(r(b'Error: ARTWORK_ROTATED_BY_EXIF: use an upright copy\n at x').startswith('ARTWORK_ROTATED_BY_EXIF: the page artwork is stored in a rotated position'))
-        for t in (b"Error: C:\\SMART_COMICS\\ART_LAYER_400DPI.png: unable to open for write", b'Error: ART_LAYER_400DPI.png', b'', b'\xff\xfe', b'Error: SOMETHING_ELSE'): self.assertEqual(r(t), 'the picture could not be drawn. Try again; if it happens again, run the doctor.')
+        for t in (b"Error: C:\\EXAMPLE\\ART_LAYER_400DPI.png: unable to open for write", b'Error: ART_LAYER_400DPI.png', b'', b'\xff\xfe', b'Error: SOMETHING_ELSE'): self.assertEqual(r(t), 'the picture could not be drawn. Try again; if it happens again, run the doctor.')
     def test_every_explained_result_tells_the_creator_what_to_do(self):
         for k in upgrade.MEANING: e = upgrade.explained(k); self.assertTrue(all(e[x] for x in ('meaning', 'checked', 'project_is_safe', 'recovery_is_possible', 'next_step')), k)
 
