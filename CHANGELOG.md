@@ -5,6 +5,12 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## Unreleased (on main, not in a release)
 
+- **Panel borders and panel size** (`studio/docs/PANEL-BORDERS.md`): a work order `PANEL_BORDER` asks Codex for the border
+  of one or more panels, one image call per panel, from a frozen crop and mask of each. Each panel is judged on its own;
+  on the HUMAN's acceptance only the pixels inside each mask are kept, and `borders.apply` puts them into the page's
+  border layer as a new draft revision that Undo takes back. A border style catalog (`border_style.add`, `.list`) gives
+  Codex a look and an intensity; a size-only fit can be allowed. *Panel size* in the lettering editor
+  (`lettering.panel_scale`) shows a panel's art at 25 to 100 percent in its slot. The artwork is never changed.
 - **Lettering editing** (`studio/docs/LETTERING-EDITING.md`):
   - *Reset to defaults* for a balloon, with locked components kept.
   - *Several balloons*: one change (reset, text style, balloon style, size, lock) for the ticked balloons, previewed and
