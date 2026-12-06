@@ -28,7 +28,8 @@ EXPORT_FILES = ('REVIEW.png', 'COMPOSITE_400DPI.png', 'LETTERING_400DPI.png', 'l
 REVIEW_POLICY = 'SCENE_FINDINGS/v1'
 APPROVE_PHRASE = 'APPROVE_EXACT_PAGE_REVIEW_VERSION'
 WITHDRAW_PHRASE = 'WITHDRAW_EXACT_PAGE_APPROVAL_KEEP_ALL_WORK'
-FINAL_PHRASE = 'APPOINT_GATE_E_FINAL_FOR_EXACT_SELECTED_PAGE'
+FINAL_PHRASE = 'APPOINT_FINAL_FOR_EXACT_SELECTED_PAGE'
+FINAL_PHRASES = (FINAL_PHRASE, 'APPOINT_GATE_E_FINAL_FOR_EXACT_SELECTED_PAGE')  # the second: the phrase of 0.6.0-beta.1 and earlier, still accepted
 
 
 class Refused(WorkspaceError):
@@ -442,7 +443,7 @@ class Approvals:
         need(hashlib.sha256(selected_bytes).hexdigest().upper() == v['identity']['composite_sha256'], 'SELECTED_COPY_CHANGED')
         art = self.w.within(self.w.path(v['source_art']['path'], 'artwork'), 'artwork')
         need(art.is_file() and sha(art) == v['identity']['art_sha256'], 'STALE_ART_OR_REGISTRATION')
-        need(request.get('confirmation') == FINAL_PHRASE, 'EXPLICIT_FINAL_DECISION_REQUIRED')
+        need(request.get('confirmation') in FINAL_PHRASES, 'EXPLICIT_FINAL_DECISION_REQUIRED')
         refs, given = final_references(request)
         selected_copy = v['identity']['composite_sha256']
         if old['hash']: need(self.final_event(page, old['hash'])['selected_copy_sha256'] != selected_copy, 'FINAL_ALREADY_RECORDED_FOR_THIS_SELECTED_COPY')
@@ -451,7 +452,7 @@ class Approvals:
                  'state_hash': v['identity']['state_hash'], 'art_sha256': v['identity']['art_sha256'], 'supersedes': old['hash'],
                  **refs, 'references_given': given,
                  'references_verified_by_product': False, 'actor': 'LOCAL_HUMAN_BROWSER_CHANNEL', 'not_cryptographic_identity': True, 'time_utc': time.time(),
-                 'scope': 'GATE_E_FINAL_PAGE_HUMAN_DECISION'}
+                 'scope': 'FINAL_PAGE_HUMAN_DECISION'}
         eh = digest(event); d = self.final_folder(page); atomic(self.P(d / 'events' / f'{eh}.json'), canonical(event))
         nh = {'revision': event['revision'], 'hash': eh, 'status': 'FINAL_APPOINTED', 'version_id': ah['version_id']}
         fdir = self.final_dir(); fimg = fdir / f'{page}.png'; frec = fdir / f'{page}_FINAL_RECORD.md'; root = self.w.root

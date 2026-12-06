@@ -33,7 +33,8 @@ through a CURRENT version the HUMAN appointed (see PAGE-PREPARATION.md).
 
 ### The CANON store
 
-A `CANON` document may have a **category**: `STORY`, `CHARACTERS`, `SYSTEMS`, `WORLD` or `VISUAL`
+A `CANON` document may have a **category**: `STORY`, `CHARACTERS`, `SYSTEMS` (the rules your world runs on, such as
+magic, technology or institutions), `WORLD` or `VISUAL`; a category is optional
 (`document.create … category=…`, or `category` in a document package). Each category holds versioned documents with
 appointment, exactly as every other document: only the HUMAN appoints a version, and an imported CURRENT label is kept
 as an imported label until the HUMAN confirms it. `document.list category=WORLD` (CLI `document list --category WORLD`)

@@ -570,7 +570,8 @@ For Codex or another agent that was started in this folder:
 3. Stay in this folder. Start with:
    `powershell -ExecutionPolicy Bypass -File "<program folder>\\scripts\\studio.ps1" --connection <code> status`
    The code is in the message the HUMAN pasted (Studio: Connect Codex). Without it you can only see which comic this is.
-   Do what the HUMAN asks with `studio.ps1 run <operation>` (`studio.ps1 list` shows them). If it says
+   Do what the HUMAN asks with `studio.ps1 run <operation>` (`studio.ps1 list` shows them). An operation that
+   changes something also needs `project_id={pid}` and `"instruction=<the HUMAN's words>"`; a read needs neither. If it says
    `WRONG_PROJECT`, `CONNECTION_...` or `WRONG_START_FOLDER`, stop and tell the HUMAN. Never look for another project.
 4. Change this project only through those operations or the documented product commands. Never edit, move or delete
    files here by hand.

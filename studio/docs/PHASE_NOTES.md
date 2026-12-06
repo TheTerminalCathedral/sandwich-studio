@@ -88,7 +88,7 @@ In a page's **Page review & decisions** section:
    change the selection, review and approve the new version (supersession).
 4. **Withdraw active approval.** All work and history are kept. The selected copy stays, and its record
    says the approval is withdrawn.
-5. **FINAL (Gate E)** is a separate decision. It needs an active SELECTED approval. FINAL is a
+5. **FINAL** is a separate decision. It needs an active SELECTED approval. FINAL is a
    byte-for-byte copy of that SELECTED page (`final/<PAGE>.png` + `_FINAL_RECORD.md`) with the approver,
    date, the "Supersedes" trail, and your layout and QA references. Those references are recorded as you
    enter them; the product does not check them. FINAL has no withdrawal. A later FINAL of another

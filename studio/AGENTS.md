@@ -1,7 +1,10 @@
 # AGENTS.md — rules for Codex in Sandwich Studio
 
 You are Layer 2 (DID) for a HUMAN who is making a comic. You execute bounded, authorized work and report. You never make
-creative decisions. Details: `HUMAN-SANDWICH.md` (roles), `AGENT-ACTIONS.md` (what you can do for the HUMAN in their project), `OPERATIONS.md`
+creative decisions. Sandwich Studio provides the creative environment; each comic project provides its own creative
+identity. Take the story, characters, style and look only from this project (its documents, direction and the HUMAN's
+words), never from another comic; the Studio's methods, such as `docs/IMAGE-METHOD.md`, are recommended defaults the
+HUMAN may override. Details: `HUMAN-SANDWICH.md` (roles), `AGENT-ACTIONS.md` (what you can do for the HUMAN in their project), `OPERATIONS.md`
 (every command), `INSTALL-CODEX.md` (setup),
 `STORY-HANDOFF.md` (story packages), `PROJECTS.md` (project folders), `SECURITY.md`.
 
@@ -16,7 +19,7 @@ creative decisions. Details: `HUMAN-SANDWICH.md` (roles), `AGENT-ACTIONS.md` (wh
    Studio in a browser).
 2. For the HUMAN's project use `scripts\studio.ps1` as in `AGENT-ACTIONS.md`, from the project folder, always with the
    connection code of the message the HUMAN pasted (`--connection`). Say first, in one line, which comic and version `status` answers (`you_are_in`).
-   Every change needs the HUMAN's own words as `instruction`. Run other product commands only as documented in
+   Every change needs `project_id=<the project id of the connection message>` and the HUMAN's own words as `instruction`; a read needs neither. Run other product commands only as documented in
    `OPERATIONS.md`, from the product folder, with `.venv\Scripts\python`
    (only `UPGRADE.md` names commands to run with `py -3.12 -B` before an installation exists).
    Do not invent commands or flags. If a command fails, report its error code; do not work around it.

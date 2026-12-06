@@ -6,6 +6,10 @@ Sandwich Studio runs locally on your Windows PC. You make every creative decisio
 handles technical work in the Studio; a normal **AI chat** helps you plan and think. Your comic lives in its own folder
 outside the application and outlives every AI conversation.
 
+**Sandwich Studio provides the creative environment. Each comic project provides its own creative identity.** The
+Studio brings no characters, world, genre or style of its own. Its methods (for example the image method,
+`studio/docs/IMAGE-METHOD.md`) are recommended defaults: your own documents, direction and words decide.
+
 > **Public Beta (`v0.6.0-beta.1`).** Published as a [public GitHub pre-release](https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.6.0-beta.1)
 > — downloadable without a GitHub account. Tested automatically on Windows 11 x64 with simulated users and a deterministic
 > Codex stand-in. **Installing, upgrading and feedback with this version are not yet verified with a real person and real
@@ -94,6 +98,7 @@ folder (also [here](studio/UPGRADE.md)).
 
 In the browser: choose **Create a new comic** and type its name. The Studio creates its folder beside the application
 directory and opens it. Press **Connect Codex** and paste the message into the same Codex conversation.
+Pages in this beta have one format: US comic book, 6.625 × 10.25 in, previews at 400 dpi (`studio/PROJECTS.md`).
 
 ## Continue an existing comic
 

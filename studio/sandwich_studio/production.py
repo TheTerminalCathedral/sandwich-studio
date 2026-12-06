@@ -122,7 +122,7 @@ def _page_id(w, n, by_number):
     """The project page for book page n, or the id a new one would have: the prefix and width of the nearest page."""
     if len(by_number.get(n, [])) == 1: return by_number[n][0]
     near = sorted((abs(k - n), v[0]) for k, v in by_number.items() if len(v) == 1 and NUMBER.search(v[0]))  # an id without a number gives no stem
-    if not near: return f'BOOK_PAGE_{n:03d}'
+    if not near: return f'PAGE_{n:03d}'
     m = NUMBER.search(near[0][1]); return f'{near[0][1][:m.start()]}{n:0{len(m.group(1))}d}'
 
 

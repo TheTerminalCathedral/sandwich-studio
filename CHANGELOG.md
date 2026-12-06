@@ -4,6 +4,27 @@ Sandwich Studio **`0.6.0-beta.1`** is published as a public GitHub pre-release; 
 `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
+## Unreleased (on main after 0.6.0-beta.1)
+
+A project-agnosticism audit: the Studio provides the creative environment, and each comic provides its own creative
+identity. No legacy characters, places or plot were found in the product; these defaults were corrected:
+
+- **The Connect Codex message** and the project's agent note now say that an operation that changes something needs
+  `project_id=<the project id>` and `"instruction=..."`, and a read needs neither. The refusal (`PROJECT_ID_REQUIRED`)
+  is unchanged.
+- **Art first** is the recommended default in page artwork and rework work orders, not an absolute rule: where the page
+  direction or the HUMAN's note asks for text in the art (drawn sound effects, hand lettering), Codex follows it and says
+  so in its record (`studio/docs/IMAGE-METHOD.md`).
+- **A new page** of a project with no numbered page is `PAGE_<number>` (`PAGE_001`), as everywhere else (was
+  `BOOK_PAGE_<number>`).
+  Later pages still follow the prefix of the nearest page.
+- **The FINAL confirmation** no longer carries a legacy process name: new FINAL records use
+  `APPOINT_FINAL_FOR_EXACT_SELECTED_PAGE` and the scope `FINAL_PAGE_HUMAN_DECISION`. The earlier phrase is still
+  accepted, and earlier records are read unchanged.
+- **Docs:** the principle is in the README and both `AGENTS.md` files; the welcome page and the README name the one page
+  format of this beta before a comic is created; PAGE-PREPARATION.md says the heading forms are exactly what the Studio
+  reads and uses neutral examples; DOCUMENTS.md explains the optional `SYSTEMS` canon category.
+
 ## 0.6.0-beta.1 (public pre-release)
 
 The first release in which the Studio carries the whole creative production workflow: from the story and the page

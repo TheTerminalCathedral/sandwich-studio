@@ -114,5 +114,10 @@ def message(w, code, continuing=False):
         '1. Read AGENTS.md and AGENT-ACTIONS.md in the Studio program folder, and AGENTS.md in the project folder if it is there.',
         '2. From the project folder, run:', f'   {cmd} --connection {code} status',
         '3. Tell me in one line which comic and which Studio version it answers. If that is not the project above, or it is refused, stop and tell me. Do not look for another project.',
-        '4. Then wait for what I ask. Add --connection to every command. Keep your normal sandbox; do not ask for full access. If a permission is missing, tell me which one.',
+        '4. Then wait for what I ask. Add --connection to every command. An operation that changes something also needs',
+        f'   project_id={f["project_id"]} and "instruction=<my words>" (see AGENT-ACTIONS.md). The shape, for a read and for a change:',
+        f'   {cmd} --connection {code} run document.list',
+        f'   {cmd} --connection {code} run <operation> project_id={f["project_id"]} "instruction=<my words>" <arguments>',
+        '   A read needs neither. If a command is refused, read its error: it says what is missing. Never guess another project id.',
+        '   Keep your normal sandbox; do not ask for full access. If a permission is missing, tell me which one.',
         '5. When you have changed a page, save a preview and prepare the review for me. Only I approve, in Sandwich Studio.', ''])

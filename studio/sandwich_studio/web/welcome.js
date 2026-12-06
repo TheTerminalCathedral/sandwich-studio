@@ -36,7 +36,7 @@ function newComic() {
     go.disabled = true; try { created(await post('/human/create', {name: name.value}), 'Your new comic is ready'); } catch (e) { tell(e); } finally { go.disabled = false; }
   }}}, 'Create');
   $('#panel').replaceChildren(el('div', {class: 'card'}, el('h3', {}, 'Create a new comic'),
-    el('p', {}, 'A new folder is made for it next to the Sandwich Studio program. You can change the name later.'), el('div', {class: 'row'}, name, go)));
+    el('p', {}, 'A new folder is made for it next to the Sandwich Studio program. You can change the name later. Its story, style and look are yours: the Studio brings no characters, genre or style of its own. Pages in this beta have one format, US comic book (6.625 × 10.25 in, previews at 400 dpi).'), el('div', {class: 'row'}, name, go)));
   note(''); name.focus();
 }
 
