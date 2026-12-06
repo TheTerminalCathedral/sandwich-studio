@@ -437,7 +437,7 @@ async function historyView() {  // read only: evidence of earlier decisions, nev
 async function masters() {
   const m = await get('/api/masters'), msg = el('p', {id: 'masters-msg', class: 'muted'});
   const KIND = {CHARACTER: 'Character', GROUP: 'Group', LOCATION: 'Location', PROP: 'Prop'};
-  const ask = (x, a, ruling) => async () => { const reason = prompt(`Reason for ${ruling.toLowerCase().replaceAll('_', ' ')} (optional, one line):`); if (reason === null) return;
+  const ask = (x, a, ruling, box) => async () => { const reason = box.value.trim();
     try { const r = await human('/human/reference-ruling-request', {entity: x.id, sha256: a.sha256, role: a.role || '', ruling, reason}); location.hash = '#decision=' + r.id; show('decisions'); }
     catch (e) { tell(msg, e, 'Not asked: '); } };
   $('#view-masters').replaceChildren(el('h2', {}, 'Masters — characters, groups, locations, props and their references'), el('div', {class: 'mono muted'}, m.catalog ? `catalog ${m.catalog.path} · sha256 ${short(m.catalog.actual_sha256)}` : (m.note || '')),
@@ -452,7 +452,7 @@ async function masters() {
           a.style_ruling ? el('div', {class: 'muted'}, 'style: ' + a.style_ruling.replace('STYLE_', '').toLowerCase()) : '',
           a.provenance ? el('div', {class: 'muted'}, `from ${a.provenance.page} ${a.provenance.panel}${a.provenance.selected_version ? ' (approved version)' : ''}`) : '',
           a.shared_with && a.shared_with.length ? el('div', {class: 'muted'}, 'also for ' + a.shared_with.join(', ')) : '',
-          a.role ? el('div', {class: 'row'}, ...[['Approve', 'APPROVE'], ['Select', 'SELECT'], ['Reject', 'REJECT'], ['Fits the style', 'STYLE_COMPATIBLE'], ['Does not fit', 'STYLE_INCOMPATIBLE']].map(([t, r]) => el('button', {class: 'ruling-' + r.toLowerCase(), onclick: ask(x, a, r)}, t))) : '')))))));
+          a.role ? (box => el('div', {class: 'row'}, box, ...[['Approve', 'APPROVE'], ['Select', 'SELECT'], ['Reject', 'REJECT'], ['Fits the style', 'STYLE_COMPATIBLE'], ['Does not fit', 'STYLE_INCOMPATIBLE']].map(([t, r]) => el('button', {class: 'ruling-' + r.toLowerCase(), onclick: ask(x, a, r, box)}, t))))(el('input', {class: 'ruling-reason', size: 18, maxlength: 200, placeholder: 'reason (optional)'})) : '')))))));
 }
 
 project().then(p => { if (fromLink()) return; if (p.pages.length) page(p.pages[0].id); else show('start'); }).catch(e => { $('#page-detail').textContent = 'Cannot load project: ' + e.message; });
