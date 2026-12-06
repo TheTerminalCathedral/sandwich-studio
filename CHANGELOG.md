@@ -5,6 +5,18 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## Unreleased (on main, not in a release)
 
+- **Production state and batch preflight** (`studio/docs/PRODUCTION-STATE.md`): a new **Production** view and
+  `production.state` list every book page with its stage, approval, work orders and runs, compiled from the records.
+  **Check pages** (`production.preflight`) checks a set of pages for one kind of work order without stopping at the first
+  problem, and gives each ready page its closure: exactly what its work order would be bound to. **Prepare work orders
+  for the ready pages** (`workorder.prepare_batch`) prepares one per ready page; each still needs the HUMAN's
+  authorization. Runs are shown in the Studio, with their ART images.
+- **Renumbering and page insertion** (`studio/docs/PAGE-NUMBERING.md`): `pages.insert` and `pages.renumber` propose a new
+  book numbering, which only the HUMAN confirms (decision `PAGE_NUMBERING`). Pages keep their ids; the confirmed
+  numberings are kept as epochs, the crosswalk between numberings. Page maps and direction packs written for the
+  earlier numbering stop the pages that moved until the HUMAN appoints versions for the new one.
+- **Repair source** (`studio/docs/IMAGE-METHOD.md`): a panel repair with a region can name an earlier artwork of the page,
+  or an ART file of a run attempt, to repair the region from. The current artwork stays the target.
 - **Region proposals for a page** (`studio/docs/PRODUCTION-WORK-ORDERS.md`): a work order `PAGE_REGION_PROPOSAL` in
   which Codex proposes speaker targets and protected regions from the page artwork (`REGIONS.json`, in artwork pixels,
   checked against the panels and targets). After the HUMAN accepts it, `regions.apply` puts exactly those regions into

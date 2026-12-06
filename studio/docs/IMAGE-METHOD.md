@@ -96,6 +96,13 @@ A repair is an image call too, and the most common one. What made repairs work:
   page's staging: give them the character's identity files and look at the result closely, or rework the panel.
 - **The current page is what is kept.** A repair starts from the bound page artwork, the current one, not from an
   older attempt; an earlier version is a source only for its own region, when the HUMAN says so.
+- **The repair source.** `PANEL_REPAIR region=... repair_source=<path>` (CLI `--repair-source`, the Studio's Work
+  orders view) names that earlier version: an artwork the page was bound to before, or an ART file of a run attempt of
+  the page (Production → Runs shows its path). It must have exactly the current artwork's pixel size, so that the region
+  is the same place in both. It is given to Codex as a read-only input ("take from it only inside the repair region"),
+  bound by its hash, and recorded in the work order and in the effect of the HUMAN's acceptance. A source that changes
+  after the order was prepared is refused (`REPAIR_SOURCE_CHANGED`). The current artwork stays the target: on acceptance
+  only the region is taken from the result, as for every region repair.
 - **Rectangular panels only.** A region repair works on a panel or a rectangle inside one. Overlapping or inset panels
   are reworked, because a rectangle around one of them takes part of its neighbours.
 - **A few tries, then a person.** Make one or two attempts per defect. If they do not hold, write what each attempt

@@ -223,7 +223,8 @@ class Orders:
         p = self.w.studio.get('content_language')
         return {'language': language or p or 'en', 'from': 'TASK' if language else 'PROJECT' if p else 'DEFAULT', 'note': 'Write the result in this language. Quote dialogue exactly as it is; never translate or change existing content.'}
 
-    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None):
+    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False):
+        """dry: assemble and check the whole order exactly as it would be prepared, and write nothing (the preflight)."""
         need(operation in OPERATIONS, 'WORK_ORDER_OPERATION_UNKNOWN: ' + ', '.join(OPERATIONS)); spec = OPERATIONS[operation]
         need(bool(page) == spec['needs_page'], 'WORK_ORDER_PAGE_SCOPE_INVALID')
         need(book_page is None or spec.get('needs_book_page', False), 'WORK_ORDER_BOOK_PAGE_SCOPE_INVALID: only PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page')
@@ -242,8 +243,9 @@ class Orders:
             inputs.append({'path': src['path'], 'sha256': src['sha256'], 'role': 'page artwork (read only)'})
             if source['page_head_hash'] and any(r['verified'] and r['state_hash'] == source['page_head_hash'] and r['head_revision'] == json.loads(h.read_text(encoding='utf-8'))['revision'] for r in self.w.page(page)['saved_revisions']) and (pd / 'exports' / source['page_head_hash']).is_dir():
                 rel = f"pages/{page}/exports/{source['page_head_hash']}/REVIEW.png"; inputs.append({'path': rel, 'sha256': sha(self.w.root / rel), 'role': 'latest saved preview (read only)'})
-        self.base.mkdir(exist_ok=True); n = len([p for p in self.base.iterdir() if WO_ID.match(p.name)]) + 1
-        wid = f'WO-{n:04d}-{secrets.token_hex(4).upper()}'; out = f'work-orders/{wid}/result'
+        if not dry: self.base.mkdir(exist_ok=True)
+        n = len([p for p in self.base.iterdir() if WO_ID.match(p.name)]) + 1 if self.base.is_dir() else 1
+        wid = 'WO-0000-00000000' if dry else f'WO-{n:04d}-{secrets.token_hex(4).upper()}'; out = f'work-orders/{wid}/result'
         if prep:
             source['preparation_sha256'] = prep['preparation_sha256']; pm, dr, pv = prep['page_map'], prep['direction'], prep['previous']; dtext = direction_md(prep).encode('utf-8')
             inputs.append({'path': f'work-orders/{wid}/PAGE_DIRECTION.md', 'sha256': hashlib.sha256(dtext).hexdigest().upper(), 'role': f"the page section, its scene context and the common part of {dr['document']} {dr['label']}, as written (read only)"})
@@ -258,6 +260,9 @@ class Orders:
                                 {'path': comp['file']['path'], 'sha256': comp['file']['sha256'], 'role': f"the approved composition ({comp['work_order']}): {len(comp['panels'])} panel boxes in sketch pixels, in reading order (read only)"}]
         need(region is None or operation == 'PANEL_REPAIR', 'WORK_ORDER_REGION_SCOPE_INVALID: only PANEL_REPAIR takes a region')
         box = self.region(page, region) if region else None
+        need(repair_source is None or (operation == 'PANEL_REPAIR' and box), 'WORK_ORDER_REPAIR_SOURCE_SCOPE_INVALID: only a PANEL_REPAIR with a region takes a repair source')
+        rsrc = self.repair_source(page, repair_source) if repair_source else None
+        if rsrc: inputs.append({'path': rsrc['path'], 'sha256': rsrc['sha256'], 'role': f"repair source ({'an earlier artwork of this page' if rsrc['origin'] == 'EARLIER_PAGE_ARTWORK' else 'run ' + rsrc['run'] + ' attempt ' + str(rsrc['attempt'])}): take from it only inside the repair region; the target is the current page artwork (read only)"})
         lay = page_layout(self.w, page) if operation == REGIONS else None
         need(not (cast or reference_limit) or operation in REFERENCE_OPS, 'WORK_ORDER_REFERENCES_SCOPE_INVALID: ' + ', '.join(REFERENCE_OPS) + ' take a cast and a reference limit')
         refplan, sheets = None, {}
@@ -271,7 +276,7 @@ class Orders:
             inputs = rin + inputs
             refplan = {'cast': [c + (f'/{l}' if l else '') for c, l in rf.parse_cast(cast)], 'limit': reference_limit, 'images': len(groups) + len(direct), 'plan': rec, 'warnings': rwarn, 'note': rf.note()}
         o = {'schema': SCHEMA, 'id': wid, 'created_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'project_id': self.w.config['project_id'], 'operation': operation,
-             'scope': {'page': page, **({'book_page': book_page, 'new_page': prep['page'], 'panels': prep['page_map']['row']['panels']} if prep else {}), **({'region': box} if box else {}), **({'page_panels': lay['panels'], 'panel_bounds': lay['exact'], 'speaker_targets': lay['targets']} if lay else {})},
+             'scope': {'page': page, **({'book_page': book_page, 'new_page': prep['page'], 'panels': prep['page_map']['row']['panels']} if prep else {}), **({'region': box} if box else {}), **({'repair_source': rsrc} if rsrc else {}), **({'page_panels': lay['panels'], 'panel_bounds': lay['exact'], 'speaker_targets': lay['targets']} if lay else {})},
              **({'references': refplan} if refplan else {}), 'source': source, 'inputs': inputs, 'allowed_outputs': [out + '/'], 'deliverables': [spec['deliverable']], 'result_language': self.result_language(language), 'note': note,
              'validation': [f'python -m sandwich_studio work-order validate --project <project> --id {wid}'],
              'currentness': 'The bound page preparation (page map, page direction, previous page), the approved composition when one is bound, and story version must still be current when the work starts and when the HUMAN accepts the result.' if prep else 'The bound story version and page head must still be current when the work starts and when the HUMAN accepts the result.',
@@ -279,6 +284,7 @@ class Orders:
              'error_policy': 'On any error: stop, write nothing outside the allowed output, and report the error. Never retry with a wider scope. A failed validation rejects the result.',
              'prepared_by': actor}
         o['order_sha256'] = digest(o)
+        if dry: return {'order': o, 'dry_run': True}
         self.recs.mkdir(parents=True, exist_ok=True); rwork = self.recs / f'.incoming-{wid}'; (rwork / 'events').mkdir(parents=True)
         synced(rwork / 'WORK_ORDER.json', json.dumps(o, indent=1, ensure_ascii=False).encode('utf-8'))
         first = {'n': 1, 'state': 'PREPARED', 'actor': actor, 'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'previous': None}; first['hash'] = digest(first); synced(rwork / 'events' / '0001.json', json.dumps(first, indent=1, ensure_ascii=False).encode('utf-8'))
@@ -308,6 +314,27 @@ class Orders:
         x, y, bw, bh = box; W, H = size
         need(x >= 0 and y >= 0 and bw >= 8 and bh >= 8 and x + bw <= W and y + bh <= H, f'REGION_OUTSIDE_ARTWORK: the page artwork is {W}x{H}')
         return box
+
+    def repair_source(self, page, ref):
+        """An earlier artwork of the page to repair the region from (ART-014): one the page was bound to before, or an ART
+        file of a verified run attempt of the page, of exactly the current artwork's pixel size. The current artwork stays
+        the target: only the region is ever taken from the result."""
+        from . import authoring
+        need(isinstance(ref, str) and 0 < len(ref) <= 400, 'REPAIR_SOURCE_INVALID: a project path of an earlier artwork of the page'); rel = ref.replace('\\', '/')
+        cur = self.w.current_source(page); need(rel != cur['path'], 'REPAIR_SOURCE_IS_THE_CURRENT_ARTWORK: the current artwork is the target; a repair source is an earlier one')
+        if rel in self.w.page_sources(page): origin = {'origin': 'EARLIER_PAGE_ARTWORK'}
+        else:
+            m = re.fullmatch(r'sources/runs/([A-Za-z0-9_]+)/(RUN_[0-9A-F]{16})/attempts/([0-9]{4})/files/(.+)', rel)
+            need(m is not None and m.group(1) == page, 'REPAIR_SOURCE_NOT_OF_THIS_PAGE: an artwork this page was bound to before, or an ART file of a run attempt of this page (run.show lists them)')
+            from . import runs as runs_mod
+            att, problems = runs_mod.Runs(self.w).attempts(page, m.group(2)); need(not problems, 'RUN_DAMAGED: ' + '; '.join(problems)[:200])
+            a = next((x for x in att if x['n'] == int(m.group(3))), None); f = a and next((x for x in a['files'] if x['file'] == m.group(4)), None)
+            need(f is not None and f['role'] == 'ART', 'REPAIR_SOURCE_NOT_AN_ART_FILE: name an ART file of the attempt')
+            origin = {'origin': 'RUN_ATTEMPT', 'run': m.group(2), 'attempt': int(m.group(3))}
+        try: size = authoring.read_image(self.w.path(rel, 'repair source'))[2]; now = authoring.read_image(self.w.path(cur['path'], 'page artwork'))[2]
+        except (OSError, ValueError) as ex: raise WorkOrderError('REPAIR_SOURCE_UNREADABLE: ' + said(ex)[:160]) from None
+        need(tuple(size) == tuple(now), f'REPAIR_SOURCE_SIZE_DIFFERS: {size[0]}x{size[1]}, the current artwork is {now[0]}x{now[1]}; a region is only the same place in artworks of one size')
+        return {'path': rel, 'sha256': sha(self.w.path(rel, 'repair source')), 'size': list(size), **origin}
 
     def start(self, wid, actor='AGENT'):
         o = self.order(wid); c = self.currentness(o); need(c['current'], 'STALE_WORK_ORDER_SOURCE: ' + json.dumps(c['now']))
@@ -362,7 +389,10 @@ class Orders:
         """HUMAN browser channel (the server has already checked session token, Origin and same-origin fetch)."""
         op = body.get('operation')
         if op == 'PREPARE': return self.prepare(body.get('work_operation'), body.get('page'), body.get('note'), actor='HUMAN_UI', language=body.get('language') or None, book_page=body.get('book_page'),
-                                                cast=body.get('cast') or None, reference_limit=body.get('reference_limit'), region=body.get('region') or None)
+                                                cast=body.get('cast') or None, reference_limit=body.get('reference_limit'), region=body.get('region') or None, repair_source=body.get('repair_source') or None)
+        if op == 'PREPARE_BATCH':  # one work order per ready page of the preflight; prepared, not authorized
+            from . import preflight
+            n = body.get('reference_limit'); need(n is None or type(n) is int, 'REFERENCE_LIMIT_INVALID'); return preflight.prepare_batch(self.w, body.get('work_operation'), body.get('pages') or None, body.get('cast') or None, n if type(n) is int else None, body.get('note') or None, body.get('language') or None, actor='HUMAN_UI')
         need(op in HUMAN, 'OPERATION_NOT_AUTHORIZED'); wid = body.get('id'); o = self.order(wid)
         need(body.get('order_sha256') == o['order_sha256'], 'STALE_WORK_ORDER_RELOAD')
         if op == 'AUTHORIZE': need(body.get('confirmation') == AUTHORIZE_PHRASE, 'AUTHORIZE_PHRASE_REQUIRED'); need(self.currentness(o)['current'], 'STALE_WORK_ORDER_SOURCE')
@@ -419,6 +449,11 @@ def check_result(o, r, w):
             sp = w.path(src_in['path'], 'page artwork')
             if sha(sp) != src_in['sha256']: return ['SOURCE_ARTWORK_CHANGED: the bound page artwork is not what the work order was prepared from']
             src = authoring.read_image(sp)[2]
+            rs = o['scope'].get('repair_source')
+            if rs:
+                try: same = sha(w.path(rs['path'], 'repair source')) == rs['sha256']
+                except (OSError, ValueError): same = False
+                if not same: return ['REPAIR_SOURCE_CHANGED: the repair source is not what the work order was prepared with']
         except authoring.AuthoringError as ex: return [said(ex)]
         if tuple(size) != tuple(src): return [f'RESULT_SIZE_DIFFERS: {size[0]}x{size[1]}, the bound page artwork is {src[0]}x{src[1]}']
         return []
@@ -567,7 +602,7 @@ def accept_effect(o, r, w, expected=None):
         if o['scope'].get('region'):  # bounded repair: only the region is taken from the result, into a copy of the bound artwork
             d, fmt, local = composite_region(w, o, d)
         a = authoring.store_image(w, d, fmt, 'art', f'{o["id"]}/{name}')
-        return {'artwork_candidate': a, 'source_artwork_sha256': o['source']['artwork_sha256'], **({'region': o['scope']['region'], 'locality': local} if local else {}), 'note': 'copied into assets/art as a candidate; no page was changed. Using it on the page is artwork.replace with this work order.'}
+        return {'artwork_candidate': a, 'source_artwork_sha256': o['source']['artwork_sha256'], **({'region': o['scope']['region'], 'locality': local} if local else {}), **({'repair_source': o['scope']['repair_source']} if o['scope'].get('repair_source') else {}), 'note': 'copied into assets/art as a candidate; no page was changed. Using it on the page is artwork.replace with this work order.'}
     if o['operation'] == FROM_DIRECTION:
         (name, b), = [(k, v) for k, v in data.items() if k.lower().endswith(('.png', '.jpg', '.jpeg'))]; d, fmt, size = authoring.read_image_bytes(b); a = authoring.store_image(w, d, fmt, 'art', f'{o["id"]}/{name}')
         return {'artwork_candidate': a, 'book_page': o['scope']['book_page'], 'new_page': o['scope']['new_page'], 'preparation_sha256': o['source']['preparation_sha256'],
@@ -608,7 +643,8 @@ def render_md(o):
     lines = [f"# Work order {o['id']}", '', f"- Operation: `{o['operation']}`", f"- Project: `{o['project_id']}`", f"- Page scope: `{o['scope'].get('page') or '-'}`" + (f" (new book page {o['scope']['book_page']}: `{o['scope']['new_page']}`, direction in PAGE_DIRECTION.md)" if o['scope'].get('book_page') else ''),
              f"- Bound story version: `{o['source'].get('story_version') or 'none'}`", f"- Bound page head: `{o['source'].get('page_head_hash') or '-'}`", '',
              '## Deliverable', '', *[f'- {d}' for d in o['deliverables']], '', *([f"- Result language: `{lang['language']}` ({lang['from'].lower()}). {lang['note']}", ''] if lang else []),
-             *(['## Region', '', f"- Only this region of the page artwork is taken from your result: x,y,w,h = `{','.join(map(str, o['scope']['region']))}` (artwork pixels). Deliver the whole artwork at its exact size; change nothing outside the region.", ''] if o['scope'].get('region') else []),
+             *(['## Region', '', f"- Only this region of the page artwork is taken from your result: x,y,w,h = `{','.join(map(str, o['scope']['region']))}` (artwork pixels). Deliver the whole artwork at its exact size; change nothing outside the region.",
+                *([f"- Repair source: `{o['scope']['repair_source']['path']}` (sha256 `{o['scope']['repair_source']['sha256']}`). Take from it only inside the region; the current page artwork is the target and everything outside the region stays as it is."] if o['scope'].get('repair_source') else []), ''] if o['scope'].get('region') else []),
              *(['## Panels and speaker targets', '', 'Boxes in the page artwork pixels (x, y, w, h). A region stays inside its panel.', '', *[f"- Panel `{k}`: `{v}`" for k, v in o['scope']['page_panels'].items()],
                 *[f"- Speaker target `{t['id']}` in `{t['panel']}`" for t in o['scope']['speaker_targets']], ''] if o['scope'].get('page_panels') else []),
              *(['## References', '', f"- Cast: `{', '.join(o['references']['cast']) or 'none'}`; image tool limit: `{o['references']['limit'] or 'not given'}`; images: {o['references']['images']}.", f"- {o['references']['note']}",

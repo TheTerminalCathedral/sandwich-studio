@@ -49,8 +49,9 @@ file. On the command line: `runs list|show --project … --page …`.
 
 ## Limits of this version
 
-- Runs have no Studio view yet; the agent and the command line read them.
+- The Studio shows runs read only, under Production (`docs/PRODUCTION-STATE.md`); runs are made and archived by the
+  agent and the command line.
 - Like every local record, the archive is protected by checks, not by cryptography: a program running as the user
   could still remove the newest attempt of a run, which leaves no gap to find.
-- Attempts are archived from work orders. The production work orders that make them (image generation, panel repair,
-  normalization) come with the production pipeline work.
+- Attempts are archived from work orders (`docs/PRODUCTION-WORK-ORDERS.md`). An ART file of an attempt can be the repair
+  source of a panel repair (`docs/IMAGE-METHOD.md`).

@@ -87,6 +87,13 @@ class Runs:
             except (ValueError, OSError, KeyError, TypeError) as ex: out.append({'run_id': p.name, 'problems': [said(ex)[:200]]})  # one damaged run never hides the others
         return {'page': page, 'runs': out}
 
+    def art_file(self, page, rid, n, name):
+        """One ART image of an attempt, for viewing, only while its run reads without a problem."""
+        att, problems = self.attempts(page, rid); need(not problems, 'RUN_DAMAGED: ' + '; '.join(problems)[:200])
+        a = next((x for x in att if str(x['n']) == str(n).lstrip('0')), None); f = a and next((x for x in a['files'] if x['file'] == name and x['role'] == 'ART'), None)
+        need(f is not None and name.lower().endswith(('.png', '.jpg', '.jpeg')), 'RUN_FILE_NOT_FOUND: an ART image of the attempt')
+        return self.w.within(self.dir(page, rid) / 'attempts' / f"{a['n']:04d}" / 'files' / name, 'run file')
+
     # ---- write: once, never in place ------------------------------------------------------------------------------
     def create(self, page, label, purpose='', origin='STUDIO', imported=None):
         ic.text(label, 'label', 120); ic.text(purpose, 'purpose', 2000, empty=True)
