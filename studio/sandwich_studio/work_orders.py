@@ -392,7 +392,7 @@ class Orders:
                                                 cast=body.get('cast') or None, reference_limit=body.get('reference_limit'), region=body.get('region') or None, repair_source=body.get('repair_source') or None)
         if op == 'PREPARE_BATCH':  # one work order per ready page of the preflight; prepared, not authorized
             from . import preflight
-            n = body.get('reference_limit'); return preflight.prepare_batch(self.w, body.get('work_operation'), body.get('pages') or None, body.get('cast') or None, n if type(n) is int else None, body.get('note') or None, body.get('language') or None, actor='HUMAN_UI')
+            n = body.get('reference_limit'); need(n is None or type(n) is int, 'REFERENCE_LIMIT_INVALID'); return preflight.prepare_batch(self.w, body.get('work_operation'), body.get('pages') or None, body.get('cast') or None, n if type(n) is int else None, body.get('note') or None, body.get('language') or None, actor='HUMAN_UI')
         need(op in HUMAN, 'OPERATION_NOT_AUTHORIZED'); wid = body.get('id'); o = self.order(wid)
         need(body.get('order_sha256') == o['order_sha256'], 'STALE_WORK_ORDER_RELOAD')
         if op == 'AUTHORIZE': need(body.get('confirmation') == AUTHORIZE_PHRASE, 'AUTHORIZE_PHRASE_REQUIRED'); need(self.currentness(o)['current'], 'STALE_WORK_ORDER_SOURCE')

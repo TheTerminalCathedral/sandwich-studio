@@ -121,7 +121,7 @@ def _pages_by_number(w):
 def _page_id(w, n, by_number):
     """The project page for book page n, or the id a new one would have: the prefix and width of the nearest page."""
     if len(by_number.get(n, [])) == 1: return by_number[n][0]
-    near = sorted((abs(k - n), v[0]) for k, v in by_number.items() if len(v) == 1)
+    near = sorted((abs(k - n), v[0]) for k, v in by_number.items() if len(v) == 1 and NUMBER.search(v[0]))  # an id without a number gives no stem
     if not near: return f'BOOK_PAGE_{n:03d}'
     m = NUMBER.search(near[0][1]); return f'{near[0][1][:m.start()]}{n:0{len(m.group(1))}d}'
 
@@ -140,10 +140,12 @@ def prepare(w, book_page=None, with_composition=True):
     if book_page is None: book_page = max(by_number, default=0) + 1
     need(type(book_page) is int and 1 <= book_page <= 9999, 'BOOK_PAGE_INVALID: a page number from 1')
     from . import numbering
-    store = dm.Store(w.root); blockers, warnings = [], []; epoch = numbering.current(w); moved = numbering.moved(epoch)
+    store = dm.Store(w.root); blockers, warnings = [], []; epoch = numbering.current(w); every = numbering.epochs(w); moved = numbering.moved(epoch)
     page_id = _page_id(w, book_page, by_number)
     if len(by_number.get(book_page, [])) > 1: blockers.append(f"BOOK_PAGE_NUMBER_TWICE: {', '.join(by_number[book_page])} are all book page {book_page}")
     exists = page_id in w.config['pages'] and book_page in by_number
+    held = numbering.numbers(w).get(page_id)
+    if held is not None and held != book_page and page_id not in w.config['pages']: blockers.append(f'PAGE_ID_TAKEN: {page_id} is reserved for book page {held}; a new page {book_page} is made by inserting it (pages.insert, docs/PAGE-NUMBERING.md)')
     if page_id in w.config['pages'] and not exists: blockers.append(f'PAGE_ID_TAKEN: {page_id} is book page {numbering.numbers(w).get(page_id)} now; a new page {book_page} is made by inserting it (pages.insert, docs/PAGE-NUMBERING.md)')
     if exists: warnings.append(f'PAGE_ALREADY_IN_PROJECT: {page_id}; an image work order for a new page is refused, a rework of it uses PAGE_REWORK')
 
@@ -170,7 +172,7 @@ def prepare(w, book_page=None, with_composition=True):
     elif len(hits) > 1: blockers.append('DIRECTION_AMBIGUOUS: ' + ', '.join(h[0]['document'] for h in hits) + f' all direct page {book_page}; nothing chooses between them')
     else:
         d, p = hits[0]; common, section, scene = p['common'], p['pages'][book_page], p['scenes'].get(book_page, '')
-        if book_page in moved and numbering.earlier_document(w, epoch, d['document']): blockers.append(f"DIRECTION_FOR_EARLIER_NUMBERING: {d['document']} {d['label']} was appointed before the numbering of epoch {epoch['n']}, and page {book_page} has moved; the HUMAN appoints a version for the new numbering")
+        if any(book_page in numbering.moved(x) and numbering.earlier_document(w, x, d['document']) for x in every): blockers.append(f"DIRECTION_FOR_EARLIER_NUMBERING: {d['document']} {d['label']} was appointed before the numbering of epoch {epoch['n']}, and page {book_page} has moved; the HUMAN appoints a version for the new numbering")
         if len(section.encode()) > MAX_EXCERPT or len(scene.encode()) > MAX_EXCERPT or len(common.encode()) > MAX_EXCERPT * 4: blockers.append(f"DIRECTION_SECTION_TOO_LARGE: {d['document']}: a page section and its scene context are each at most {MAX_EXCERPT // 1024} KB, the common part {MAX_EXCERPT * 4 // 1024} KB")
         direction = {k: d[k] for k in ('document', 'version_id', 'label', 'content_sha256', 'path')} | {'section_sha256': ic.sha(section.encode()), 'common_sha256': ic.sha(common.encode())}
         if scene: direction['scene_sha256'] = ic.sha(scene.encode())  # only when there is one: a pack without scenes keeps its preparation hash

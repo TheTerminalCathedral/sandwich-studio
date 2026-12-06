@@ -31,6 +31,17 @@ def suffix_number(page_id):
 def base(w): return w.root / 'sources' / 'numbering'
 
 
+def _numbers_ok(v):
+    return isinstance(v, dict) and all(isinstance(k, str) and ws.PAGE_ID.match(k) and type(n) is int and 1 <= n <= 9999 for k, n in v.items()) and len(set(v.values())) == len(v)
+
+
+def _changes_ok(v):
+    return isinstance(v, list) and all(isinstance(c, dict) and set(c) == {'page', 'from', 'to'} and isinstance(c['page'], str) and (c['from'] is None or type(c['from']) is int) and type(c['to']) is int for c in v)
+
+
+def _diff(now, new): return sorted(({'page': p, 'from': now.get(p), 'to': n} for p, n in new.items() if now.get(p) != n), key=lambda c: c['to'])
+
+
 def epochs(w):
     """Every confirmed epoch, checked: contiguous numbers, each names the previous one's hash. A damaged chain refuses."""
     d = base(w) / 'epochs'; out, prev = [], None
@@ -38,8 +49,11 @@ def epochs(w):
     names = sorted(p.name for p in d.iterdir() if p.name.endswith('.json')) if d.is_dir() else []
     for n, name in enumerate(names, 1):
         need(name == f'{n:04d}.json', f'NUMBERING_DAMAGED: {name} is out of sequence; tell the HUMAN')
-        data = (d / name).read_bytes(); e = json.loads(data)
-        need(e.get('schema') == EPOCH and e.get('n') == n and e.get('previous') == prev and isinstance(e.get('numbers'), dict), f'NUMBERING_DAMAGED: epoch {n} does not follow epoch {n - 1}; tell the HUMAN')
+        need(not safe_files.is_link(d / name), 'NUMBERING_AREA_LINK_REFUSED')
+        data = (d / name).read_bytes()
+        try: e = json.loads(data)
+        except ValueError: e = None
+        need(isinstance(e, dict) and e.get('schema') == EPOCH and e.get('n') == n and e.get('previous') == prev and _numbers_ok(e.get('numbers')) and _changes_ok(e.get('changes')), f'NUMBERING_DAMAGED: epoch {n} does not follow epoch {n - 1} or has the wrong form; tell the HUMAN')
         prev = ic.sha(data); out.append(dict(e, epoch_sha256=prev))
     return out
 
@@ -103,7 +117,7 @@ def propose(w, insert_at=None, numbers_text=None, reason='', numbered_documents=
             need(m.group(1) in w.config['pages'] or m.group(1) in now, 'NUMBERING_PAGE_UNKNOWN: ' + m.group(1)); need(int(m.group(2)) >= 1, 'NUMBERING_PROPOSAL_INVALID: numbers start at 1'); new[m.group(1)] = int(m.group(2))
     seen = {}
     for p, n in new.items(): need(n not in seen, f'NUMBERING_NUMBER_TWICE: {seen.get(n)} and {p} would both be book page {n}'); seen[n] = p
-    need(len(new) <= MAX_PAGES, 'NUMBERING_TOO_MANY_PAGES'); changes = sorted(({'page': p, 'from': now.get(p), 'to': n} for p, n in new.items() if now.get(p) != n), key=lambda c: c['to'])
+    need(len(new) <= MAX_PAGES, 'NUMBERING_TOO_MANY_PAGES'); changes = _diff(now, new)
     need(changes, 'NUMBERING_UNCHANGED: every page already has that number')
     docs = _appointed_documents(w); kept = sorted(set(numbered_documents or [])); need(set(kept) <= set(docs), 'NUMBERING_DOCUMENT_UNKNOWN: numbered_documents are appointed page maps or page direction packs')
     body = {'schema': PROPOSAL, 'project_id': w.config['project_id'], 'base_epoch': e and e['epoch_sha256'], 'numbers': dict(sorted(new.items())), 'changes': changes, 'reserved': reserved,
@@ -122,7 +136,8 @@ def facts(w, h):
     """What the HUMAN decides (recomputed at every look and at the answer): the changes, the reserved id, and the
     documents that are for the earlier numbering."""
     r = proposal(w, h); e = current(w); need(r['base_epoch'] == (e and e['epoch_sha256']), 'NUMBERING_CHANGED_SINCE_PROPOSED: propose again')
-    now = numbers(w); need(all(now.get(c['page']) == c['from'] for c in r['changes']), 'NUMBERING_CHANGED_SINCE_PROPOSED: propose again')
+    need(_numbers_ok(r.get('numbers')) and _changes_ok(r.get('changes')), 'NUMBERING_PROPOSAL_INVALID: its numbers have the wrong form')
+    now = numbers(w); need(_diff(now, r['numbers']) == r['changes'] and all(p in r['numbers'] for p in now), 'NUMBERING_CHANGED_SINCE_PROPOSED: propose again (what it changes is computed again from its numbers)')
     need(r['reserved'] is None or r['reserved'] not in w.config['pages'], 'NUMBERING_CHANGED_SINCE_PROPOSED: the reserved id is a page now')
     docs = _appointed_documents(w)
     return {'proposal_sha256': h, 'base_epoch': r['base_epoch'], 'changes': r['changes'], 'reserved': r['reserved'], 'insert_at': r['insert_at'], 'reason': r['reason'],

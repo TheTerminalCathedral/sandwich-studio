@@ -23,7 +23,7 @@ BATCH_OPS = tuple(k for k in wo.OPERATIONS if k != 'STORY_HANDOFF_IMPORT')
 def _orders(w):
     out = []
     for x in wo.Orders(w).list()['work_orders']:
-        o = x['order']; out.append({'id': o['id'], 'operation': o['operation'], 'state': x['state'], 'page': o['scope'].get('page'), 'book_page': o['scope'].get('book_page'),
+        o = x['order']; out.append({'id': o['id'], 'operation': o['operation'], 'state': x['state'], 'page': o['scope'].get('page'), 'book_page': o['scope'].get('book_page'), 'new_page': o['scope'].get('new_page'),
                                     'current': x['currentness'].get('current')})
     return out
 
@@ -48,7 +48,7 @@ def state(w):
         if rows and n in rows: e['panels'] = rows[n].get('panels')
         if len(ids) > 1: e['problem'] = 'BOOK_PAGE_NUMBER_TWICE: ' + ', '.join(ids)
         if ids and not inproj: e['reserved'] = ids[0]
-        mine = [o for o in orders if (o['page'] and o['page'] in ids) or o['book_page'] == n]
+        mine = [o for o in orders if (o['page'] and o['page'] in ids) or (o['new_page'] in ids if o['new_page'] in nums else o['book_page'] == n)]  # a new page's orders follow its id across numberings
         e['work_orders'] = [{k: o[k] for k in ('id', 'operation', 'state', 'current')} for o in mine]
         try:
             if len(inproj) == 1:

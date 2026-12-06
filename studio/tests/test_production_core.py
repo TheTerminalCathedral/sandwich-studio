@@ -88,6 +88,18 @@ class Numbering(Base):
         p3 = production.prepare(self.W(), 3); self.assertEqual((p3['page'], p3['page_in_project']), ('PAGE_002', True))
         self.assertIn('NO_PREVIOUS_PAGE', ' '.join(p3['warnings']), 'the reserved page is no page yet')
 
+    def test_a_later_numbering_keeps_the_block_and_a_forged_proposal_is_refused(self):
+        self.doc('PAGE_MAP_MAIN', 'PAGE_MAP', MAP); self.doc('DIRECTION_MAIN', 'PAGE_DIRECTION', PACK)
+        self.confirm(agent(self.proj, 'pages.insert', at=2, reason='a new page 2')['decision'])
+        self.confirm(agent(self.proj, 'pages.renumber', numbers='PAGE_001=9', reason='an unrelated move', numbered_documents='PAGE_MAP_MAIN')['decision'])
+        self.assertIn('DIRECTION_FOR_EARLIER_NUMBERING', ' '.join(production.prepare(self.W(), 2)['blockers']), 'an unrelated later numbering does not lift the block')
+        self.assertEqual(production._page_id(None, 22, {1: ['PAGE_001'], 21: ['EPILOGUE']}), 'PAGE_022', 'an id without a number gives no stem')
+        r = numbering.propose(self.W(), numbers_text='PAGE_002=12', reason='x'); f = self.proj / 'sources/numbering/proposals' / f"{r['proposal_sha256']}.json"
+        forged = json.loads(f.read_bytes()); forged['numbers']['PAGE_002B'] = 13; data = (json.dumps(forged, indent=1, sort_keys=True) + '\n').encode()
+        from sandwich_studio import import_contract as ic
+        h = ic.sha(data); (f.parent / f'{h}.json').write_bytes(data)
+        self.assertIn('NUMBERING_CHANGED_SINCE_PROPOSED', agent(self.proj, 'decision.request', ok=False, kind='PAGE_NUMBERING', proposal=h), 'what the HUMAN would confirm is computed from the numbers themselves')
+
     def test_a_number_held_by_a_renumbered_page_needs_an_insertion(self):
         r = agent(self.proj, 'pages.renumber', numbers='PAGE_002=5', reason='page 2 moves to the end'); self.confirm(r['decision'])
         p = production.prepare(self.W(), 2); self.assertIn('PAGE_ID_TAKEN', ' '.join(p['blockers'])); self.assertFalse(p['page_in_project'])

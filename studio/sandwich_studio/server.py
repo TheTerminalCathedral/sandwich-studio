@@ -261,7 +261,7 @@ def entered(final, body, ticked=None, checks=None):
 def decision_facts(f):
     if 'changes' in f:  # a numbering: what moves, as the window can show it
         ch = ', '.join(f"{c['page']} {c['from'] or 'new'} to {c['to']}" for c in f['changes'][:12]) + (f" and {len(f['changes']) - 12} more" if len(f['changes']) > 12 else '')
-        return [f'book pages: {native.plain(ch, 400)}', *([f"reserved for the new page: {f['reserved']}"] if f.get('reserved') else []), *([f"documents for the earlier numbering: {native.plain(', '.join(f['documents_for_earlier_numbering']), 200)}"] if f['documents_for_earlier_numbering'] else [])]
+        return [f'book pages: {native.plain(ch, 400)}', *([f"reserved for the new page: {f['reserved']}"] if f.get('reserved') else []), *([f"documents for the earlier numbering: {native.plain(', '.join(f['documents_for_earlier_numbering']), 200)}"] if f['documents_for_earlier_numbering'] else []), *([f"said to be written for the new numbering: {native.plain(', '.join(f['numbered_documents']), 200)}"] if f.get('numbered_documents') else [])]
     return [f'{k.replace("_", " ")}: {native.plain(v, 120)}' for k, v in f.items() if k in ('page', 'document', 'label', 'version_id', 'editor_revision', 'title', 'proposal_id', 'id', 'operation', 'balloon_id', 'component', 'text') and v is not None]
 
 
@@ -421,8 +421,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(preflight.preflight(W, g('operation'), g('pages'), g('cast'), int(lim) if lim else None, g('note'), g('region'), g('repair_source')))
             if p == '/api/run/file':  # an ART image of a run attempt, only while it is exactly the archived bytes (never as HTML)
                 from . import runs as runs_mod; g = lambda k: (q.get(k) or [''])[0]
-                with LOCK: f = runs_mod.Runs(W).art_file(g('page'), g('run'), g('attempt'), g('file'))
-                return self.send(200, f.read_bytes(), 'image/jpeg' if f.suffix.lower() in ('.jpg', '.jpeg') else 'image/png', sandbox=True)
+                with LOCK: f = runs_mod.Runs(W).art_file(g('page'), g('run'), g('attempt'), g('file')); data = f.read_bytes()
+                return self.send(200, data, 'image/jpeg' if f.suffix.lower() in ('.jpg', '.jpeg') else 'image/png', sandbox=True)
             if p == '/api/history':  # read only: the historical evidence, verified again now
                 from . import history; return self.json(history.view(W.root))
             if p == '/provider-asset':
