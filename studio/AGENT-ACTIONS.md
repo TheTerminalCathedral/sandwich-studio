@@ -128,6 +128,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `production.state` | The current production pointer: every book page (page map rows and numbered project pages) with its page id, stage, approval, artwork, work orders and runs, compiled from the records now and bound by one hash. Writes nothing. | - |
 | `production.preflight` | Check target pages for one kind of work order, all of them, never stopping at the first problem: blockers and warnings per page, and for a ready page its closure (exactly what the work order would be bound to). pages: book numbers such as 4-8 or 4,6 (for COMPOSITION_PROPOSAL and PAGE_ARTWORK_FROM_DIRECTION; empty: the next page), or page ids. Writes nothing. | operation*, pages, cast, reference_limit, note, region, repair_source |
 | `pages.numbering` | The book number of every page, and the numbering epochs the HUMAN confirmed: the crosswalk between numberings. | - |
+| `lettering.consistency` | Lettering consistency of pages (all, or ids comma-separated), from their saved drafts: balloons whose font, size, style, emphasis, body size or layout differs from what the page usually has, pages that differ from the book, and spacing in the text. Advice; changes nothing. | pages |
 
 **PREVIEW**
 
@@ -135,6 +136,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 |---|---|---|
 | `artwork.preview_replacement` | Check a replacement: images of the page before and after, with the current lettering on top, and whether it fits technically. | page*, candidate* |
 | `lettering.preview_compact` | A more compact proposal for a balloon, with a picture of the page as it would be. Refused when it would need smaller text. | page*, state_hash*, revision*, balloon* |
+| `lettering.preview_batch_edit` | What one change for several balloons would do (balloons: ids, comma-separated; reset, family or default, size_pt or 0 for the default, text_style, balloon_style, lock: components). Findings added and removed. Saves nothing. | page*, state_hash*, revision*, balloons*, reset, family, size_pt, text_style, balloon_style, lock |
+| `lettering.reflow_options` | The line breaks a balloon can have at its width (default type), each checked by the exact fitter, best first. Saves nothing. | page*, state_hash*, revision*, balloon* |
 
 **EDIT_DRAFT**
 
@@ -170,6 +173,10 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `run.create` | Start a new production run for a page (written once; then run.add_attempt). | page*, label*, purpose |
 | `successor.create_artwork` | Record that the current artwork of a page succeeds an earlier one (ARTWORK_SUCCESSOR/v1), accepted in a document whose CURRENT version the HUMAN appointed and that names the page, both artworks and any kept extension. Approves no dialogue, regions or lettering; may name an extension made against the earlier artwork. | page*, parent_sha256*, authorization*, extension |
 | `successor.create_dialogue` | Record the revised dialogue of a page as a whole (DIALOGUE_SUCCESSOR/v1), authorized by a document whose CURRENT version the HUMAN appointed and that names the page, quotes each new or changed line and names each removed one. The script and the page stay as they are. | page*, file*, authorization* |
+| `lettering.reset_defaults` | Reset a balloon to the defaults of a new page: NORMAL style, no emphasis, the page font and size, the creation width, normal body size, automatic tail. Locked components and the position are kept. | page*, state_hash*, revision*, balloon* |
+| `lettering.batch_edit` | One change for several balloons, saved as ONE revision that one Undo takes back (same arguments as lettering.preview_batch_edit). | page*, state_hash*, revision*, balloons*, reset, family, size_pt, text_style, balloon_style, lock |
+| `lettering.auto_place` | Place the balloons nobody has placed (still at their creation position, not locked, not set by the HUMAN), or the named ones, mechanically: where they cover least of other balloons, protected regions and speaker targets, near and above their speaker, in reading order. One revision. | page*, state_hash*, revision*, balloons |
+| `lettering.apply_reflow` | Use one of the line breaks of lettering.reflow_options (option: its number, from 1). | page*, state_hash*, revision*, balloon*, option* |
 
 **IMPORT_SOURCE**
 
@@ -257,6 +264,9 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Editor | tail attachment, automatic | `lettering.tail_attachment` | both |
 | Editor | Bold, Italic, Regular | `lettering.text_style` | both |
 | Editor | To front, Forward, Backward, To back | `lettering.layer` | both |
+| Editor | Reset to defaults; Line breaks…, Use these lines (`docs/LETTERING-EDITING.md`) | `lettering.reset_defaults`, `lettering.reflow_options`, `lettering.apply_reflow` | both |
+| Editor | Several balloons: Preview, Apply; Place automatically | `lettering.preview_batch_edit`, `lettering.batch_edit`, `lettering.auto_place` | both; unlocking stays HUMAN only |
+| Production | Check lettering consistency | `lettering.consistency` | both (read only; advice) |
 | Editor | Allow connection, Disconnect | `lettering.connect`, `lettering.disconnect` | both |
 | Editor | Make compact, apply | `lettering.preview_compact`, `lettering.apply_compact` | both |
 | Editor | lock | `lettering.lock` | both |

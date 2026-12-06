@@ -24,7 +24,7 @@ def brief(p):
 
 
 def answer(q, out):
-    if q['operation'] == 'EXPORT': return out
+    if q['operation'] in ('EXPORT', 'PREVIEW_BATCH_EDIT', 'REFLOW_OPTIONS'): return out
     if q['operation'] == 'PREVIEW_COMPACT_BALLOON':
         r = {k: v for k, v in out.items() if k not in ('scene', 'state')}; sc = out.get('scene') or (out.get('proposal') or {}).get('scene')
         if sc and sc.get('svg'):

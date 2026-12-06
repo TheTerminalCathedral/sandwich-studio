@@ -5,6 +5,14 @@ were private beta candidates/pre-releases kept for historical provenance.
 
 ## Unreleased (on main, not in a release)
 
+- **Lettering editing** (`studio/docs/LETTERING-EDITING.md`):
+  - *Reset to defaults* for a balloon, with locked components kept.
+  - *Several balloons*: one change (reset, text style, balloon style, size, lock) for the ticked balloons, previewed and
+    saved as one revision that one Undo takes back.
+  - *Place automatically*: deterministic, mechanical placement of the balloons nobody placed.
+  - *Line breaks…*: the checked line-break options of a balloon, and choosing one.
+  - *Check lettering consistency* in Production: differences within and across pages, and spacing in the text, as
+    advice.
 - **Production state and batch preflight** (`studio/docs/PRODUCTION-STATE.md`): a new **Production** view and
   `production.state` list every book page with its stage, approval, work orders and runs, compiled from the records.
   **Check pages** (`production.preflight`) checks a set of pages for one kind of work order without stopping at the first
