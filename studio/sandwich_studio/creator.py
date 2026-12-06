@@ -13,7 +13,7 @@ See docs/CREATOR-TOOLS.md.
 - The reader: the pages in book order, each with the picture that says most (SELECTED, else the latest saved preview,
   else the artwork).
 Only ideas.add and page.checkpoint write, and neither decides anything."""
-import json, time
+import calendar, json, time, urllib.parse
 from sandwich_lettering import safe_files
 from . import documents as dm, import_contract as ic, workspace as ws
 
@@ -30,7 +30,10 @@ def _story(w):
 
 def dashboard(w):
     from . import preflight
-    cur = _story(w); m = cur['version']['manifest'] if cur else None; s = dm.Store(w.root); scripts = []
+    problems = []
+    try: cur = _story(w)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex: cur = None; problems.append('STORY_UNREADABLE: ' + ic.said(ex)[:160])
+    m = cur['version']['manifest'] if cur else None; s = dm.Store(w.root); scripts = []
     for doc in s.ids():
         try:
             d = s.document(doc)
@@ -39,6 +42,7 @@ def dashboard(w):
             scripts.append({'document': doc, 'title': d['title'], 'current': v and v['label'], 'by': c and c['by'], 'versions': len(s.versions(doc))})
         except (OSError, ValueError, KeyError, TypeError) as ex: scripts.append({'document': doc, 'problem': ic.said(ex)[:160]})
     st = preflight.state(w); rows, _ = preflight._map_rows(w); book = []
+    st['pages'] = st['pages'] + [{'book_page': None, 'page': p, 'in_project': True, 'stage': 'LETTERING', 'approval': None} for p in st['pages_without_book_number']]
     for e in st['pages']:
         r = (rows or {}).get(e['book_page']) or {}; page = e['page'] if e['in_project'] else None; rev = None
         if page:
@@ -48,7 +52,9 @@ def dashboard(w):
                      'stage': e['stage'], 'approval': e.get('approval'), 'draft_revision': rev, 'continue': {'operation': 'open the lettering editor', 'page': page} if page else None})
     scenes = [{'id': sc['id'], 'order': sc['order'], 'title': sc['title'], 'dialogue': len(sc.get('dialogue', [])), 'speakers': sorted({d['speaker'] for d in sc.get('dialogue', [])}),
                'book_pages': [b['book_page'] for b in book if b['scene'] and b['scene'].endswith(sc['id'])]} for sc in sorted((m or {}).get('scenes', []), key=lambda x: x['order'])]
-    return {'story': {'title': m['project_title'], 'version_id': cur['version_id']} if m else None, 'scenes': scenes, 'scripts': scripts, 'book': book, 'ideas': ideas(w)['entries'][-5:],
+    try: recent = ideas(w)['entries'][-5:]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex: recent = []; problems.append('IDEAS_UNREADABLE: ' + ic.said(ex)[:160])
+    return {'story': {'title': m['project_title'], 'version_id': cur['version_id']} if m else None, 'scenes': scenes, 'scripts': scripts, 'book': book, 'ideas': recent, 'problems': problems,
             'note': 'Read now from the appointed story, the documents and the pages. Continue editing opens the page in the lettering editor.'}
 
 
@@ -63,12 +69,13 @@ def ideas(w):
 
 def add_idea(root, text, author):
     from . import authoring
-    need(isinstance(text, str) and 0 < len(text.strip()) <= 2000 and '\n' not in text.strip(), 'IDEA_INVALID: one line, up to 2000 characters')
+    need(isinstance(text, str) and 0 < len(text.strip()) <= 2000 and text.strip().isprintable(), 'IDEA_INVALID: one line, up to 2000 characters')
     w = authoring.open_project(root); s = dm.Store(w.root)
     if IDEAS not in s.ids(): s.create(IDEAS, 'NOTE', 'Working ideas', actor=author)
     vs = s.versions(IDEAS); before = dm.text_of(vs[-1]['data'], vs[-1]['version_id']) if vs else '# Working ideas\n\nNot authoritative: ideas to come back to. Nothing here is decided.\n\n'
     line = f"- {time.strftime('%Y-%m-%d')} {text.strip()}\n"; data = (before if before.endswith('\n') else before + '\n') + line
-    v = s.add_version(IDEAS, data.encode('utf-8'), f'{len(vs) + 1}', author, base_version=vs[-1]['version_id'] if vs else None, source={'kind': 'IDEA'}, file_name='IDEAS.md')
+    taken = {x['label'] for x in vs}; label = next(str(k) for k in range(len(vs) + 1, len(vs) + 10000) if str(k) not in taken)
+    v = s.add_version(IDEAS, data.encode('utf-8'), label, author, base_version=vs[-1]['version_id'] if vs else None, source={'kind': 'IDEA'}, file_name='IDEAS.md')
     return {'document': IDEAS, 'version_id': v['version_id'], 'idea': text.strip()}
 
 
@@ -92,10 +99,12 @@ def impact(w, doc, vid):
         b = production.layout(old) if old else {'pages': {}, 'common': None, 'scenes': {}}
         changed_pages = {n for n in set(a['pages']) | set(b['pages']) if a['pages'].get(n) != b['pages'].get(n) or a['scenes'].get(n) != b['scenes'].get(n)} | (set(a['pages']) if a['common'] != b['common'] else set())
         out['book_pages_changed'] = sorted(changed_pages)
+    pack_pages = set()
+    if d['type'] == 'PAGE_DIRECTION': pack_pages = set(a['pages']) | set(b['pages'])  # the pack's version is part of the preparation of each page it directs
     stale = []
     for x in orders:
-        o = x['order']
-        if o['scope'].get('book_page') in changed_pages or (d['type'] == 'CANON' and d.get('category') == 'VISUAL' and 'style_authority' in o['source']): stale.append({'id': o['id'], 'operation': o['operation'], 'state': x['state']})
+        o = x['order']; bp = o['scope'].get('book_page')
+        if (bp is not None and (d['type'] == 'PAGE_MAP' or bp in pack_pages)) or (d['type'] == 'CANON' and d.get('category') == 'VISUAL' and 'style_authority' in o['source']): stale.append({'id': o['id'], 'operation': o['operation'], 'state': x['state']})
     out['open_work_orders_that_would_go_stale'] = stale
     out['note'] = 'Read only. Appointing is the HUMAN decision DOCUMENT_APPOINT; earlier versions are kept.'
     return out
@@ -109,7 +118,9 @@ def index(w):
         try:
             d = s.document(doc); c = s.current(doc); docs.setdefault(d['type'], []).append({'document': doc, 'title': d['title'], 'category': d.get('category'), 'current': c and s.version(doc, c['version_id'])['label'], 'by': c and c['by']})
         except (OSError, ValueError, KeyError, TypeError) as ex: docs.setdefault('UNREADABLE', []).append({'document': doc, 'problem': ic.said(ex)[:160]})
-    ms = w.masters()['masters']; kinds = {}
+    try: ms = w.masters()['masters']
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex: ms = []; docs.setdefault('UNREADABLE', []).append({'document': 'MASTERS', 'problem': ic.said(ex)[:160]})
+    kinds = {}
     for m in ms: kinds[m.get('kind', 'CHARACTER')] = kinds.get(m.get('kind', 'CHARACTER'), 0) + 1
     st = preflight.state(w); e = numbering.current(w)
     return {'story': cur and {'version_id': cur['version_id'], 'title': cur['version']['manifest']['project_title']}, 'documents': docs, 'style_authority': canon.style_authority(w),
@@ -120,7 +131,7 @@ def index(w):
 # ---- checkpoints and the page timeline -------------------------------------------------------------------------------
 def checkpoints(w, page):
     d = w.root / 'reviews' / 'checkpoints' / page; out, prev = [], None
-    for q in (d.parent, d): need(not safe_files.is_link(q), 'CHECKPOINTS_LINK_REFUSED')
+    for q in (d.parent.parent, d.parent, d): need(not safe_files.is_link(q), 'CHECKPOINTS_LINK_REFUSED')
     for n, p in enumerate(sorted(q for q in d.iterdir() if q.name.endswith('.json')) if d.is_dir() else [], 1):
         need(p.name == f'{n:04d}.json' and not safe_files.is_link(p), f'CHECKPOINTS_DAMAGED: {page} {p.name}'); data = p.read_bytes()
         try: c = json.loads(data)
@@ -151,23 +162,27 @@ def timeline(w, page):
     from .approvals import Approvals
     a = Approvals(w); items = []
     def add(kind, at, what, **k): items.append({'kind': kind, 'at': at, 'what': what, **k})
-    for e in w.history(page)[-200:]:
-        op = e.get('operation'); add('DRAFT_REVISION', e.get('timestamp'), (op.get('operation') if isinstance(op, dict) else op) or 'edit', revision=e.get('base_revision', -1) + 1 if isinstance(e.get('base_revision'), int) else None, actor=(e.get('provenance') or {}).get('actor') if isinstance(e.get('provenance'), dict) else e.get('actor'))
-    for v in a.versions(page): add('REVIEW_VERSION', v.get('created_utc') or v.get('prepared_utc'), f"review version {v['version_id'][:12]}", version_id=v['version_id'], image=f"/page/{page}/version/{v['version_id']}/REVIEW.png")
-    for e in a.history(page): add('SELECTED_RECORD', e.get('at') or e.get('timestamp'), e.get('status'), version_id=e.get('version_id'))
-    for e in a.final_history(page): add('FINAL_RECORD', e.get('at') or e.get('timestamp'), e.get('status'), version_id=e.get('version_id'))
-    for c in checkpoints(w, page): add('CHECKPOINT', c['created_utc'], c['label'], revision=c['draft']['revision'], selected=c['selected']['status'])
-    for r in runs_mod.Runs(w).list(page)['runs']: add('RUN', None, f"run {r.get('label')} ({r.get('attempts')} attempts)", run=r['run_id'])
-    for x in wo.Orders(w).list()['work_orders']:
-        o = x['order']
-        if o['scope'].get('page') == page or o['scope'].get('new_page') == page: add('WORK_ORDER', o['created_at'], f"{o['operation']} {x['state']}", id=o['id'])
+    w.page_dir(page)
+    def each(kind, f):  # one record that cannot be read is shown as such; the others stay
+        try: f()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex: add('PROBLEM', None, f'{kind}: ' + ic.said(ex)[:160])
+    def drafts():
+        for k, e in enumerate(w.history(page)[-200:]):
+            op = e.get('operation'); add('DRAFT_REVISION', e.get('timestamp'), (op.get('operation') if isinstance(op, dict) else op) or 'edit', revision=e.get('base_revision') + 1 if isinstance(e.get('base_revision'), int) else None, actor=(e.get('provenance') or {}).get('actor') if isinstance(e.get('provenance'), dict) else e.get('actor'))
+    each('DRAFT_HISTORY', drafts)
+    each('REVIEW_VERSIONS', lambda: [add('REVIEW_VERSION', v.get('created_utc') or v.get('prepared_utc'), f"review version {v['version_id'][:12]}", version_id=v['version_id'], image=f"/page/{page}/version/{v['version_id']}/REVIEW.png") for v in a.versions(page)])
+    each('SELECTED_RECORDS', lambda: [add('SELECTED_RECORD', e.get('time_utc'), e.get('status'), version_id=e.get('version_id')) for e in a.history(page)])
+    each('FINAL_RECORDS', lambda: [add('FINAL_RECORD', e.get('time_utc'), e.get('status'), version_id=e.get('version_id')) for e in a.final_history(page)])
+    each('CHECKPOINTS', lambda: [add('CHECKPOINT', c['created_utc'], c['label'], revision=c['draft']['revision'], selected=c['selected']['status']) for c in checkpoints(w, page)])
+    each('RUNS', lambda: [add('RUN', None, f"run {r.get('label')} ({r.get('attempts')} attempts)", run=r['run_id']) for r in runs_mod.Runs(w).list(page)['runs']])
+    each('WORK_ORDERS', lambda: [add('WORK_ORDER', x['order']['created_at'], f"{x['order']['operation']} {x['state']}", id=x['order']['id']) for x in wo.Orders(w).list()['work_orders'] if page in (x['order']['scope'].get('page'), x['order']['scope'].get('new_page'))])
     def key(i):
         t = i['at']
         if isinstance(t, (int, float)): return t
         if isinstance(t, str):
             for f in ('%Y-%m-%dT%H:%M:%SZ', '%Y-%m-%dT%H:%M:%S%z'):
                 try:
-                    import datetime; return datetime.datetime.strptime(t, f).timestamp() if f.endswith('%z') else time.mktime(time.strptime(t, f)) - time.timezone
+                    import datetime; return datetime.datetime.strptime(t, f).timestamp() if f.endswith('%z') else calendar.timegm(time.strptime(t, f))
                 except ValueError: continue
         return 0
     return {'page': page, 'items': sorted(items, key=key, reverse=True), 'note': 'Read now from the records of the page. Nothing here is a decision.'}
@@ -186,7 +201,7 @@ def reader(w):
             else:
                 pg = w.page(p); saved = [r for r in pg['saved_revisions'] if r['verified']]
                 if saved: e.update(image=f"/page/{p}/export/{saved[-1]['state_hash']}/REVIEW.png", shows=f"saved preview, revision {saved[-1]['head_revision']}")
-                else: e.update(image='/asset?path=' + w.current_source(p)['path'], shows='artwork, no lettering saved yet')
+                else: e.update(image='/asset?path=' + urllib.parse.quote(w.current_source(p)['path'], safe=''), shows='artwork, no lettering saved yet')
         except (OSError, ValueError, KeyError, TypeError) as ex: e['problem'] = ic.said(ex)[:160]  # one page never hides the others
         out.append(e)
     return {'pages': out, 'note': 'The book in its order: each page as SELECTED, else its latest saved preview, else its artwork.'}

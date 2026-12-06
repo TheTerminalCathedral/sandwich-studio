@@ -387,14 +387,16 @@ async function review(pageId, hash) {
 
 async function story() {
   const s = await get('/api/story');
-  if (s.versioned) { await storyVersions(s); $('#view-story').prepend(await storyGlance()); return; }
+  const glance = await storyGlance();
+  if (s.versioned) { await storyVersions(s); $('#view-story').prepend(glance); return; }
   if (s.sections) { $('#view-story').replaceChildren(el('h2', {}, s.title), el('div', {class: 'card'}, el('span', {class: 'state'}, s.state), ' ', s.note || ''),
     el('h3', {}, 'Sources'), el('table', {id: 'story-sources'}, ...s.sources.map(x => el('tr', {}, el('td', {}, x.role), el('td', {class: 'mono'}, x.path), el('td', {class: 'mono'}, short(x.sha256)), el('td', {class: x.current ? 'ok' : 'bad'}, x.current ? 'current' : 'STALE')))),
-    ...s.sections.map(sec => el('details', {class: 'card'}, el('summary', {}, sec.title), el('table', {}, ...sec.items.map(it => el('tr', {}, el('td', {}, it.label), el('td', {}, it.detail), el('td', {class: 'mono'}, (it.pages || []).join(', ')))))))); return; }
+    ...s.sections.map(sec => el('details', {class: 'card'}, el('summary', {}, sec.title), el('table', {}, ...sec.items.map(it => el('tr', {}, el('td', {}, it.label), el('td', {}, it.detail), el('td', {class: 'mono'}, (it.pages || []).join(', ')))))))); $('#view-story').prepend(glance); return; }
   $('#view-story').replaceChildren(el('h2', {}, s.title),
     el('div', {class: 'card mono'}, `scene ${s.scene.path} · sha256 ${short(s.scene.actual_sha256)} · ${s.state}`), el('pre', {id: 'story-text'}, s.text),
     el('h3', {}, 'Page plan'), el('table', {}, ...Object.entries(s.pages).map(([id, p]) => el('tr', {}, el('td', {class: 'mono'}, id), el('td', {}, p.title), el('td', {}, p.scene),
       el('td', {}, ...p.dialogue.map(d => el('div', {}, el('b', {}, d.speaker + ': '), d.text)))))));
+  $('#view-story').prepend(glance);
 }
 
 let docOpen = null;
@@ -634,7 +636,7 @@ async function storyGlance() {
   const box = el('section', {id: 'story-glance', class: 'card'}, el('h3', {}, 'Story at a glance'));
   try { const d = await get('/api/story/dashboard'), msg = el('p', {class: 'muted'});
     const idea = el('input', {id: 'idea-text', size: 50, maxlength: 2000, placeholder: 'an idea to come back to (one line)'});
-    box.append(el('p', {class: 'muted'}, d.story ? `${d.story.title} · story ${d.story.version_id}` : 'No story is appointed yet.'),
+    box.append(el('p', {class: 'muted'}, d.story ? `${d.story.title} · story ${d.story.version_id}` : 'No story is appointed yet.'), ...(d.problems || []).map(x => el('p', {class: 'bad'}, x)),
       d.scenes.length ? el('table', {id: 'glance-scenes'}, el('tr', {}, ...['Scene', 'Title', 'Lines', 'Speakers', 'Book pages'].map(h => el('th', {}, h))), ...d.scenes.map(s => el('tr', {}, el('td', {class: 'mono'}, s.id), el('td', {}, s.title), el('td', {}, s.dialogue), el('td', {}, s.speakers.join(', ')), el('td', {}, s.book_pages.join(', ') || '—')))) : '',
       d.scripts.length ? el('p', {class: 'mono'}, 'Scripts: ' + d.scripts.map(x => x.problem ? `${x.document} (cannot be read)` : `${x.document} ${x.current || '—'}${x.by === 'IMPORTED_LABEL' ? ' (imported label)' : ''}`).join(' · ')) : '',
       el('table', {id: 'glance-book'}, el('tr', {}, ...['Book page', 'Scene', 'Script', 'Page', 'Draft', 'Stage', ''].map(h => el('th', {}, h))),
@@ -654,7 +656,7 @@ async function reader() {
     cap.textContent = `${p.book_page ? 'Book page ' + p.book_page + ' · ' : ''}${p.title} (${p.page}) · ${p.problem || p.shows} · ${k + 1} of ${r.pages.length}`; };
   box.replaceChildren(el('h2', {}, 'Reader'), el('p', {class: 'muted'}, r.note), el('div', {class: 'row'}, el('button', {id: 'reader-prev', onclick: () => go(k - 1)}, '← Previous'), el('button', {id: 'reader-next', onclick: () => go(k + 1)}, 'Next →'),
     el('button', {id: 'reader-fit', onclick: () => { full = !full; localStorage.setItem('sandwich-reader-full', full ? '1' : '0'); go(k); }}, 'Fit / full width'), el('button', {onclick: () => window.open(img.src, '_blank')}, 'Open the picture')), cap, img);
-  box.onkeydown = null; document.onkeydown = ev => { if ($('#view-reader').hidden) return; if (ev.key === 'ArrowRight') go(k + 1); if (ev.key === 'ArrowLeft') go(k - 1); }; go(k);
+  box.onkeydown = null; document.onkeydown = ev => { if ($('#view-reader').hidden || ev.altKey || ev.ctrlKey || ev.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return; if (ev.key === 'ArrowRight') go(k + 1); if (ev.key === 'ArrowLeft') go(k - 1); }; go(k);
 }
 async function pageHistory(id, box) {
   const label = el('input', {class: 'checkpoint-label', size: 24, maxlength: 120, placeholder: 'checkpoint name'}), msg = el('p', {class: 'muted'});

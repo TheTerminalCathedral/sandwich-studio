@@ -583,6 +583,7 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: return self.json(wo_mod.Orders(W).human(body))
             if self.path in ('/human/idea', '/human/checkpoint'):  # the HUMAN adds an idea or records a checkpoint; neither decides anything
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
                 from . import creator
                 with LOCK: return self.json(creator.add_idea(W.root, body.get('text'), 'HUMAN') if self.path == '/human/idea' else creator.checkpoint(W.root, body.get('page'), body.get('label'), 'HUMAN'))
             if self.path == '/human/reference-ruling-request':  # the HUMAN asks to rule on a reference; it is answered under Decisions like every other

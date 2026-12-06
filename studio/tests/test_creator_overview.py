@@ -40,6 +40,9 @@ class CreatorOverview(unittest.TestCase):
         v2 = self.doc('PAGE_MAP_MAIN', 'PAGE_MAP', MAP.replace(b'| 3 | SC2 | 5 | NEXT |', b'| 3 | SC2 | 6 | NEXT |'), 'v2', do_appoint=False)
         imp = agent(self.proj, 'document.impact', document='PAGE_MAP_MAIN', version_id=v2)
         self.assertEqual(imp['book_pages_changed'], [3]); self.assertEqual([x['id'] for x in imp['open_work_orders_that_would_go_stale']], [o['id']])
+        v3 = self.doc('PAGE_MAP_MAIN', 'PAGE_MAP', MAP.replace(b'| 1 | SC1 | 3 | DONE |', b'| 1 | SC1 | 4 | DONE |'), 'v3', do_appoint=False)
+        imp = agent(self.proj, 'document.impact', document='PAGE_MAP_MAIN', version_id=v3); self.assertEqual(imp['book_pages_changed'], [1])
+        self.assertEqual([x['id'] for x in imp['open_work_orders_that_would_go_stale']], [o['id']], 'a new page map version makes every open book page order stale')
         p2 = self.doc('DIRECTION_SC1', 'PAGE_DIRECTION', PACK.replace(b'The kettle on the stove.', b'The kettle boils over.'), 'v2', do_appoint=False)
         self.assertEqual(agent(self.proj, 'document.impact', document='DIRECTION_SC1', version_id=p2)['book_pages_changed'], [2])
 
@@ -49,6 +52,7 @@ class CreatorOverview(unittest.TestCase):
         c2 = agent(self.proj, 'page.checkpoint', page=P, label='after'); self.assertEqual((c2['n'], c2['draft']['revision']), (2, h['revision'] + 1)); self.assertIsNotNone(c2['previous'])
         t = agent(self.proj, 'page.timeline', page=P); kinds = [i['kind'] for i in t['items']]; self.assertIn('CHECKPOINT', kinds); self.assertIn('DRAFT_REVISION', kinds)
         (self.proj / 'reviews/checkpoints' / P / '0001.json').write_text('{}', encoding='utf-8'); self.assertIn('CHECKPOINTS_DAMAGED', agent(self.proj, 'page.checkpoint', ok=False, page=P, label='x'))
+        t = agent(self.proj, 'page.timeline', page=P); self.assertIn('PROBLEM', [i['kind'] for i in t['items']]); self.assertIn('DRAFT_REVISION', [i['kind'] for i in t['items']], 'one damaged record hides nothing else')
         r = agent(self.proj, 'book.reader'); pages = [p['page'] for p in r['pages']]; self.assertEqual(pages[0], P); self.assertTrue(all('image' in p and p['shows'] for p in r['pages']))
         rq = agent(self.proj, 'pages.renumber', numbers=f'{P}=40', reason='to the end')['decision']; w = ws.Workspace(self.proj); D = decisions.Decisions(w, approvals.Approvals(w)); q = D.show(rq)['request']
         D.answer({'id': rq, 'request_sha256': q['request_sha256'], 'answer': 'CONFIRM', 'looked': True})  # SIMULATED HUMAN
