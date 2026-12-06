@@ -269,6 +269,14 @@ def bounded_command(q, origin='AGENT'):
                 provenance = {'operation': op, 'placed': editing.auto_place(s, e.xp, only), 'method': 'MECHANICAL_DETERMINISTIC'}
             else: provenance = editing.apply_reflow(e, e.xp, s, editing.balloon(s, q.get('balloon_id')), q.get('lines'))
             nh = commit(s, q, recorded(provenance), h); return payload(state(), nh)
+        if op in ('APPLY_PANEL_BORDERS', 'SCALE_PANEL_IMAGE'):  # WP05 P1: the page's border layer (border_layer.py); one revision each
+            if not allowed: raise ValueError('HUMAN_UI_AUTHORITY_REQUIRED')
+            from . import border_layer
+            if op == 'APPLY_PANEL_BORDERS':
+                from sandwich_studio import borders as bd
+                provenance = border_layer.apply_pieces(s, e.ROOT, bd.pieces_for(e.ROOT, e.PAGE, q.get('work_order'), s, q.get('panels')), q.get('work_order'))
+            else: provenance = border_layer.scale(s, e.ROOT, e.P, q.get('panel'), q.get('percent'))
+            nh = commit(s, q, recorded(provenance), h); return payload(state(), nh)
         if op not in ('MOVE', 'RESIZE', 'SET_LOCK', 'TAIL_TIP', 'TAIL_ATTACHMENT', 'BODY_SCALE'): raise ValueError('OPERATION_NOT_ALLOWED')
         b = next((b for b in s['balloons'] if b['id'] == q.get('balloon_id')), None)
         if b is None: raise ValueError('BALLOON_NOT_FOUND')
@@ -332,7 +340,7 @@ def unlocking(q):
     if gone: native.confirm(['Unlock this lettering property?', '', *[native.plain(x) for x in gone[:12]], *([f'and {len(gone) - 12} more'] if len(gone) > 12 else []), f'Page: {e.PAGE}', f'Project: {e.PROJECT.project_id}']); CONFIRMED.add(unlock_key(h, q, gone))
 
 
-STATIC = {'/app.js': ('app.js', 'text/javascript'), '/manual_editor.js': ('manual_editor.js', 'text/javascript'), '/compact.js': ('compact_ui.js', 'text/javascript'), '/editing.js': ('editing_ui.js', 'text/javascript')}
+STATIC = {'/app.js': ('app.js', 'text/javascript'), '/manual_editor.js': ('manual_editor.js', 'text/javascript'), '/compact.js': ('compact_ui.js', 'text/javascript'), '/editing.js': ('editing_ui.js', 'text/javascript'), '/panels.js': ('panels_ui.js', 'text/javascript')}
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -35,6 +35,7 @@
   "test_agent_parity.SameEdits": 454,
   "test_agent_parity.StoryAndOrders": 189,
   "test_approvals": 139,
+  "test_border_work_orders": 60,
   "test_compat_features": 10,
   "test_compositions": 60,
   "test_connections_faces": 29,

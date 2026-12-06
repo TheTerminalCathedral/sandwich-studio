@@ -129,6 +129,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `production.preflight` | Check target pages for one kind of work order, all of them, never stopping at the first problem: blockers and warnings per page, and for a ready page its closure (exactly what the work order would be bound to). pages: book numbers such as 4-8 or 4,6 (for COMPOSITION_PROPOSAL and PAGE_ARTWORK_FROM_DIRECTION; empty: the next page), or page ids. Writes nothing. | operation*, pages, cast, reference_limit, note, region, repair_source |
 | `pages.numbering` | The book number of every page, and the numbering epochs the HUMAN confirmed: the crosswalk between numberings. | - |
 | `production.lettering_consistency` | Lettering consistency of pages (all, or ids comma-separated), from their saved drafts: balloons whose font, size, style, emphasis, body size or layout differs from what the page usually has, pages that differ from the book, and spacing in the text. Advice; changes nothing. | pages |
+| `border_style.list` | The border style catalog: each style with its base image, recipe and intensity series. | - |
 
 **PREVIEW**
 
@@ -177,6 +178,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `lettering.batch_edit` | One change for several balloons, saved as ONE revision that one Undo takes back (same arguments as lettering.preview_batch_edit). | page*, state_hash*, revision*, balloons*, reset, family, size_pt, text_style, balloon_style, lock |
 | `lettering.auto_place` | Place the balloons nobody has placed (still at their creation position, not locked, not set by the HUMAN), or the named ones, mechanically: where they cover least of other balloons, protected regions and speaker targets, near and above their speaker, in reading order. One revision. | page*, state_hash*, revision*, balloons |
 | `lettering.apply_reflow` | Use one of the line breaks of lettering.reflow_options (option: its number, from 1). | page*, state_hash*, revision*, balloon*, option* |
+| `borders.apply` | Put the accepted borders of a PANEL_BORDER work order (all its accepted panels, or the named ones) into the page border layer: a new draft revision that can be undone. Only their masked pixels are used. | page*, state_hash*, revision*, work_order*, panels |
+| `lettering.panel_scale` | Show one panel art at 25 to 100 percent of its largest unclipped fit, centred in its slot (in the border layer; the artwork is not changed); without percent: as drawn again. It clears a border drawn on that panel. | page*, state_hash*, revision*, panel*, percent |
 
 **IMPORT_SOURCE**
 
@@ -195,12 +198,13 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `reference.add` | Copy a reference image for a character; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN). | character*, file*, role, label |
 | `run.import` | Keep existing production runs of a page as read-only history, byte for byte. A past HUMAN approval document in them is evidence, not a Studio decision. | package* |
 | `story.import` | Import a handoff package as a PROPOSAL (then decision.request kind=STORY_APPOINT). | package* |
+| `border_style.add` | Add a border style to the catalog (never overwritten): id, name, a PNG or JPEG base image, the recipe in words, and its intensity series (percentages, comma-separated; default 25,50,75,100). | id*, name*, file*, recipe*, intensities |
 
 **RUN_WORK_ORDER**
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region, repair_source |
+| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region, repair_source, panels, border_style, intensity, size_fit |
 | `workorder.start` | Start a HUMAN-authorized work order. | id* |
 | `workorder.submit` | Submit the result file or folder (write it to cache/agent-results/<id>/ in the project first). | id*, result* |
 | `workorder.validate` | Let the product check the submitted result. | id* |
@@ -266,6 +270,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Editor | To front, Forward, Backward, To back | `lettering.layer` | both |
 | Editor | Reset to defaults; Line breaks…, Use these lines (`docs/LETTERING-EDITING.md`) | `lettering.reset_defaults`, `lettering.reflow_options`, `lettering.apply_reflow` | both |
 | Editor | Several balloons: Preview, Apply; Place automatically | `lettering.preview_batch_edit`, `lettering.batch_edit`, `lettering.auto_place` | both; unlocking stays HUMAN only |
+| Work orders | Panel borders: PANEL_BORDER with panels, a border style and intensity, size-only fit; borders on the page after acceptance (`docs/PANEL-BORDERS.md`) | `workorder.prepare operation=PANEL_BORDER`, `border_style.list`, `border_style.add`, `borders.apply` | agent applies after the HUMAN accepted |
+| Editor | Panel size: Apply size, As drawn | `lettering.panel_scale` | both |
 | Production | Check lettering consistency | `production.lettering_consistency` | both (read only; advice) |
 | Editor | Allow connection, Disconnect | `lettering.connect`, `lettering.disconnect` | both |
 | Editor | Make compact, apply | `lettering.preview_compact`, `lettering.apply_compact` | both |

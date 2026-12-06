@@ -703,6 +703,22 @@ def _reflow(c, page, state_hash, revision, balloon, option):
     need(1 <= option <= len(o), f'REFLOW_OPTION_INVALID: 1 to {len(o)}')
     return c.lettering(page, {'operation': 'APPLY_REFLOW', 'base_hash': state_hash, 'revision': revision, 'balloon_id': balloon, 'lines': o[option - 1]['lines']})
 
+edit('borders.apply', 'APPLY_PANEL_BORDERS', 'Put the accepted borders of a PANEL_BORDER work order (all its accepted panels, or the named ones) into the page border layer: a new draft revision that can be undone. Only their masked pixels are used.', ['Apply borders'], lambda a: {'work_order': a['work_order'], **({'panels': a['panels']} if a.get('panels') else {})}, work_order='text*', panels='text')
+edit('lettering.panel_scale', 'SCALE_PANEL_IMAGE', 'Show one panel art at 25 to 100 percent of its largest unclipped fit, centred in its slot (in the border layer; the artwork is not changed); without percent: as drawn again. It clears a border drawn on that panel.', ['Panel size'], lambda a: {'panel': a['panel'], 'percent': a.get('percent')}, panel='text*', percent='int')
+
+
+@op('border_style.list', READ, 'The border style catalog: each style with its base image, recipe and intensity series.', ['Work orders: border styles'])
+def _bsl(c):
+    from . import borders
+    return borders.styles(c.w)
+
+
+@op('border_style.add', IMPORT, 'Add a border style to the catalog (never overwritten): id, name, a PNG or JPEG base image, the recipe in words, and its intensity series (percentages, comma-separated; default 25,50,75,100).', id='text*', name='text*', file='text*', recipe='text*', intensities='text')
+def _bsa(c, id, name, file, recipe, intensities=None):
+    from . import authoring, borders
+    p = plain_path(file, 'file'); need(p.is_file(), 'FILE_NOT_FOUND')
+    with authoring.held(c.w.root): return borders.add_style(c.w, id, name, p.read_bytes(), recipe, intensities, actor='AGENT')
+
 
 edit('lettering.undo', 'UNDO', 'Back to the previous revision.', ['Undo'], lambda a: {})
 edit('lettering.redo', 'REDO', 'Forward again.', ['Redo'], lambda a: {})
@@ -738,10 +754,10 @@ def _wr(c, id, path):
     f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
 
 
-@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text')
-def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None):
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text', panels='text', border_style='text', intensity='int', size_fit='bool')
+def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, panels=None, border_style=None, intensity=None, size_fit=None):
     need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
-    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source)
+    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source, panels=panels, border_style=border_style, intensity=intensity, size_fit=size_fit)
 
 
 @op('workorder.start', RUN, 'Start a HUMAN-authorized work order.', id='text*')
