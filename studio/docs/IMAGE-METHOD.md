@@ -132,5 +132,5 @@ A repair is an image call too, and the most common one. What made repairs work:
 
 - The Studio does not look at the images: it binds them, plans the references and keeps the record. Whether a drawing
   keeps a character's identity is for the HUMAN to judge.
-- Locations and props as their own reference roles are not in the Studio yet; give them as part of the direction.
+- Locations and props are named in the cast like characters (docs/MASTERS.md); their files come after the identities and LOOKs and are never paired on a sheet.
 - Continuity crops of single panels are made by Codex when needed, from the continuity image it is given.

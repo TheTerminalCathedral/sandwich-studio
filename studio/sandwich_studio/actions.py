@@ -564,7 +564,21 @@ def _cfs(c):
     return r
 
 
-@op('reference.add', IMPORT, 'Copy a reference image for a character; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN).', character='text*', file='text*', role='text', label='text')
+@op('master.add', IMPORT, 'Add a GROUP (with members: character ids, comma-separated), a LOCATION or a PROP to the master library (never overwritten); its files are added with reference.add.', ['Masters: add'], id='text*', kind='text*', name='text*', description='text', members='text')
+def _madd(c, id, kind, name, description=None, members=None):
+    from . import authoring, library
+    with authoring.held(c.w.root): r = library.add_entity(c.w.root, id, kind, name, description, members)
+    c.reload(); return r
+
+
+@op('reference.from_page', IMPORT, 'Cut a panel of a page (from its SELECTED version when it has one) into the library as a CANDIDATE reference of a character, location or prop, with where it came from (role CONTINUITY unless given).', ['Masters: continuity crop'], entity='text*', page='text*', panel='text*', role='text', label='text')
+def _rfp(c, entity, page, panel, role=None, label=None):
+    from . import authoring, library
+    with authoring.held(c.w.root): r = library.from_page(c.w.root, entity, page, panel, role or 'CONTINUITY', label)
+    c.reload(); return r
+
+
+@op('reference.add', IMPORT, 'Copy a reference image for a character, group, location or prop; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN).', character='text*', file='text*', role='text', label='text')
 def _radd(c, character, file, role=None, label=None):
     from . import authoring
     with authoring.held(c.w.root): r = authoring.add_reference(c.w.root, character, file, role, label)
@@ -827,11 +841,11 @@ def dec(c):
 
 
 @op('decision.kinds', READ, 'What can be asked, and the arguments each kind needs.')
-def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id'], 'PAGE_NUMBERING': ['proposal']}
+def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id'], 'PAGE_NUMBERING': ['proposal'], 'REFERENCE_RULING': ['entity', 'sha256', 'role', 'ruling (APPROVE, SELECT, REJECT, STYLE_COMPATIBLE, STYLE_INCOMPATIBLE)', 'reason']}
 
 
 @op('decision.request', REQUEST, 'Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop.',
-    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version', 'Confirm numbering'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', proposal='text', note='text')
+    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version', 'Confirm numbering', 'Rule on a reference'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', proposal='text', entity='text', sha256='text', role='text', ruling='text', reason='text', note='text')
 def _dr(c, kind, note=None, **args):
     s = dec(c).create(kind, args, 'AGENT', note); r = s['request']
     return {'id': r['id'], 'state': s['state'], 'question': r['question'], 'about': r['facts'], 'link': c.studio.url() + '#decision=' + r['id'] if c.studio else None,

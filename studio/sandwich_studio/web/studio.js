@@ -435,16 +435,24 @@ async function historyView() {  // read only: evidence of earlier decisions, nev
 }
 
 async function masters() {
-  const m = await get('/api/masters');
-  $('#view-masters').replaceChildren(el('h2', {}, 'Masters — characters and reference images'), el('div', {class: 'mono muted'}, m.catalog ? `catalog ${m.catalog.path} · sha256 ${short(m.catalog.actual_sha256)}` : (m.note || '')),
-    ...m.masters.map(x => el('div', {class: 'card', 'data-master': x.id}, el('h3', {}, x.name), el('div', {class: 'muted'}, `${x.role} · ${x.id} · ${x.state}`), el('p', {}, x.description),
-      el('div', {}, 'Assigned to: ', x.assigned_pages.join(', ') || '—'),
+  const m = await get('/api/masters'), msg = el('p', {id: 'masters-msg', class: 'muted'});
+  const KIND = {CHARACTER: 'Character', GROUP: 'Group', LOCATION: 'Location', PROP: 'Prop'};
+  const ask = (x, a, ruling, box) => async () => { const reason = box.value.trim();
+    try { const r = await human('/human/reference-ruling-request', {entity: x.id, sha256: a.sha256, role: a.role || '', ruling, reason}); location.hash = '#decision=' + r.id; show('decisions'); }
+    catch (e) { tell(msg, e, 'Not asked: '); } };
+  $('#view-masters').replaceChildren(el('h2', {}, 'Masters — characters, groups, locations, props and their references'), el('div', {class: 'mono muted'}, m.catalog ? `catalog ${m.catalog.path} · sha256 ${short(m.catalog.actual_sha256)}` : (m.note || '')),
+    el('p', {class: 'muted'}, 'You rule on a reference here: approve, select or reject it for its role, or say whether it fits the style. Each ruling is your decision, confirmed under Decisions, and kept. A rejected file is never given to a work order.'), msg,
+    ...m.masters.map(x => el('div', {class: 'card', 'data-master': x.id}, el('h3', {}, x.name, ' ', el('span', {class: 'state'}, KIND[x.kind] || x.kind)), el('div', {class: 'muted'}, `${x.role} · ${x.id} · ${x.state}`), el('p', {}, x.description),
+      x.members ? el('div', {}, 'Members: ', x.members.join(', ')) : '', el('div', {}, 'Assigned to: ', x.assigned_pages.join(', ') || '—'),
       x.roles && x.roles.length ? el('div', {class: 'mono', 'data-roles': x.id}, 'Roles: ' + x.roles.map(r => `${r.role} ${r.status}${r.files > 1 ? ' ×' + r.files : ''}`).join(' · ')) : '',
       ...(x.issues || []).map(i => el('div', {class: 'bad'}, i)),
-      el('div', {class: 'thumbs'}, ...x.assets.map(a => el('figure', {}, el('img', {class: 'art', alt: x.name, loading: 'lazy', src: a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path), style: 'max-height:180px'}),
-        el('figcaption', {class: 'mono'}, `${a.role ? a.role + ' · ' : ''}${a.label || a.path} · ${a.status ? a.status + ' · ' : ''}${a.current ? 'current' : 'STALE'}`,
-          a.authority ? el('div', {class: 'muted'}, `imported label, not a Studio decision${a.authority.decision_ref ? ' — ' + a.authority.decision_ref : ''}`) : '',
-          a.shared_with && a.shared_with.length ? el('div', {class: 'muted'}, 'also for ' + a.shared_with.join(', ')) : '')))))));
+      el('div', {class: 'thumbs'}, ...x.assets.map(a => el('figure', {'data-file': a.sha256}, el('img', {class: 'art', alt: x.name, loading: 'lazy', src: a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path), style: 'max-height:180px'}),
+        el('figcaption', {class: 'mono'}, `${a.role ? a.role + ' · ' : ''}${a.label || a.path} · ${a.effective_status ? a.effective_status + ' · ' : ''}${a.current ? 'current' : 'STALE'}${a.slot_current ? ' · latest choice for ' + a.role : ''}`,
+          a.ruling ? el('div', {class: 'muted'}, `your ruling: ${a.ruling.ruling}${a.ruling.note ? ' — ' + a.ruling.note : ''}`) : a.authority ? el('div', {class: 'muted'}, `imported label, not a Studio decision${a.authority.decision_ref ? ' — ' + a.authority.decision_ref : ''}`) : '',
+          a.style_ruling ? el('div', {class: 'muted'}, 'style: ' + a.style_ruling.replace('STYLE_', '').toLowerCase()) : '',
+          a.provenance ? el('div', {class: 'muted'}, `from ${a.provenance.page} ${a.provenance.panel}${a.provenance.selected_version ? ' (approved version)' : ''}`) : '',
+          a.shared_with && a.shared_with.length ? el('div', {class: 'muted'}, 'also for ' + a.shared_with.join(', ')) : '',
+          a.role ? (box => el('div', {class: 'row'}, box, ...[['Approve', 'APPROVE'], ['Select', 'SELECT'], ['Reject', 'REJECT'], ['Fits the style', 'STYLE_COMPATIBLE'], ['Does not fit', 'STYLE_INCOMPATIBLE']].map(([t, r]) => el('button', {class: 'ruling-' + r.toLowerCase(), onclick: ask(x, a, r, box)}, t))))(el('input', {class: 'ruling-reason', size: 18, maxlength: 200, placeholder: 'reason (optional)'})) : '')))))));
 }
 
 project().then(p => { if (fromLink()) return; if (p.pages.length) page(p.pages[0].id); else show('start'); }).catch(e => { $('#page-detail').textContent = 'Cannot load project: ' + e.message; });
@@ -672,6 +680,8 @@ async function decisionCard(d, focused) {
     el('table', {class: 'numbering-changes'}, el('tr', {}, el('th', {}, 'Page'), el('th', {}, 'Now'), el('th', {}, 'Then')), ...f.changes.map(c => el('tr', {}, el('td', {class: 'mono'}, c.page + (c.page === f.reserved ? ' (reserved for the new page)' : '')), el('td', {}, c.from ?? '—'), el('td', {}, c.to)))),
     f.documents_for_earlier_numbering.length ? el('p', {class: 'bad'}, `Written for the earlier numbering: ${f.documents_for_earlier_numbering.join(', ')}. The pages that move are not prepared from them until you appoint versions for the new numbering.`) : '',
     f.numbered_documents.length ? el('p', {}, `Your assistant says these are already written for the new numbering: ${f.numbered_documents.join(', ')}. If you confirm, they are used for it as they are.`) : '');
+  else if (r.kind === 'REFERENCE_RULING') kids.push(el('img', {class: 'art', alt: f.name, style: 'max-height:420px', src: '/asset?path=' + encodeURIComponent(f.path)}), el('div', {}, `${f.name} (${f.kind.toLowerCase()}) · ${f.role || 'no role'} · now ${f.status_now || '—'}`),
+    el('p', {}, {APPROVE: 'It becomes APPROVED for its role.', SELECT: 'It becomes SELECTED for its role.', REJECT: 'It is REJECTED for its role: no work order is given it.', STYLE_COMPATIBLE: 'It is recorded as fitting the style.', STYLE_INCOMPATIBLE: 'It is recorded as not fitting the style.'}[f.ruling]), f.note ? el('p', {class: 'muted'}, 'Reason: ' + f.note) : '');
   else if (r.kind === 'LETTERING_UNLOCK') kids.push(el('div', {}, `Page ${f.page}, balloon ${f.balloon_id}: “${f.text}”. Unlock: ${f.component}. Close the lettering editor first.`));
   else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []),
     ...Object.keys(f.result_files || {}).map(n => { const src = `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`; return /\.(png|jpe?g)$/i.test(n) ? el('img', {class: 'art', alt: n, style: 'max-height:420px', src}) : el('button', {onclick: async ev => { const x = await fetch(src); ev.target.replaceWith(el('pre', {}, await x.text())); }}, 'Show ' + n); }));

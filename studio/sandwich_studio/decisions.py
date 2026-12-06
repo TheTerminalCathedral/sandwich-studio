@@ -12,9 +12,23 @@ SCHEMA = 'SANDWICH_DECISION_REQUEST/v1'
 ID = re.compile(r'^DR-[0-9]{4}-[0-9A-F]{8}$')
 KINDS = {'PAGE_SELECT': 'approve this exact page version as SELECTED', 'PAGE_WITHDRAW': 'withdraw the active SELECTED approval', 'PAGE_FINAL': 'appoint this exact SELECTED page as FINAL',
          'STORY_APPOINT': 'appoint this story proposal as the project story source', 'WORK_ORDER_AUTHORIZE': 'authorize this work order', 'WORK_ORDER_ACCEPT': 'accept this work order result as a candidate',
-         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT', 'PAGE_NUMBERING': 'confirm this new book page numbering'}
+         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT', 'PAGE_NUMBERING': 'confirm this new book page numbering', 'REFERENCE_RULING': 'record this ruling on a reference file'}
 ATTESTATION = 'CONFIRMED_IN_A_NATIVE_WINDOW_FOR_THIS_EXACT_DECISION; a safeguard, not proof of identity'
 MAX_OPEN = 20
+
+
+def confirmed(root, rid, kind, facts):
+    """Is `rid` a decision request of this kind, intact, whose facts include exactly these values, that the HUMAN
+    confirmed (or whose confirmation is being carried out)? For records that say they rest on a HUMAN decision."""
+    from pathlib import Path
+    if not (isinstance(rid, str) and ID.match(rid)): return False
+    d = Path(root) / 'reviews' / 'decision-requests' / rid
+    try:
+        r = ws.read_json(d / 'REQUEST.json'); pid = ws.read_json(Path(root) / 'sandwich-project.json').get('project_id')
+        if not (r.get('kind') == kind and r.get('project_id') == pid and ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r.get('request_sha256') and all(r['facts'].get(k) == v for k, v in facts.items())): return False
+        if (d / 'OUTCOME.json').is_file(): o = ws.read_json(d / 'OUTCOME.json'); return o.get('request_sha256') == r['request_sha256'] and o.get('answer') == 'CONFIRMED'
+        return (d / 'INTENT.json').is_file() and ws.read_json(d / 'INTENT.json').get('request_sha256') == r['request_sha256']
+    except (OSError, ValueError, KeyError, TypeError, AttributeError): return False
 
 
 class DecisionError(ValueError):
@@ -68,6 +82,9 @@ class Decisions:
         if kind == 'PAGE_NUMBERING':
             from . import numbering
             return numbering.facts(self.w, args.get('proposal'))
+        if kind == 'REFERENCE_RULING':
+            from . import library
+            return library.facts(self.w, args)
         if kind.startswith('WORK_ORDER_'):
             O = wo_mod.Orders(self.w); s = O.show(args.get('id')); allowed = {'WORK_ORDER_AUTHORIZE': ('PREPARED', 'REVIEWED'), 'WORK_ORDER_ACCEPT': ('VALIDATED',), 'WORK_ORDER_REJECT': ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED')}[kind]
             need(s['state'] in allowed, f"WORK_ORDER_STATE_IS_{s['state']}"); need(kind == 'WORK_ORDER_REJECT' or s['currentness']['current'], 'STALE_WORK_ORDER_SOURCE')
@@ -154,6 +171,9 @@ class Decisions:
             if k == 'PAGE_NUMBERING':
                 from . import numbering
                 e = numbering.current(self.w); return (e and e['epoch_sha256']) != f['base_epoch']
+            if k == 'REFERENCE_RULING':
+                from . import library
+                rs = library.rulings(self.w); return (rs[-1]['ruling_sha256'] if rs else None) != f['base_ruling']
             if k.startswith('WORK_ORDER_'): return wo_mod.Orders(self.w).show(f['id'])['state'] in {'WORK_ORDER_AUTHORIZE': ('AUTHORIZED', 'EXECUTING'), 'WORK_ORDER_ACCEPT': ('ACCEPTED',), 'WORK_ORDER_REJECT': ('REJECTED',)}[k]
         except (OSError, ValueError, KeyError, TypeError): return True
         return False
@@ -169,6 +189,9 @@ class Decisions:
         elif k == 'PAGE_NUMBERING':
             from . import numbering
             result = numbering.confirm(self.w, f, rid, 'HUMAN_LOCAL_BROWSER_SESSION')
+        elif k == 'REFERENCE_RULING':
+            from . import library
+            result = library.record(self.w, f, rid, 'HUMAN_LOCAL_BROWSER_SESSION')
         elif k == 'DOCUMENT_APPOINT':
             from . import documents as doc_mod
             result = doc_mod.Store(self.w.root).appoint(f['document'], f['version_id'], f['base_current'], 'HUMAN_LOCAL_BROWSER_SESSION', rid)
