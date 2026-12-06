@@ -1,9 +1,16 @@
 # Changelog and status
 
-Sandwich Studio **`0.5.0-beta.3`** is published as a public GitHub pre-release; `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
+Sandwich Studio **`0.6.0-beta.1`** is the release candidate for the next public GitHub pre-release; `0.5.0-beta.3`,
+`0.5.0-beta.2` and `0.5.0-beta.1` are published before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
-## Unreleased (on main, not in a release)
+## 0.6.0-beta.1 (public pre-release candidate)
+
+The first release in which the Studio carries the whole creative production workflow: from the story and the page
+direction to Codex image work orders, repairs, borders, lettering and approval, with the master library and canon
+checks around it. It also carries the image-generation method recovered from the production practice before the Studio.
+The comic format is unchanged (`UPGRADE.md`: what 0.5.0-beta.3 can read after 0.6.0-beta.1). The changes since
+0.5.0-beta.3, newest first:
 
 - **Creator tools** (`studio/docs/CREATOR-TOOLS.md`): *Story at a glance* (scenes, scripts, the book page by page with
   its draft and *Continue editing*); *working ideas* (a NOTE, never appointed); what a document appointment would change

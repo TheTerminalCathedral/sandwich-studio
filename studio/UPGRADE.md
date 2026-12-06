@@ -157,6 +157,19 @@ After renewing with a new version, the old version asks for its own renewal if y
 **What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
 and changes guides, nothing inside a comic. Going back is a program switch only.
 
+**What 0.5.0-beta.3 can read after 0.6.0-beta.1.** The same comic format: 0.6.0-beta.1 adds new records beside the
+existing ones and never changes how a page, a draft, a decision or an approval is stored. If you go back, 0.5.0-beta.3
+still opens the comic and its pages; it was checked with a comic that used the new features. Your border layer,
+panel size and lettering edits render, and the library, work orders and decisions read. What it does not know, it
+ignores:
+- **Book numbering** (renumbering, inserted pages): it numbers pages by their ids again.
+- **Your rulings on references:** it shows the imported labels.
+- **Groups, locations and props:** shown as plain entries.
+- **New work-order kinds** (panel borders, region proposals): listed, but it cannot run or accept them.
+- **Production, canon checks, checkpoints, the reader and working ideas:** not shown.
+
+Nothing is lost: the records stay in the comic for when you upgrade again.
+
 **What 0.5.0-beta.2 can read after 0.5.0-beta.3.** The same project format: 0.5.0-beta.3 changes what `feedback check`
 accepts, the lettering editor's checks of font files during an edit, and guides, nothing inside a comic.
 Going back is a program switch only.
