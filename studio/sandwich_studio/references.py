@@ -49,15 +49,20 @@ def logical(w, cast):
     cast_items = []
     for cid, look in parse_cast(cast):  # a GROUP stands for its members
         need(cid in ms, f'CAST_UNKNOWN_CHARACTER: {cid}')
-        if ms[cid].get('kind') == 'GROUP': need(look is None, f'CAST_INVALID: {cid} is a group; name a LOOK on a member'); cast_items += [(x, None) for x in ms[cid]['members'] if x not in [c for c, _ in cast_items]]
-        elif cid not in [c for c, _ in cast_items]: cast_items.append((cid, look))
+        for x, lk in ([(m, None) for m in ms[cid]['members']] if ms[cid].get('kind') == 'GROUP' else [(cid, look)]):
+            if ms[cid].get('kind') == 'GROUP': need(look is None, f'CAST_INVALID: {cid} is a group; name a LOOK on a member')
+            have = next((k for k, (c, _) in enumerate(cast_items) if c == x), None)
+            if have is None: cast_items.append((x, lk))
+            elif lk is not None:  # a member named again with its LOOK (before or after its group)
+                need(cast_items[have][1] in (None, lk), f'CAST_INVALID: {x} has two LOOKs'); cast_items[have] = (x, lk)
     need(len(cast_items) <= 16, 'CAST_INVALID: at most 16 entries with the members of groups')
     for cid, look in cast_items:
         files = [a for a in ms[cid]['assets'] if a.get('current', True) and a.get('effective_status') != 'REJECTED']  # a file the HUMAN rejected is never given
         if ms[cid].get('kind') in ('LOCATION', 'PROP'):
             need(look is None, f'CAST_INVALID: {cid} is a {ms[cid]["kind"].lower()}; it has no LOOK')
-            pick = [a for a in files if a.get('effective_status') in STRONG] or files; need(pick, f'CAST_HAS_NO_FILE: {cid} has no reference file')
-            if not [a for a in files if a.get('effective_status') in STRONG]: warnings.append(f'REFERENCE_NOT_APPROVED: {cid} has no APPROVED or SELECTED file; its candidates are given')
+            ok = lambda a: a.get('effective_status') in STRONG and ((a.get('authority') or {}).get('by') == 'IMPORTED_LABEL' or a.get('ruling'))  # a status without its source is a candidate
+            pick = [a for a in files if ok(a)] or files; need(pick, f'CAST_HAS_NO_FILE: {cid} has no reference file')
+            if not [a for a in files if ok(a)]: warnings.append(f'REFERENCE_NOT_APPROVED: {cid} has no APPROVED or SELECTED file; its candidates are given')
             settings += [{'role': ms[cid]['kind'], 'character': cid, 'path': a['path'], 'sha256': a['sha256'], 'status': a.get('effective_status') or 'CANDIDATE'} for a in pick]; continue
         ident = [a for a in files if a.get('role') == 'IDENTITY']
         strong = [a for a in ident if a.get('effective_status') in STRONG and ((a.get('authority') or {}).get('by') == 'IMPORTED_LABEL' or a.get('ruling'))]  # a status without its source is a candidate

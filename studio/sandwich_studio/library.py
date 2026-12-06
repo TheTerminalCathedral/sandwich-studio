@@ -55,7 +55,10 @@ def rulings(w):
         data = (d / name).read_bytes()
         try: r = json.loads(data)
         except ValueError: r = None
-        need(isinstance(r, dict) and r.get('schema') == SCHEMA and r.get('n') == n and r.get('previous') == prev and r.get('ruling') in RULINGS, f'RULINGS_DAMAGED: {name}; tell the HUMAN')
+        need(isinstance(r, dict) and r.get('schema') == SCHEMA and r.get('n') == n and r.get('previous') == prev and r.get('ruling') in RULINGS
+             and all(isinstance(r.get(k), str) for k in ('entity', 'sha256', 'role', 'path', 'note')) and isinstance(r.get('decided'), dict), f'RULINGS_DAMAGED: {name}; tell the HUMAN')
+        from . import decisions
+        need(decisions.confirmed(w.root, r['decided'].get('decision_request'), 'REFERENCE_RULING', {k: r[k] for k in ('entity', 'sha256', 'role', 'ruling', 'note')}), f'RULINGS_DAMAGED: {name} rests on no confirmed HUMAN decision; tell the HUMAN')
         prev = ic.sha(data); out.append(dict(r, ruling_sha256=prev))
     return out
 
@@ -77,7 +80,7 @@ def _file(w, eid, sha256, role):
 
 def facts(w, args):
     eid, h, role, ruling, note = args.get('entity'), args.get('sha256'), args.get('role') or '', args.get('ruling'), args.get('reason') or ''
-    need(ruling in RULINGS, 'RULING_INVALID: ' + ', '.join(RULINGS)); need(len(note) <= 200, 'RULING_NOTE_TOO_LONG')
+    need(ruling in RULINGS, 'RULING_INVALID: ' + ', '.join(RULINGS)); need(len(note) <= 200 and note.isprintable(), 'RULING_NOTE_INVALID: one line, up to 200 characters')
     m, a = _file(w, eid, h, role); need(role or ruling not in STATUS_OF, 'RULING_NEEDS_A_ROLE: a status is for a role; give the file a role first')
     need(a['current'], 'REFERENCE_FILE_CHANGED: its bytes are not what the catalog says')
     now = by_file(w).get((eid, h, role), {}); last = now.get('status' if ruling in STATUS_OF else 'style')
@@ -107,8 +110,10 @@ def from_page(root, eid, page, panel, role='CONTINUITY', label=None):
     w = authoring.open_project(root); _, m = authoring._masters(w); need(eid in m['masters'], 'MASTER_NOT_FOUND: ' + str(eid))
     lay = wo.page_layout(w, page); need(panel in lay['panels'], f"PANEL_UNKNOWN: {panel} is not a panel of {page}")
     a = Approvals(w); h = a.head(page); src = w.current_source(page); approved = None
+    hd = w.page_dir(page) / 'draft' / 'head.json'; head_hash = ws.read_json(hd)['hash'] if hd.is_file() else None
     if h['status'] == 'HUMAN_REVIEW_APPROVED' and h['version_id']:
-        v, _ = a.version(page, h['version_id']); src = v['source_art']; approved = h['version_id']
+        v, _ = a.version(page, h['version_id'])
+        if v['identity'].get('state_hash') == head_hash: src = v['source_art']; approved = h['version_id']  # the approved page is what the draft is: its art and its panels belong together
     data = w.path(src['path'], 'page artwork').read_bytes(); need(ic.sha(data) == src['sha256'].upper(), 'PAGE_ARTWORK_CHANGED')
     im = Image.open(io.BytesIO(data)); im.load(); x, y, bw, bh = lay['panels'][panel]; need(im.width >= x + bw and im.height >= y + bh, 'PANEL_OUTSIDE_THIS_ARTWORK')
     b = io.BytesIO(); im.crop((x, y, x + bw, y + bh)).save(b, 'PNG'); crop = b.getvalue()

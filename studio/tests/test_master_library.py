@@ -57,6 +57,23 @@ class MasterLibrary(unittest.TestCase):
         self.rule(c, a['sha256'], 'IDENTITY', 'SELECT'); self.assertEqual(agent(self.proj, 'decision.show', id=first)['state'], 'STALE', 'a ruling asked before another was recorded is asked again')
         (self.proj / 'sources/masters/rulings/0002.json').write_text('{}', encoding='utf-8'); self.assertIn('RULINGS_DAMAGED', agent(self.proj, 'masters.list', ok=False), 'a damaged chain refuses')
 
+    def test_a_ruling_or_numbering_written_by_hand_is_no_human_decision(self):
+        c = self.chars[0]; f = agent(self.proj, 'reference.add', character=c, file=self.file('a.png', (10, 200, 10)), role='IDENTITY')['asset']
+        d = self.proj / 'sources/masters/rulings'; d.mkdir(parents=True)
+        forged = {'schema': 'SANDWICH_REFERENCE_RULING/v1', 'n': 1, 'previous': None, 'entity': c, 'sha256': f['sha256'], 'role': 'IDENTITY', 'path': f['path'], 'ruling': 'APPROVE', 'note': '',
+                  'decided': {'by': 'HUMAN', 'channel': 'HUMAN_LOCAL_BROWSER_SESSION', 'decision_request': 'DR-9999-DEADBEEF'}}
+        (d / '0001.json').write_text(json.dumps(forged), encoding='utf-8'); self.assertIn('RULINGS_DAMAGED', agent(self.proj, 'masters.list', ok=False))
+        (d / '0001.json').unlink(); e = self.proj / 'sources/numbering/epochs'; e.mkdir(parents=True)
+        (e / '0001.json').write_text(json.dumps({'schema': 'SANDWICH_NUMBERING_EPOCH/v1', 'n': 1, 'previous': None, 'numbers': {'PAGE_001': 5}, 'changes': [{'page': 'PAGE_001', 'from': 1, 'to': 5}], 'proposal_sha256': 'X', 'decided': {'decision_request': 'DR-9999-DEADBEEF'}}), encoding='utf-8')
+        self.assertIn('NUMBERING_DAMAGED', agent(self.proj, 'pages.numbering', ok=False))
+
+    def test_a_member_keeps_its_look_whatever_the_order_of_the_cast(self):
+        a, b = self.chars; agent(self.proj, 'master.add', id='CREW', kind='GROUP', name='The crew', members=f'{a},{b}')
+        for c in (a, b): agent(self.proj, 'reference.add', character=c, file=self.file(c + '.png', (200, 10, 10)), role='IDENTITY')
+        agent(self.proj, 'reference.add', character=a, file=self.file('coat.png', (9, 9, 9)), role='LOOK', label='Coat')
+        for cast in (f'CREW,{a}/Coat', f'{a}/Coat,CREW'):
+            o = agent(self.proj, 'workorder.prepare', operation='PAGE_REWORK', page=P, note='x', cast=cast)['order']; self.assertIn("LOOK 'Coat' of " + a, ' | '.join(i['role'] for i in o['inputs']), cast)
+
     def test_a_panel_of_an_earlier_page_becomes_a_continuity_reference_with_its_provenance(self):
         agent(self.proj, 'master.add', id='LAMP', kind='PROP', name='The lamp')
         r = agent(self.proj, 'reference.from_page', entity='LAMP', page=P, panel='P1')

@@ -437,7 +437,7 @@ async function historyView() {  // read only: evidence of earlier decisions, nev
 async function masters() {
   const m = await get('/api/masters'), msg = el('p', {id: 'masters-msg', class: 'muted'});
   const KIND = {CHARACTER: 'Character', GROUP: 'Group', LOCATION: 'Location', PROP: 'Prop'};
-  const ask = (x, a, ruling) => async () => { const reason = prompt(`Reason for ${ruling.toLowerCase().replaceAll('_', ' ')} (optional, one line):`) || '';
+  const ask = (x, a, ruling) => async () => { const reason = prompt(`Reason for ${ruling.toLowerCase().replaceAll('_', ' ')} (optional, one line):`); if (reason === null) return;
     try { const r = await human('/human/reference-ruling-request', {entity: x.id, sha256: a.sha256, role: a.role || '', ruling, reason}); location.hash = '#decision=' + r.id; show('decisions'); }
     catch (e) { tell(msg, e, 'Not asked: '); } };
   $('#view-masters').replaceChildren(el('h2', {}, 'Masters — characters, groups, locations, props and their references'), el('div', {class: 'mono muted'}, m.catalog ? `catalog ${m.catalog.path} · sha256 ${short(m.catalog.actual_sha256)}` : (m.note || '')),
@@ -447,7 +447,7 @@ async function masters() {
       x.roles && x.roles.length ? el('div', {class: 'mono', 'data-roles': x.id}, 'Roles: ' + x.roles.map(r => `${r.role} ${r.status}${r.files > 1 ? ' ×' + r.files : ''}`).join(' · ')) : '',
       ...(x.issues || []).map(i => el('div', {class: 'bad'}, i)),
       el('div', {class: 'thumbs'}, ...x.assets.map(a => el('figure', {'data-file': a.sha256}, el('img', {class: 'art', alt: x.name, loading: 'lazy', src: a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path), style: 'max-height:180px'}),
-        el('figcaption', {class: 'mono'}, `${a.role ? a.role + ' · ' : ''}${a.label || a.path} · ${a.effective_status ? a.effective_status + ' · ' : ''}${a.current ? 'current' : 'STALE'}${a.slot_current ? ' · in use for ' + a.role : ''}`,
+        el('figcaption', {class: 'mono'}, `${a.role ? a.role + ' · ' : ''}${a.label || a.path} · ${a.effective_status ? a.effective_status + ' · ' : ''}${a.current ? 'current' : 'STALE'}${a.slot_current ? ' · latest choice for ' + a.role : ''}`,
           a.ruling ? el('div', {class: 'muted'}, `your ruling: ${a.ruling.ruling}${a.ruling.note ? ' — ' + a.ruling.note : ''}`) : a.authority ? el('div', {class: 'muted'}, `imported label, not a Studio decision${a.authority.decision_ref ? ' — ' + a.authority.decision_ref : ''}`) : '',
           a.style_ruling ? el('div', {class: 'muted'}, 'style: ' + a.style_ruling.replace('STYLE_', '').toLowerCase()) : '',
           a.provenance ? el('div', {class: 'muted'}, `from ${a.provenance.page} ${a.provenance.panel}${a.provenance.selected_version ? ' (approved version)' : ''}`) : '',

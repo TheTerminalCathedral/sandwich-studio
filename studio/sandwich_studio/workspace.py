@@ -142,11 +142,11 @@ class Workspace:
                 mine = [a for a in assets if a.get('role') == role and a['effective_status'] in ('SELECTED', 'APPROVED')]
                 pick = max((a for a in mine if a.get('ruling')), key=lambda a: a['ruling']['n'], default=None) or next((a for a in mine if (a.get('authority') or {}).get('by') == 'IMPORTED_LABEL'), None)
                 if pick: pick['slot_current'] = True
-            roles = sorted({(a['role'], a.get('status') or 'CANDIDATE') for a in assets if a.get('role')})
+            roles = sorted({(a['role'], a.get('effective_status') or 'CANDIDATE') for a in assets if a.get('role')})
             issues = [f"{a.get('role')} {a.get('status')} has no source: it is not an imported label" for a in assets if a.get('status') in ('SELECTED', 'APPROVED') and not (a.get('authority') or {}).get('by') == 'IMPORTED_LABEL'] \
                 + [f"{a.get('role')} has the unknown status {a.get('status')}" for a in assets if a.get('status') not in (None, 'CANDIDATE', 'SELECTED', 'APPROVED')]
             out.append({'id': mid, 'name': m['name'], 'kind': m.get('kind', 'CHARACTER'), **({'members': m['members']} if m.get('members') else {}), 'role': m.get('role', ''), 'description': m.get('description', ''), 'assets': assets,
-                        'roles': [{'role': r, 'status': s, 'files': sum(1 for a in assets if (a.get('role'), a.get('status') or 'CANDIDATE') == (r, s))} for r, s in roles], **({'issues': issues} if issues else {}),
+                        'roles': [{'role': r, 'status': s, 'files': sum(1 for a in assets if (a.get('role'), a.get('effective_status') or 'CANDIDATE') == (r, s))} for r, s in roles], **({'issues': issues} if issues else {}),
                         'assigned_pages': assigned[mid], 'state': 'CURRENT' if all(a['current'] for a in assets) else 'STALE_ASSET'})
         for p in self.page_ids():
             for m in self.config['pages'][p].get('masters', []): need(m in cat['masters'], 'PAGE_ASSIGNS_UNKNOWN_MASTER: ' + p)

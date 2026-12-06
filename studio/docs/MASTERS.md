@@ -73,8 +73,11 @@ Only the HUMAN rules on a reference, in the Studio (**Masters**: *Approve*, *Sel
 - **What counts.** A file's status for its role is the HUMAN's latest status ruling, else the imported label, else
   `CANDIDATE`. A style ruling is recorded beside it.
 - **Rejected is never used.** A `REJECTED` file is never given to a work order.
-- **The slot.** The file in use for a role is the one the HUMAN selected or approved last, else the one an import
-  labelled.
+- **The latest choice.** The Masters view marks, per role, the file the HUMAN selected or approved last, else the one
+  an import labelled. A work order is given every SELECTED or APPROVED identity file of a character, not only the
+  latest.
+- **Each ruling rests on its decision.** A ruling file that names no confirmed HUMAN decision of its kind with the same
+  facts is refused as damaged, as is a numbering epoch.
 
 ## Continuity crops
 

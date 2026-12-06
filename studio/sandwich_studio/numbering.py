@@ -54,6 +54,8 @@ def epochs(w):
         try: e = json.loads(data)
         except ValueError: e = None
         need(isinstance(e, dict) and e.get('schema') == EPOCH and e.get('n') == n and e.get('previous') == prev and _numbers_ok(e.get('numbers')) and _changes_ok(e.get('changes')), f'NUMBERING_DAMAGED: epoch {n} does not follow epoch {n - 1} or has the wrong form; tell the HUMAN')
+        from . import decisions
+        need(decisions.confirmed(w.root, (e.get('decided') or {}).get('decision_request'), 'PAGE_NUMBERING', {'proposal_sha256': e.get('proposal_sha256')}), f'NUMBERING_DAMAGED: epoch {n} rests on no confirmed HUMAN decision; tell the HUMAN')
         prev = ic.sha(data); out.append(dict(e, epoch_sha256=prev))
     return out
 

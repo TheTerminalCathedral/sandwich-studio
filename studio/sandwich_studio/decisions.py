@@ -17,6 +17,20 @@ ATTESTATION = 'CONFIRMED_IN_A_NATIVE_WINDOW_FOR_THIS_EXACT_DECISION; a safeguard
 MAX_OPEN = 20
 
 
+def confirmed(root, rid, kind, facts):
+    """Is `rid` a decision request of this kind, intact, whose facts include exactly these values, that the HUMAN
+    confirmed (or whose confirmation is being carried out)? For records that say they rest on a HUMAN decision."""
+    from pathlib import Path
+    if not (isinstance(rid, str) and ID.match(rid)): return False
+    d = Path(root) / 'reviews' / 'decision-requests' / rid
+    try:
+        r = ws.read_json(d / 'REQUEST.json'); pid = ws.read_json(Path(root) / 'sandwich-project.json').get('project_id')
+        if not (r.get('kind') == kind and r.get('project_id') == pid and ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r.get('request_sha256') and all(r['facts'].get(k) == v for k, v in facts.items())): return False
+        if (d / 'OUTCOME.json').is_file(): o = ws.read_json(d / 'OUTCOME.json'); return o.get('request_sha256') == r['request_sha256'] and o.get('answer') == 'CONFIRMED'
+        return (d / 'INTENT.json').is_file() and ws.read_json(d / 'INTENT.json').get('request_sha256') == r['request_sha256']
+    except (OSError, ValueError, KeyError, TypeError, AttributeError): return False
+
+
 class DecisionError(ValueError):
     pass
 
