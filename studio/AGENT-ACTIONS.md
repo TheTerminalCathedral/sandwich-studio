@@ -130,6 +130,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `pages.numbering` | The book number of every page, and the numbering epochs the HUMAN confirmed: the crosswalk between numberings. | - |
 | `production.lettering_consistency` | Lettering consistency of pages (all, or ids comma-separated), from their saved drafts: balloons whose font, size, style, emphasis, body size or layout differs from what the page usually has, pages that differ from the book, and spacing in the text. Advice; changes nothing. | pages |
 | `border_style.list` | The border style catalog: each style with its base image, recipe and intensity series. | - |
+| `canon.status` | The CANON documents by category: each with its CURRENT version (and who appointed it), its candidates (later versions, not appointed) and its superseded versions; and the style authority (the one appointed CANON VISUAL document). | - |
+| `canon.sweep` | Who is on each page and scene, and whether the library has them: speakers that are no library entry or not in the visible cast of their page, and visible cast without an approved identity or reference. Advice; changes nothing. | pages |
 
 **PREVIEW**
 
@@ -201,6 +203,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `border_style.add` | Add a border style to the catalog (never overwritten): id, name, a PNG or JPEG base image, the recipe in words, and its intensity series (percentages, comma-separated; default 25,50,75,100). | id*, name*, file*, recipe*, intensities |
 | `master.add` | Add a GROUP (with members: character ids, comma-separated), a LOCATION or a PROP to the master library (never overwritten); its files are added with reference.add. | id*, kind*, name*, description, members |
 | `reference.from_page` | Cut a panel of a page (from its SELECTED version when it has one) into the library as a CANDIDATE reference of a character, location or prop, with where it came from (role CONTINUITY unless given). | entity*, page*, panel*, role, label |
+| `page.set_cast` | Set the visible cast of a page: library ids (characters, groups, locations, props), comma-separated; empty for none. The earlier cast is in the answer. | page*, masters |
+| `master.link_source` | Link a library entry to a section of a document version (its heading, as written; at most 16 KB): shown with the entry, checked by hash. | entity*, document*, version_id*, heading* |
 
 **RUN_WORK_ORDER**
 
@@ -248,6 +252,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Masters | import characters and their files with roles; add a reference as a CANDIDATE for a role | `master.import_check`, `master.import`, `reference.add` | agent; SELECTED and APPROVED come only from an import, as imported labels |
 | Masters | add a group, location or prop; a continuity crop of an earlier page (`docs/MASTERS.md`) | `master.add`, `reference.from_page` | agent; files come in as CANDIDATE |
 | Masters | Approve, Select, Reject, Fits the style, Does not fit | `decision.request` kind=REFERENCE_RULING | HUMAN decides; agent asks |
+| Production | Check canon: CANON versions, the style authority, who is on each page (`docs/CANON.md`); the visible cast of a page | `canon.status`, `canon.sweep` (both), `page.set_cast` (agent) | checks are advice |
+| Masters | related sources: a section of a document version linked to an entry | `master.link_source` | agent |
 | Documents | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
 | Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
 | Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |

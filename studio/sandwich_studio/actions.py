@@ -578,6 +578,31 @@ def _rfp(c, entity, page, panel, role=None, label=None):
     c.reload(); return r
 
 
+@op('canon.status', READ, 'The CANON documents by category: each with its CURRENT version (and who appointed it), its candidates (later versions, not appointed) and its superseded versions; and the style authority (the one appointed CANON VISUAL document).', ['Production: Canon check'])
+def _cst(c):
+    from . import canon
+    return canon.status(c.w)
+
+
+@op('canon.sweep', READ, 'Who is on each page and scene, and whether the library has them: speakers that are no library entry or not in the visible cast of their page, and visible cast without an approved identity or reference. Advice; changes nothing.', ['Production: Canon check'], pages='text')
+def _csw(c, pages=None):
+    from . import canon
+    return canon.sweep(c.w, pages)
+
+
+@op('page.set_cast', IMPORT, 'Set the visible cast of a page: library ids (characters, groups, locations, props), comma-separated; empty for none. The earlier cast is in the answer.', [], page='text*', masters='text')
+def _pcast(c, page, masters=None):
+    from . import authoring, canon
+    with authoring.held(c.w.root): r = canon.set_cast(c.w.root, page, masters)
+    c.reload(); return r
+
+
+@op('master.link_source', IMPORT, 'Link a library entry to a section of a document version (its heading, as written; at most 16 KB): shown with the entry, checked by hash.', [], entity='text*', document='text*', version_id='text*', heading='text*')
+def _mls(c, entity, document, version_id, heading):
+    from . import authoring, library
+    with authoring.held(c.w.root): return library.link_source(c.w.root, entity, document, version_id, heading)
+
+
 @op('reference.add', IMPORT, 'Copy a reference image for a character, group, location or prop; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN).', character='text*', file='text*', role='text', label='text')
 def _radd(c, character, file, role=None, label=None):
     from . import authoring

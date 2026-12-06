@@ -420,6 +420,9 @@ class Handler(BaseHTTPRequestHandler):
                     lim = g('reference_limit')
                     if lim and not (lim.isascii() and lim.isdigit()): raise ValueError('REFERENCE_LIMIT_INVALID')
                     return self.json(preflight.preflight(W, g('operation'), g('pages'), g('cast'), int(lim) if lim else None, g('note'), g('region'), g('repair_source')))
+            if p in ('/api/canon/status', '/api/canon/sweep'):  # read only: advice from the documents, pages and library
+                from . import canon
+                with LOCK: return self.json(canon.status(W) if p.endswith('status') else canon.sweep(W))
             if p == '/api/lettering/consistency':  # read only: advice from the saved drafts
                 from . import consistency
                 with LOCK: return self.json(consistency.report(W, (q.get('pages') or [None])[0] or None))
