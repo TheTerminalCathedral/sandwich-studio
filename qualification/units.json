@@ -62,6 +62,7 @@
   "test_masters": 30,
   "test_page_preparation": 60,
   "test_panel_borders": 15,
+  "test_production_core": 60,
   "test_production_work_orders": 60,
   "test_providers": 1,
   "test_reference_method": 30,

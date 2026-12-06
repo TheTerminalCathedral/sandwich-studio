@@ -67,7 +67,7 @@ class Binding(Base):
         self.assertEqual(everything(other), before, 'also the same project id is another project in another folder')
 
     def test_every_operation_is_refused_for_a_wrong_project_also_by_an_open_studio(self):
-        other = self.tmp / 'Other'; cli('init', '--demo', '--project', other); code = connection.make(self.w()); before = everything(other); self.assertEqual(len(actions.OPS), 98)
+        other = self.tmp / 'Other'; cli('init', '--demo', '--project', other); code = connection.make(self.w()); before = everything(other); self.assertEqual(len(actions.OPS), 104)
         for n in actions.OPS:
             for c, err in ((code, 'WRONG_PROJECT'), (None, 'CONNECTION_REQUIRED'), ('SC-x', 'CONNECTION_INVALID'), (code + '\n', 'CONNECTION_INVALID')):
                 with self.assertRaisesRegex(ValueError, err): actions.call(other, n, {}, PID, c)

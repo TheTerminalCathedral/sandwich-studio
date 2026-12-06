@@ -12,7 +12,7 @@ SCHEMA = 'SANDWICH_DECISION_REQUEST/v1'
 ID = re.compile(r'^DR-[0-9]{4}-[0-9A-F]{8}$')
 KINDS = {'PAGE_SELECT': 'approve this exact page version as SELECTED', 'PAGE_WITHDRAW': 'withdraw the active SELECTED approval', 'PAGE_FINAL': 'appoint this exact SELECTED page as FINAL',
          'STORY_APPOINT': 'appoint this story proposal as the project story source', 'WORK_ORDER_AUTHORIZE': 'authorize this work order', 'WORK_ORDER_ACCEPT': 'accept this work order result as a candidate',
-         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT'}
+         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT', 'PAGE_NUMBERING': 'confirm this new book page numbering'}
 ATTESTATION = 'CONFIRMED_IN_A_NATIVE_WINDOW_FOR_THIS_EXACT_DECISION; a safeguard, not proof of identity'
 MAX_OPEN = 20
 
@@ -65,6 +65,9 @@ class Decisions:
             need(not (cur and cur['version_id'] == v['version_id'] and cur['by'] == 'HUMAN_DECISION'), 'DOCUMENT_VERSION_ALREADY_CURRENT')  # an imported label may be confirmed
             return {'document': doc, 'title': m['title'], 'type': m['type'], 'version_id': v['version_id'], 'label': v['label'], 'content_sha256': v['content_sha256'],
                     'base_current': cur and cur['version_id'], 'confirms_imported_label': bool(cur and cur['version_id'] == v['version_id']), 'pages_that_would_change': doc_mod.consequences(self.w.root, doc, v['version_id'])['pages_that_would_change']}
+        if kind == 'PAGE_NUMBERING':
+            from . import numbering
+            return numbering.facts(self.w, args.get('proposal'))
         if kind.startswith('WORK_ORDER_'):
             O = wo_mod.Orders(self.w); s = O.show(args.get('id')); allowed = {'WORK_ORDER_AUTHORIZE': ('PREPARED', 'REVIEWED'), 'WORK_ORDER_ACCEPT': ('VALIDATED',), 'WORK_ORDER_REJECT': ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED')}[kind]
             need(s['state'] in allowed, f"WORK_ORDER_STATE_IS_{s['state']}"); need(kind == 'WORK_ORDER_REJECT' or s['currentness']['current'], 'STALE_WORK_ORDER_SOURCE')
@@ -148,6 +151,9 @@ class Decisions:
             if k == 'DOCUMENT_APPOINT':
                 from . import documents as doc_mod
                 c = doc_mod.Store(self.w.root).current(f['document']); return (c and c['version_id']) != f['base_current']
+            if k == 'PAGE_NUMBERING':
+                from . import numbering
+                e = numbering.current(self.w); return (e and e['epoch_sha256']) != f['base_epoch']
             if k.startswith('WORK_ORDER_'): return wo_mod.Orders(self.w).show(f['id'])['state'] in {'WORK_ORDER_AUTHORIZE': ('AUTHORIZED', 'EXECUTING'), 'WORK_ORDER_ACCEPT': ('ACCEPTED',), 'WORK_ORDER_REJECT': ('REJECTED',)}[k]
         except (OSError, ValueError, KeyError, TypeError): return True
         return False
@@ -160,6 +166,9 @@ class Decisions:
                                                               **{x: body.get(x) for x in ('approver', 'layout_reference', 'final_qa_reference')}}, 'HUMAN_UI')
         elif k == 'STORY_APPOINT': result = story_mod.Store(self.w.root).confirm(f['proposal_id'], f['base_version'], True, 'HUMAN_LOCAL_BROWSER_SESSION')
         elif k == 'LETTERING_UNLOCK': need(unlock is not None, 'UNLOCK_NOT_AVAILABLE'); result = unlock(f, rid)
+        elif k == 'PAGE_NUMBERING':
+            from . import numbering
+            result = numbering.confirm(self.w, f, rid, 'HUMAN_LOCAL_BROWSER_SESSION')
         elif k == 'DOCUMENT_APPOINT':
             from . import documents as doc_mod
             result = doc_mod.Store(self.w.root).appoint(f['document'], f['version_id'], f['base_current'], 'HUMAN_LOCAL_BROWSER_SESSION', rid)

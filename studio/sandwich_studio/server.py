@@ -259,6 +259,9 @@ def entered(final, body, ticked=None, checks=None):
 
 
 def decision_facts(f):
+    if 'changes' in f:  # a numbering: what moves, as the window can show it
+        ch = ', '.join(f"{c['page']} {c['from'] or 'new'} to {c['to']}" for c in f['changes'][:12]) + (f" and {len(f['changes']) - 12} more" if len(f['changes']) > 12 else '')
+        return [f'book pages: {native.plain(ch, 400)}', *([f"reserved for the new page: {f['reserved']}"] if f.get('reserved') else []), *([f"documents for the earlier numbering: {native.plain(', '.join(f['documents_for_earlier_numbering']), 200)}"] if f['documents_for_earlier_numbering'] else [])]
     return [f'{k.replace("_", " ")}: {native.plain(v, 120)}' for k, v in f.items() if k in ('page', 'document', 'label', 'version_id', 'editor_revision', 'title', 'proposal_id', 'id', 'operation', 'balloon_id', 'component', 'text') and v is not None]
 
 
@@ -406,6 +409,20 @@ class Handler(BaseHTTPRequestHandler):
                 from . import production; n = (q.get('book_page') or [''])[0]
                 if n and not (n.isascii() and n.isdigit()): raise ValueError('BOOK_PAGE_INVALID: a page number from 1')
                 with LOCK: return self.json(production.prepare(W, int(n) if n else None))
+            if p in ('/api/production/state', '/api/production/preflight', '/api/numbering', '/api/runs', '/api/run'):  # read only: the production records, compiled and verified now
+                from . import preflight, numbering, runs as runs_mod; g = lambda k: (q.get(k) or [None])[0] or None
+                with LOCK:
+                    if p == '/api/production/state': return self.json(preflight.state(W))
+                    if p == '/api/numbering': return self.json(numbering.show(W))
+                    if p == '/api/runs': return self.json(runs_mod.Runs(W).list(g('page')))
+                    if p == '/api/run': return self.json(runs_mod.Runs(W).show(g('page'), g('run')))
+                    lim = g('reference_limit')
+                    if lim and not (lim.isascii() and lim.isdigit()): raise ValueError('REFERENCE_LIMIT_INVALID')
+                    return self.json(preflight.preflight(W, g('operation'), g('pages'), g('cast'), int(lim) if lim else None, g('note'), g('region'), g('repair_source')))
+            if p == '/api/run/file':  # an ART image of a run attempt, only while it is exactly the archived bytes (never as HTML)
+                from . import runs as runs_mod; g = lambda k: (q.get(k) or [''])[0]
+                with LOCK: f = runs_mod.Runs(W).art_file(g('page'), g('run'), g('attempt'), g('file'))
+                return self.send(200, f.read_bytes(), 'image/jpeg' if f.suffix.lower() in ('.jpg', '.jpeg') else 'image/png', sandbox=True)
             if p == '/api/history':  # read only: the historical evidence, verified again now
                 from . import history; return self.json(history.view(W.root))
             if p == '/provider-asset':
@@ -538,7 +555,7 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: return self.json(story_mod.Store(W.root).confirm(body.get('proposal_id'), body.get('base_version'), body.get('acknowledge_consequences'), 'HUMAN_LOCAL_BROWSER_SESSION'))
             if self.path == '/human/work-order':  # review / authorize / reject / accept a work order (browser channel only)
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
-                if body.get('operation') != 'PREPARE':
+                if body.get('operation') not in ('PREPARE', 'PREPARE_BATCH'):  # preparing decides nothing; the HUMAN still reviews and authorizes each order
                     if body.get('operation') not in ORDER_QUESTIONS: raise ValueError('OPERATION_NOT_AUTHORIZED')
                     if body['operation'] != 'REJECT': body.pop('reason', None)
                     reason = body.get('reason')

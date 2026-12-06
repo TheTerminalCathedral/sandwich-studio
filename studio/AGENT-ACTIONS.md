@@ -125,6 +125,9 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `workorder.read_result` | A submitted result file: text, or the path of an image. | id*, path* |
 | `workorder.show` | One work order. | id* |
 | `workorder.task` | The same text as COPY CODEX TASK, or why there is none. | id* |
+| `production.state` | The current production pointer: every book page (page map rows and numbered project pages) with its page id, stage, approval, artwork, work orders and runs, compiled from the records now and bound by one hash. Writes nothing. | - |
+| `production.preflight` | Check target pages for one kind of work order, all of them, never stopping at the first problem: blockers and warnings per page, and for a ready page its closure (exactly what the work order would be bound to). pages: book numbers such as 4-8 or 4,6 (for COMPOSITION_PROPOSAL and PAGE_ARTWORK_FROM_DIRECTION; empty: the next page), or page ids. Writes nothing. | operation*, pages, cast, reference_limit, note, region, repair_source |
+| `pages.numbering` | The book number of every page, and the numbering epochs the HUMAN confirmed: the crosswalk between numberings. | - |
 
 **PREVIEW**
 
@@ -190,16 +193,19 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result. See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region |
+| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region, repair_source |
 | `workorder.start` | Start a HUMAN-authorized work order. | id* |
 | `workorder.submit` | Submit the result file or folder (write it to cache/agent-results/<id>/ in the project first). | id*, result* |
 | `workorder.validate` | Let the product check the submitted result. | id* |
+| `workorder.prepare_batch` | Prepare one work order per ready page of a preflight (see production.preflight), up to the open limit. Each is prepared, not authorized: then decision.request kind=WORK_ORDER_AUTHORIZE for each, or the HUMAN authorizes them under Work orders. | operation*, pages, cast, reference_limit, note, language |
 
 **REQUEST_HUMAN_DECISION**
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, note |
+| `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, proposal, note |
+| `pages.insert` | Propose inserting a new book page at a number: the pages from it on move one on, and an id is reserved for the new page. Files decision PAGE_NUMBERING; only the HUMAN confirms it. numbered_documents: appointed page maps or direction packs (comma-separated) already written for the new numbering. | at*, reason*, numbered_documents, note |
+| `pages.renumber` | Propose other book numbers for pages (PAGE_004=5,PAGE_005=4). Files decision PAGE_NUMBERING; only the HUMAN confirms it. Pages keep their ids. | numbers*, reason*, numbered_documents, note |
 
 
 ## Every Studio action and how Codex reaches it
@@ -235,7 +241,10 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Pages | production runs: the tries at a page with their art, receipts, work orders, QA and reviews (`docs/RUNS.md`); keep earlier runs as read-only history | `run.list`, `run.show`, `run.create`, `run.add_attempt`, `run.import_check`, `run.import` | agent (read only for both); an imported HUMAN approval is evidence, not a decision |
 | Pages | the next page: what Codex draws a book page from (appointed page map row, appointed page direction section, previous page, approved composition), a composition proposal and an image work order for it, and the page made from the accepted working art (`docs/PAGE-PREPARATION.md`) | `page.prepare_next`, `direction.list`, `workorder.prepare operation=COMPOSITION_PROPOSAL`, `workorder.prepare operation=PAGE_ARTWORK_FROM_DIRECTION`, `page.add work_order=` | both; only the HUMAN appoints the map and the direction, and authorizes and accepts the work orders (accepting a composition approves it; accepting the image accepts the working art) |
 | History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
-| Work orders | Prepare, with result language; for image work orders the cast, the reference limit and a repair region (`docs/IMAGE-METHOD.md`) | `workorder.prepare` | both |
+| Work orders | Prepare, with result language; for image work orders the cast, the reference limit, a repair region and its repair source (`docs/IMAGE-METHOD.md`) | `workorder.prepare` | both |
+| Production | the state of every book page; Check pages (the batch preflight, with each ready page's closure); Prepare work orders for the ready pages (`docs/PRODUCTION-STATE.md`) | `production.state`, `production.preflight`, `workorder.prepare_batch` | both; each work order still needs the HUMAN's authorization |
+| Production | Runs of a page, Book numbering (`docs/PAGE-NUMBERING.md`) | `run.list`, `run.show`, `pages.numbering` | both (read only) |
+| Production | insert a book page, renumber pages | `pages.insert`, `pages.renumber` (they file `decision.request` kind=PAGE_NUMBERING) | HUMAN confirms; agent asks |
 | Work orders | region proposals for a page (`PAGE_REGION_PROPOSAL`): the regions the HUMAN accepted go into the lettering as a new draft revision | `workorder.prepare operation=PAGE_REGION_PROPOSAL`, `regions.apply` | agent applies after the HUMAN accepted |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
 | Work orders | Mark reviewed, Authorize, Accept, Reject | `decision.request` | HUMAN decides; agent asks |

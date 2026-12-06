@@ -118,7 +118,8 @@ makes the new page from the working art the HUMAN accepted.
 
 - The Studio does not read the direction's meaning: it finds the page's section by its heading and passes it on.
   Whether the drawing follows it is for the HUMAN to judge when accepting.
-- Batch preparation of several pages comes later.
+- Several pages are checked and prepared at once with the batch preflight (`docs/PRODUCTION-STATE.md`). Book numbers
+  follow the HUMAN's numbering (`docs/PAGE-NUMBERING.md`).
 - The Studio checks a composition's shape (its boxes and their number), not whether the artwork follows it. The panel
   boxes are scaled from the sketch; a page whose artwork has other proportions than the sketch gets stretched boxes,
   which the HUMAN adjusts in the editor. A box that would be under 40 pixels on the artwork is made 40 pixels.

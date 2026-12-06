@@ -705,10 +705,10 @@ def _wr(c, id, path):
     f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
 
 
-@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result. See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text')
-def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None):
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text')
+def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None):
     need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
-    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region)
+    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source)
 
 
 @op('workorder.start', RUN, 'Start a HUMAN-authorized work order.', id='text*')
@@ -726,6 +726,51 @@ def _wsu(c, id, result):
 def _wv(c, id): return orders(c).validate(id)
 
 
+# ---- production state, batch preflight and book page numbering (docs/PRODUCTION-STATE.md, docs/PAGE-NUMBERING.md) -----------------------------
+@op('production.state', READ, 'The current production pointer: every book page (page map rows and numbered project pages) with its page id, stage, approval, artwork, work orders and runs, compiled from the records now and bound by one hash. Writes nothing.', ['Production'])
+def _pstate(c):
+    from . import preflight
+    return preflight.state(c.w)
+
+
+@op('production.preflight', READ, 'Check target pages for one kind of work order, all of them, never stopping at the first problem: blockers and warnings per page, and for a ready page its closure (exactly what the work order would be bound to). pages: book numbers such as 4-8 or 4,6 (for COMPOSITION_PROPOSAL and PAGE_ARTWORK_FROM_DIRECTION; empty: the next page), or page ids. Writes nothing.', ['Production: Check pages'],
+    operation='text*', pages='text', cast='text', reference_limit='int', note='text', region='text', repair_source='text')
+def _pflight(c, operation, pages=None, cast=None, reference_limit=None, note=None, region=None, repair_source=None):
+    from . import preflight
+    return preflight.preflight(c.w, operation, pages, cast, reference_limit, note, region, repair_source)
+
+
+@op('workorder.prepare_batch', RUN, 'Prepare one work order per ready page of a preflight (see production.preflight), up to the open limit. Each is prepared, not authorized: then decision.request kind=WORK_ORDER_AUTHORIZE for each, or the HUMAN authorizes them under Work orders.', ['Production: Prepare work orders for the ready pages'],
+    operation='text*', pages='text', cast='text', reference_limit='int', note='text', language='text')
+def _wbatch(c, operation, pages=None, cast=None, reference_limit=None, note=None, language=None):
+    from . import preflight
+    return preflight.prepare_batch(c.w, operation, pages, cast, reference_limit, note, language, actor='AGENT_ACTION')
+
+
+@op('pages.numbering', READ, 'The book number of every page, and the numbering epochs the HUMAN confirmed: the crosswalk between numberings.', ['Production: Book numbering'])
+def _pnum(c):
+    from . import numbering
+    return numbering.show(c.w)
+
+
+def _numbering_request(c, note, **k):
+    from . import numbering
+    r = numbering.propose(c.w, actor='AGENT', **k); s = dec(c).create('PAGE_NUMBERING', {'proposal': r['proposal_sha256']}, 'AGENT', note); q = s['request']
+    return {'proposal': r['proposal_sha256'], 'changes': r['changes'], 'reserved': r['reserved'], 'decision': q['id'], 'state': s['state'], 'link': c.studio.url() + '#decision=' + q['id'] if c.studio else None,
+            'tell_the_human': 'Open the link (or the Studio) and answer under "Decisions". Only you can confirm a new numbering; nothing is renumbered until then. Pages keep their ids.'}
+
+
+def _docs_list(v): return [x.strip() for x in v.split(',') if x.strip()] if v else None
+
+
+@op('pages.insert', REQUEST, 'Propose inserting a new book page at a number: the pages from it on move one on, and an id is reserved for the new page. Files decision PAGE_NUMBERING; only the HUMAN confirms it. numbered_documents: appointed page maps or direction packs (comma-separated) already written for the new numbering.', ['Confirm numbering'], at='int*', reason='text*', numbered_documents='text', note='text')
+def _pins(c, at, reason, numbered_documents=None, note=None): return _numbering_request(c, note, insert_at=at, reason=reason, numbered_documents=_docs_list(numbered_documents))
+
+
+@op('pages.renumber', REQUEST, 'Propose other book numbers for pages (PAGE_004=5,PAGE_005=4). Files decision PAGE_NUMBERING; only the HUMAN confirms it. Pages keep their ids.', ['Confirm numbering'], numbers='text*', reason='text*', numbered_documents='text', note='text')
+def _pren(c, numbers, reason, numbered_documents=None, note=None): return _numbering_request(c, note, numbers_text=numbers, reason=reason, numbered_documents=_docs_list(numbered_documents))
+
+
 # ---- HUMAN decisions: an agent asks -----------------------------------------------------------------------------------------------------
 def dec(c):
     from . import decisions
@@ -733,11 +778,11 @@ def dec(c):
 
 
 @op('decision.kinds', READ, 'What can be asked, and the arguments each kind needs.')
-def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id']}
+def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id'], 'PAGE_NUMBERING': ['proposal']}
 
 
 @op('decision.request', REQUEST, 'Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop.',
-    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', note='text')
+    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version', 'Confirm numbering'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', proposal='text', note='text')
 def _dr(c, kind, note=None, **args):
     s = dec(c).create(kind, args, 'AGENT', note); r = s['request']
     return {'id': r['id'], 'state': s['state'], 'question': r['question'], 'about': r['facts'], 'link': c.studio.url() + '#decision=' + r['id'] if c.studio else None,

@@ -112,11 +112,10 @@ def book_number(page_id):
 
 
 def _pages_by_number(w):
-    out = {}
-    for p in w.page_ids():
-        n = book_number(p)
-        if n is not None: out.setdefault(n, []).append(p)
-    return out
+    """{book number: [page ids]}: the HUMAN's numbering epoch, else the number at the end of each page id; with the ids
+    an insertion reserved for pages not yet made (docs/PAGE-NUMBERING.md)."""
+    from . import numbering
+    return numbering.by_number(w)
 
 
 def _page_id(w, n, by_number):
@@ -140,10 +139,12 @@ def prepare(w, book_page=None, with_composition=True):
     by_number = _pages_by_number(w)
     if book_page is None: book_page = max(by_number, default=0) + 1
     need(type(book_page) is int and 1 <= book_page <= 9999, 'BOOK_PAGE_INVALID: a page number from 1')
-    store = dm.Store(w.root); blockers, warnings = [], []
+    from . import numbering
+    store = dm.Store(w.root); blockers, warnings = [], []; epoch = numbering.current(w); moved = numbering.moved(epoch)
     page_id = _page_id(w, book_page, by_number)
-    if len(by_number.get(book_page, [])) > 1: blockers.append(f"BOOK_PAGE_NUMBER_TWICE: {', '.join(by_number[book_page])} all end in {book_page}")
-    exists = page_id in w.config['pages']
+    if len(by_number.get(book_page, [])) > 1: blockers.append(f"BOOK_PAGE_NUMBER_TWICE: {', '.join(by_number[book_page])} are all book page {book_page}")
+    exists = page_id in w.config['pages'] and book_page in by_number
+    if page_id in w.config['pages'] and not exists: blockers.append(f'PAGE_ID_TAKEN: {page_id} is book page {numbering.numbers(w).get(page_id)} now; a new page {book_page} is made by inserting it (pages.insert, docs/PAGE-NUMBERING.md)')
     if exists: warnings.append(f'PAGE_ALREADY_IN_PROJECT: {page_id}; an image work order for a new page is refused, a rework of it uses PAGE_REWORK')
 
     maps, _, bad_maps = _appointed(store, 'PAGE_MAP'); packs, _, bad_packs = _appointed(store, 'PAGE_DIRECTION'); page_map = None
@@ -153,6 +154,7 @@ def prepare(w, book_page=None, with_composition=True):
     elif len(maps) > 1: blockers.append('PAGE_MAP_AMBIGUOUS: ' + ', '.join(m['document'] for m in maps) + ' are all appointed; nothing chooses between them')
     else:
         m = maps[0]; page_map = {k: m[k] for k in ('document', 'version_id', 'label', 'content_sha256', 'path')}
+        if moved and numbering.earlier_document(w, epoch, m['document']): blockers.append(f"PAGE_MAP_FOR_EARLIER_NUMBERING: {m['document']} {m['label']} was appointed before the numbering of epoch {epoch['n']}; the HUMAN appoints a version for the new numbering")
         try:
             rows = dm.page_map(m['text'])['pages']; row = next((r for r in rows if r['page'] == book_page), None); page_map['row'] = row
             if row is None: blockers.append(f'PAGE_NOT_IN_PAGE_MAP: the appointed page map has {len(rows)} pages')
@@ -168,6 +170,7 @@ def prepare(w, book_page=None, with_composition=True):
     elif len(hits) > 1: blockers.append('DIRECTION_AMBIGUOUS: ' + ', '.join(h[0]['document'] for h in hits) + f' all direct page {book_page}; nothing chooses between them')
     else:
         d, p = hits[0]; common, section, scene = p['common'], p['pages'][book_page], p['scenes'].get(book_page, '')
+        if book_page in moved and numbering.earlier_document(w, epoch, d['document']): blockers.append(f"DIRECTION_FOR_EARLIER_NUMBERING: {d['document']} {d['label']} was appointed before the numbering of epoch {epoch['n']}, and page {book_page} has moved; the HUMAN appoints a version for the new numbering")
         if len(section.encode()) > MAX_EXCERPT or len(scene.encode()) > MAX_EXCERPT or len(common.encode()) > MAX_EXCERPT * 4: blockers.append(f"DIRECTION_SECTION_TOO_LARGE: {d['document']}: a page section and its scene context are each at most {MAX_EXCERPT // 1024} KB, the common part {MAX_EXCERPT * 4 // 1024} KB")
         direction = {k: d[k] for k in ('document', 'version_id', 'label', 'content_sha256', 'path')} | {'section_sha256': ic.sha(section.encode()), 'common_sha256': ic.sha(common.encode())}
         if scene: direction['scene_sha256'] = ic.sha(scene.encode())  # only when there is one: a pack without scenes keeps its preparation hash
@@ -176,13 +179,14 @@ def prepare(w, book_page=None, with_composition=True):
 
     previous = None
     if book_page > 1:
-        prev = by_number.get(book_page - 1, [])
+        prev = [q for q in by_number.get(book_page - 1, []) if q in w.config['pages']]  # a reserved id is no page yet
         if len(prev) != 1: warnings.append(f'NO_PREVIOUS_PAGE: no single project page for page {book_page - 1}; continuity is not carried')
         else:
             previous = _previous(w, prev[0])
             if previous['approval'] != 'HUMAN_REVIEW_APPROVED': warnings.append(f"PREVIOUS_PAGE_NOT_SELECTED: {prev[0]} is {previous['approval']}; its continuity is not approved")
     body = {'schema': SCHEMA, 'project_id': w.config['project_id'], 'book_page': book_page, 'page': page_id, 'page_in_project': exists,
-            'page_map': page_map, 'direction': direction, 'previous': previous, 'blockers': blockers, 'warnings': warnings}
+            'page_map': page_map, 'direction': direction, 'previous': previous, 'blockers': blockers, 'warnings': warnings,
+            **({'numbering': {'epoch': epoch['n'], 'epoch_sha256': epoch['epoch_sha256']}} if epoch else {})}  # only with an epoch: a project without one keeps its preparation hashes
     h = ws.digest(body); comp = None; earlier = []
     if with_composition:  # not part of the preparation: approving a composition changes no preparation
         from . import work_orders as wo

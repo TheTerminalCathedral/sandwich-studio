@@ -81,7 +81,7 @@ lists the page's panels and speaker targets in artwork pixels. Codex delivers on
 
 - Like every local record, the work order's journal is protected by checks, not by cryptography: a program running as
   the user that rewrites a whole journal consistently cannot be told apart from the HUMAN's own.
-- Repair-source selection is the page's current artwork when the work order is prepared; choosing an earlier attempt as
-  the source comes later.
+- A repair's target is always the page's current artwork. An earlier artwork of the page (or an ART file of a run
+  attempt) can be named as the repair source of a region (`docs/IMAGE-METHOD.md`).
 - A region is a rectangle; a region proposal names no masks or shapes.
-- Batch preflight is not part of this version (composition proposals and working-art acceptance: PAGE-PREPARATION.md).
+- Batch preflight and batch preparation: `docs/PRODUCTION-STATE.md`.
