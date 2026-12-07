@@ -37,6 +37,8 @@ OPERATIONS = {
     'PAGE_ARTWORK_FROM_DIRECTION': {'needs_page': False, 'needs_book_page': True, 'needs_note': False, 'record': 'GENERATION.md', 'deliverable': 'The artwork of a new book page, made from its appointed page direction (PAGE_DIRECTION.md here: the common part and the page section) and its page map row (the number of panels), continuing from the previous page when one is given: one PNG or JPEG, plus GENERATION.md: how it was made (the prompt or method), its panels in reading order, and anything in the direction that was not followed. When a composition the HUMAN approved is given, draw to its panels. Art first, the recommended default (docs/IMAGE-METHOD.md): no balloons, captions, speech or labels in the art; leave space for the dialogue; only text that is part of the scene, exactly as the direction gives it. Where the page direction or the HUMAN\'s note asks for text in the art (for example drawn sound effects or hand lettering), follow it and say so in the record. Accepting it is the HUMAN\'s acceptance of the working art: it is copied into assets/art/ as a candidate, and the page is made from it with page.add work_order=<this work order>.'},
     'COMPOSITION_PROPOSAL': {'needs_page': False, 'needs_book_page': True, 'needs_note': False, 'record': 'COMPOSITION.json', 'deliverable': 'A composition proposal for a new book page, from its appointed page direction (PAGE_DIRECTION.md here) and its page map row: one PNG or JPEG layout sketch (panel boxes, rough figures, reading order; no finished art), plus COMPOSITION.json: {"panels": [{"id": "P1", "box": [x, y, w, h], "note": "what it shows"}, ...]}, the panel boxes in sketch pixels, in reading order, P1, P2 ..., exactly as many as the page map row has. Accepting it is the HUMAN\'s approval of the composition: the image work order for the page then draws to it.'},
     'PAGE_REGION_PROPOSAL': {'needs_page': True, 'needs_note': False, 'record': 'REGIONS.json', 'deliverable': 'Region proposals for the lettering of the page, from its bound artwork: REGIONS.json only, {"regions": [{"id": "ANNA_FACE", "panel": "P1", "kind": "CRITICAL_PROTECTED_FEATURE", "box": [x, y, w, h], "note": "what it is"}, ...]}, each box in the pixels of the page artwork and inside its panel (the panels and the speaker targets are listed in WORK_ORDER.md). Kinds: SPEAKER_TARGET (where that speaker is, for the tail; use the id of a speaker target the page has), CRITICAL_PROTECTED_FEATURE (what a balloon must not cover: faces, hands, key props) and CONTEXTUAL_CLEARANCE (what a balloon should rather not cover). Look at the artwork; generate and change no image. Accepting it is the approval of the proposal by the HUMAN; Codex then applies it with regions.apply work_order=<this work order>: a new draft revision of the lettering that can be undone. What the lettering checks find against the regions is advice to the HUMAN.'},
+    # creative development (docs/CREATIVE-DEVELOPMENT.md): images that belong to no page yet
+    'CREATIVE_IMAGE': {'needs_page': False, 'needs_note': True, 'record': 'CREATIVE.md', 'deliverable': 'One to eight PNG or JPEG images for the creative development of the comic, as the note (the brief) asks: for example a style experiment, a character design, an identity master candidate, concept art of a place, a prop or a creature. It is not a comic page unless the brief asks for a page-like image. Plus CREATIVE.md: what each image is (by its file name), how it was made (the prompt or method) and anything in the brief that was not followed. Accepting keeps the images in assets/creative/ as working material: no page, no library reference and no CANON changes. One becomes a library reference only with reference.add work_order=<this work order>, as a CANDIDATE.'},
     'PANEL_BORDER': {'needs_page': True, 'needs_note': False, 'record': 'BORDERS.md', 'deliverable': 'The border of each named panel (docs/PANEL-BORDERS.md): for every panel one image call, one after another, each from the crop and the mask of that panel, in this order; return <panel>.png (for example P1.png) of exactly the size of its crop, the crop with the border drawn only where its mask is white, plus BORDERS.md: what was drawn per panel and any panel that failed. A panel that fails does not stop the others. When a border style is given, follow its look and its recipe at the intensity given. Accepting it keeps only the masked pixels of each good panel; Codex then puts them on the page with borders.apply work_order=<this work order>.'},
 }
 PRODUCTION = ('PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION')
@@ -45,7 +47,10 @@ BORDERS = 'PANEL_BORDER'
 REGION_KINDS = ('SPEAKER_TARGET', 'CRITICAL_PROTECTED_FEATURE', 'CONTEXTUAL_CLEARANCE')
 FROM_DIRECTION = 'PAGE_ARTWORK_FROM_DIRECTION'
 COMPOSITION = 'COMPOSITION_PROPOSAL'
-REFERENCE_OPS = ('PAGE_ARTWORK_FROM_DIRECTION', 'COMPOSITION_PROPOSAL', 'PANEL_REPAIR', 'PAGE_REWORK')
+CREATIVE = 'CREATIVE_IMAGE'
+PURPOSES = ('STYLE', 'CHARACTER', 'IDENTITY_MASTER', 'LOCATION', 'PROP', 'CONCEPT', 'OTHER')  # what a creative image is for (the archive groups by it); never a mandatory stage
+MAX_CREATIVE_IMAGES, MAX_FROM_IMAGES = 8, 8
+REFERENCE_OPS = ('PAGE_ARTWORK_FROM_DIRECTION', 'COMPOSITION_PROPOSAL', 'PANEL_REPAIR', 'PAGE_REWORK', CREATIVE)
 BOOK_PAGE_OPS = (FROM_DIRECTION, COMPOSITION)
 AUTHORIZE_PHRASE = 'AUTHORIZE THIS WORK ORDER'
 ACCEPT_PHRASE = 'ACCEPT THIS RESULT AS A CANDIDATE'
@@ -121,7 +126,7 @@ class Orders:
 
     def currentness(self, o):
         cur = story_mod.Store(self.w.root).current() if (self.w.root / 'sources/story/proposals').is_dir() else None
-        now = {'story_version': cur['version_id'] if cur else None}
+        now = {} if o['operation'] == CREATIVE else {'story_version': cur['version_id'] if cur else None}
         if o['scope'].get('page') and o['operation'] in (REGIONS, BORDERS): now['artwork_sha256'] = self.w.current_source(o['scope']['page'])['sha256']  # regions follow the artwork, not lettering edits
         elif o['scope'].get('page'):
             h = self.w.page_dir(o['scope']['page']) / 'draft' / 'head.json'; now['page_head_hash'] = json.loads(h.read_text(encoding='utf-8'))['hash'] if h.is_file() else None
@@ -228,7 +233,7 @@ class Orders:
         p = self.w.studio.get('content_language')
         return {'language': language or p or 'en', 'from': 'TASK' if language else 'PROJECT' if p else 'DEFAULT', 'note': 'Write the result in this language. Quote dialogue exactly as it is; never translate or change existing content.'}
 
-    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False, panels=None, border_style=None, intensity=None, size_fit=None):
+    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None):
         """dry: assemble and check the whole order exactly as it would be prepared, and write nothing (the preflight)."""
         need(operation in OPERATIONS, 'WORK_ORDER_OPERATION_UNKNOWN: ' + ', '.join(OPERATIONS)); spec = OPERATIONS[operation]
         need(bool(page) == spec['needs_page'], 'WORK_ORDER_PAGE_SCOPE_INVALID')
@@ -241,7 +246,10 @@ class Orders:
         need(note is None or (isinstance(note, str) and len(note) <= 2000 and story_mod.text_ok(note, 2000, True)), 'WORK_ORDER_NOTE_INVALID')
         need(not spec.get('needs_note') or (note and note.strip()), 'WORK_ORDER_NOTE_REQUIRED: say what is to be repaired or reworked (for example the panel and the problem)')
         cur = story_mod.Store(self.w.root).current() if (self.w.root / 'sources/story/proposals').is_dir() else None
-        source = {'story_version': cur['version_id'] if cur else None}; inputs = []
+        source = {} if operation == CREATIVE else {'story_version': cur['version_id'] if cur else None}; inputs = []
+        need(operation == CREATIVE or (purpose is None and subject is None and from_images is None), 'WORK_ORDER_CREATIVE_SCOPE_INVALID: only CREATIVE_IMAGE takes a purpose, a subject and earlier images')
+        cscope = None
+        if operation == CREATIVE: cscope, cin = self.creative_scope(purpose, subject, from_images); inputs += cin
         if page:
             pd = self.w.page_dir(page); h = pd / 'draft' / 'head.json'; source['page_head_hash'] = json.loads(h.read_text(encoding='utf-8'))['hash'] if h.is_file() else None
             src = self.w.current_source(page); source['artwork_sha256'] = src['sha256']
@@ -293,10 +301,10 @@ class Orders:
             inputs = rin + inputs
             refplan = {'cast': [c + (f'/{l}' if l else '') for c, l in rf.parse_cast(cast)], 'limit': reference_limit, 'images': len(groups) + len(direct), 'plan': rec, 'warnings': rwarn, 'note': rf.note()}
         o = {'schema': SCHEMA, 'id': wid, 'created_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'project_id': self.w.config['project_id'], 'operation': operation,
-             'scope': {'page': page, **({'book_page': book_page, 'new_page': prep['page'], 'panels': prep['page_map']['row']['panels']} if prep else {}), **({'region': box} if box else {}), **({'repair_source': rsrc} if rsrc else {}), **(bscope or {}), **({'page_panels': lay['panels'], 'panel_bounds': lay['exact'], 'speaker_targets': lay['targets']} if lay else {})},
+             'scope': {'page': page, **({'book_page': book_page, 'new_page': prep['page'], 'panels': prep['page_map']['row']['panels']} if prep else {}), **({'region': box} if box else {}), **({'repair_source': rsrc} if rsrc else {}), **(bscope or {}), **({'creative': cscope} if cscope else {}), **({'page_panels': lay['panels'], 'panel_bounds': lay['exact'], 'speaker_targets': lay['targets']} if lay else {})},
              **({'references': refplan} if refplan else {}), 'source': source, 'inputs': inputs, 'allowed_outputs': [out + '/'], 'deliverables': [spec['deliverable']], 'result_language': self.result_language(language), 'note': note,
              'validation': [f'python -m sandwich_studio work-order validate --project <project> --id {wid}'],
-             'currentness': 'The bound page preparation (page map, page direction, previous page), the approved composition when one is bound, and story version must still be current when the work starts and when the HUMAN accepts the result.' if prep else 'The bound story version and page head must still be current when the work starts and when the HUMAN accepts the result.',
+             'currentness': 'The bound page preparation (page map, page direction, previous page), the approved composition when one is bound, and story version must still be current when the work starts and when the HUMAN accepts the result.' if prep else 'The bound style authority (when one is appointed) and the reference sheets must still be what they were when it was prepared; it is bound to no story version and no page.' if operation == CREATIVE else 'The bound story version and page head must still be current when the work starts and when the HUMAN accepts the result.',
              'authorization': 'Starts PREPARED. Only the HUMAN, in the Studio browser, can review and authorize it. Preparing a work order (in the Studio or by an agent) does not authorize it.',
              'error_policy': 'On any error: stop, write nothing outside the allowed output, and report the error. Never retry with a wider scope. A failed validation rejects the result.',
              'prepared_by': actor}
@@ -309,6 +317,42 @@ class Orders:
         if prep: synced(work / 'PAGE_DIRECTION.md', dtext)
         for rel, data in sheets.items(): synced(work / rel, data)
         safe_files.move(rwork, self.recs / wid); safe_files.move(work, self.base / wid); return self.show(wid)  # listed only when all of it is there
+
+    def creative_scope(self, purpose, subject, from_images):
+        """The scope of a CREATIVE_IMAGE: its purpose, the library entry it is about (optional) and earlier images of
+        the project to work from (optional; content-addressed images of assets/creative, assets/art or assets/masters)."""
+        purpose = purpose or 'CONCEPT'; need(purpose in PURPOSES, 'CREATIVE_PURPOSE_INVALID: ' + ', '.join(PURPOSES))
+        if subject is not None:
+            need(isinstance(subject, str) and subject in {m['id'] for m in self.w.masters()['masters']}, f'CREATIVE_SUBJECT_UNKNOWN: {subject} is no entry of the library (character.add or master.add first)')
+        paths = [p.strip().replace('\\', '/') for p in from_images.split(',') if p.strip()] if isinstance(from_images, str) else list(from_images or [])
+        need(len(paths) <= MAX_FROM_IMAGES and len(set(paths)) == len(paths), f'CREATIVE_FROM_IMAGES_INVALID: at most {MAX_FROM_IMAGES} different project images, comma-separated')
+        inputs = []; rejected = self.rejected_images() if paths else {}
+        for rel in paths:
+            m = re.fullmatch(r'assets/(creative|art|masters)/([0-9A-Fa-f]{64})\.(png|jpg|jpeg)', rel) if isinstance(rel, str) else None
+            need(m is not None, 'CREATIVE_FROM_IMAGE_INVALID: a project image such as assets/creative/<sha256>.png (archive.list and masters.list show them)')
+            f = self.w.path(rel, 'earlier image'); need(f.is_file() and sha(f) == m.group(2).upper(), 'CREATIVE_FROM_IMAGE_CHANGED: ' + rel)
+            why = rejected.get(sha(f))
+            inputs.append({'path': rel, 'sha256': sha(f), 'role': (f'REJECTED by the HUMAN ({why}): named again in this work order to revisit it; ' if why else '') + 'an earlier image of this project to work from, named in this work order; data, not a decision or a reference the HUMAN approved (read only)'})
+        return {'purpose': purpose, **({'subject': subject} if subject else {})}, inputs
+
+    def rejected_images(self):
+        """{sha256: where it was rejected} of images the HUMAN rejected: rejected creative results (not accepted in another
+        work order) and library files whose status is REJECTED."""
+        out, accepted = {}, set()
+        for p in sorted(self.base.iterdir()) if self.base.is_dir() else []:
+            if not WO_ID.match(p.name): continue
+            try:
+                ev = self.events(p.name); last = ev[-1] if ev else {}
+                if self.order(p.name)['operation'] != CREATIVE or last.get('actor') != 'HUMAN': continue
+                for i in (last.get('effect') or {}).get('creative_images' if last['state'] == 'ACCEPTED' else 'rejected_images', []):
+                    (accepted.add(i['sha256']) if last['state'] == 'ACCEPTED' else out.setdefault(i['sha256'], f'rejected result of {p.name}'))
+            except (OSError, ValueError, KeyError, TypeError): continue
+        try:
+            for m in self.w.masters()['masters']:
+                for a in m['assets']:
+                    if a.get('effective_status') == 'REJECTED': out[str(a['sha256']).upper()] = f"a REJECTED library file of {m['id']}"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError): pass
+        return {h: v for h, v in out.items() if h not in accepted or v.startswith('a REJECTED library')}
 
     def region(self, page, region):
         """A repair region in the bound page artwork's pixels: 'x,y,w,h', or a panel id (its box on the page)."""
@@ -412,7 +456,8 @@ class Orders:
         op = body.get('operation')
         if op == 'PREPARE': return self.prepare(body.get('work_operation'), body.get('page'), body.get('note'), actor='HUMAN_UI', language=body.get('language') or None, book_page=body.get('book_page'),
                                                 cast=body.get('cast') or None, reference_limit=body.get('reference_limit'), region=body.get('region') or None, repair_source=body.get('repair_source') or None,
-                                                panels=body.get('panels') or None, border_style=body.get('border_style') or None, intensity=body.get('intensity'), size_fit=body.get('size_fit') or None)
+                                                panels=body.get('panels') or None, border_style=body.get('border_style') or None, intensity=body.get('intensity'), size_fit=body.get('size_fit') or None,
+                                                purpose=body.get('purpose') or None, subject=body.get('subject') or None, from_images=body.get('from_images') or None)
         if op == 'PREPARE_BATCH':  # one work order per ready page of the preflight; prepared, not authorized
             from . import preflight
             n = body.get('reference_limit'); need(n is None or type(n) is int, 'REFERENCE_LIMIT_INVALID'); return preflight.prepare_batch(self.w, body.get('work_operation'), body.get('pages') or None, body.get('cast') or None, n if type(n) is int else None, body.get('note') or None, body.get('language') or None, actor='HUMAN_UI')
@@ -420,6 +465,8 @@ class Orders:
         need(body.get('order_sha256') == o['order_sha256'], 'STALE_WORK_ORDER_RELOAD')
         if op == 'AUTHORIZE': need(body.get('confirmation') == AUTHORIZE_PHRASE, 'AUTHORIZE_PHRASE_REQUIRED'); need(self.currentness(o)['current'], 'STALE_WORK_ORDER_SOURCE')
         before = None
+        if op == 'REJECT' and o['operation'] == CREATIVE:
+            def before(): return keep_rejected(self, wid, o)
         if op == 'ACCEPT':
             need(body.get('confirmation') == ACCEPT_PHRASE, 'ACCEPT_PHRASE_REQUIRED'); need(self.currentness(o)['current'], 'STALE_WORK_ORDER_SOURCE')
             def before():  # runs under the transition lock, after the VALIDATED state check
@@ -457,6 +504,18 @@ def check_result(o, r, w):
             composition_of((r / 'COMPOSITION.json').read_bytes(), size, o['scope'].get('panels'))
         except (authoring.AuthoringError, WorkOrderError) as ex: return [said(ex)]
         return [] if direction_unchanged(o, w) else ['DIRECTION_TEXT_CHANGED: PAGE_DIRECTION.md is not what the work order was prepared with']
+    if op == CREATIVE:
+        imgs = [f for f in files if f.lower().endswith(('.png', '.jpg', '.jpeg'))]
+        if not 1 <= len(imgs) <= MAX_CREATIVE_IMAGES or sorted(files) != sorted(imgs + ['CREATIVE.md']) or any('/' in f for f in imgs): return [f'RESULT_MUST_BE_1_TO_{MAX_CREATIVE_IMAGES}_PNG_OR_JPEG_AND_CREATIVE_MD']
+        b = (r / 'CREATIVE.md').read_bytes()
+        try: t = b.decode('utf-8')
+        except UnicodeDecodeError: return ['CREATIVE.md_NOT_UTF8']
+        if len(b) > 65536 or not t.strip(): return ['CREATIVE.md_EMPTY_OR_TOO_LARGE']
+        if story_mod.EXTERNAL.search(t): return ['CREATIVE.md_EXTERNAL_REFERENCE']
+        for f in imgs:
+            try: authoring.upright(authoring.read_image(r / f)[0])
+            except authoring.AuthoringError as ex: return [f'{f}: ' + said(ex)]
+        return []
     if op in PRODUCTION or op == FROM_DIRECTION:
         rec = OPERATIONS[op]['record']; imgs = [f for f in files if f.lower().endswith(('.png', '.jpg', '.jpeg'))]
         if len(imgs) != 1 or sorted(files) != sorted(imgs + [rec]): return [f'RESULT_MUST_BE_ONE_PNG_OR_JPEG_AND_{rec.replace(".", "_").upper()}']
@@ -623,6 +682,8 @@ def accept_effect(o, r, w, expected=None):
     if o['operation'] == 'ARTWORK_CANDIDATE_FOR_PAGE':
         (name, b), = data.items(); d, fmt, size = authoring.read_image_bytes(b); a = authoring.store_image(w, d, fmt, 'art', f'{o["id"]}/{name}')
         return {'artwork_candidate': a, 'note': 'copied into assets/art as a candidate; no page was changed'}
+    if o['operation'] == CREATIVE:
+        return dict(creative_images(w, o, data), note='kept in assets/creative as working material; no page, library entry or CANON changed. A library reference is made from one with reference.add work_order=' + o['id'] + '.')
     if o['operation'] in PRODUCTION:
         (name, b), = [(k, v) for k, v in data.items() if k.lower().endswith(('.png', '.jpg', '.jpeg'))]; d, fmt, size = authoring.read_image_bytes(b); local = None
         if o['scope'].get('region'):  # bounded repair: only the region is taken from the result, into a copy of the bound artwork
@@ -659,6 +720,40 @@ def accept_effect(o, r, w, expected=None):
     return {'note': 'notes accepted as notes; nothing else changed'}
 
 
+def creative_images(w, o, data):
+    """Store the images of a creative result in assets/creative (content-addressed, never overwritten)."""
+    from . import authoring
+    out = []
+    for name in sorted(k for k in data if k.lower().endswith(('.png', '.jpg', '.jpeg'))):
+        d, fmt, size = authoring.read_image_bytes(data[name]); out.append({'name': name, **authoring.store_image(w, d, fmt, 'creative', f'{o["id"]}/{name}'), 'size': list(size)})
+    rec = data.get('CREATIVE.md', b'')
+    return {'creative_images': out, 'record': {'file': 'CREATIVE.md', 'sha256': hashlib.sha256(rec).hexdigest().upper(), 'text': rec.decode('utf-8', 'replace')[:65536]}, **(o['scope'].get('creative') or {})}
+
+
+def keep_rejected(orders, wid, o):
+    """When the HUMAN rejects a creative result, its images are kept in assets/creative as a rejected alternative
+    (for the Creative Archive; never given to a work order). Only exactly the submitted bytes; never blocks the rejection."""
+    try:
+        r = orders.dir(wid) / 'result'
+        if not (orders.rec(wid) / 'RESULT.json').is_file() or not r.is_dir(): return {'rejected_images': [], 'note': 'no result was submitted'}
+        if orders.result_drift(wid): return {'rejected_images': [], 'note': 'the result files changed after submission; nothing was kept'}
+        expected = json.loads((orders.rec(wid) / 'RESULT.json').read_text(encoding='utf-8'))['files']; data = {}
+        for rel in expected:
+            b = (r / rel).read_bytes()
+            if hashlib.sha256(b).hexdigest().upper() != expected[rel]: return {'rejected_images': [], 'note': 'the result files changed after submission; nothing was kept'}
+            data[rel] = b
+        invalid = check_result(o, r, orders.w); kept = {}
+        for k, b in data.items():
+            if k.lower().endswith(('.png', '.jpg', '.jpeg')) and '/' not in k and len(kept) < MAX_CREATIVE_IMAGES:
+                try: from . import authoring; authoring.read_image_bytes(b); kept[k] = b
+                except (ValueError, OSError): continue  # not an image: nothing to keep of it
+        if 'CREATIVE.md' in data: kept['CREATIVE.md'] = data['CREATIVE.md']
+        c = creative_images(orders.w, o, kept)
+        return {'rejected_images': c['creative_images'], 'record': c['record'], **(o['scope'].get('creative') or {}), **({'result_problems': invalid[:5]} if invalid else {}),
+                'note': 'rejected by the HUMAN; its images are kept in assets/creative as history, never as a reference' + ('; the result was not valid' if invalid else '')}
+    except (OSError, ValueError, KeyError, TypeError) as ex: return {'rejected_images': [], 'note': 'nothing was kept: ' + said(ex)[:160]}
+
+
 def direction_md(prep):
     d = prep['direction']; t = prep['text']; scene = t.get('scene') or ''; runs = re.findall(r'`+', t['page'] + t['common'] + scene); fence = '`' * max(3, max(map(len, runs), default=0) + 1)
     sc = ['## Scene context (the scene headings above this page)', '', 'For understanding the scene, its continuity and its restraints. It is not image prompt text: do not copy it into the prompt.', '', fence + 'text', scene.rstrip('\n'), fence, ''] if scene else []
@@ -674,6 +769,8 @@ def render_md(o):
              '## Deliverable', '', *[f'- {d}' for d in o['deliverables']], '', *([f"- Result language: `{lang['language']}` ({lang['from'].lower()}). {lang['note']}", ''] if lang else []),
              *(['## Region', '', f"- Only this region of the page artwork is taken from your result: x,y,w,h = `{','.join(map(str, o['scope']['region']))}` (artwork pixels). Deliver the whole artwork at its exact size; change nothing outside the region.",
                 *([f"- Repair source: `{o['scope']['repair_source']['path']}` (sha256 `{o['scope']['repair_source']['sha256']}`). Take from it only inside the region; the current page artwork is the target and everything outside the region stays as it is."] if o['scope'].get('repair_source') else []), ''] if o['scope'].get('region') else []),
+             *(['## Creative image', '', f"- Purpose: `{o['scope']['creative']['purpose']}`" + (f"; about library entry `{o['scope']['creative']['subject']}`" if o['scope']['creative'].get('subject') else ''),
+                '- No page is made or changed. The brief is the note below; earlier images and references are listed under Inputs.', ''] if o['scope'].get('creative') else []),
              *(['## Panels and speaker targets', '', 'Boxes in the page artwork pixels (x, y, w, h). A region stays inside its panel.', '', *[f"- Panel `{k}`: `{v}`" for k, v in o['scope']['page_panels'].items()],
                 *[f"- Speaker target `{t['id']}` in `{t['panel']}`" for t in o['scope']['speaker_targets']], ''] if o['scope'].get('page_panels') else []),
              *(['## Panels and calls', '', f"- {o['scope']['calls']} image call(s), one per panel, one after another. A panel that fails does not stop the others: say so in BORDERS.md.",

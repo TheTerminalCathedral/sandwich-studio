@@ -17,6 +17,9 @@ Every one is bound to the page's artwork as it is when the work order is prepare
 result is one PNG or JPEG of exactly that artwork's pixel size, and a short UTF-8 text saying what was done. The
 product checks both (`workorder.validate`); anything else rejects the result.
 
+Images that belong to no page yet (style experiments, character designs, concept art) are `CREATIVE_IMAGE` work orders:
+`CREATIVE-DEVELOPMENT.md`.
+
 ## The flow
 
 1. **Prepare.** In the Studio (Work orders: operation, page, the note) or by the agent (`workorder.prepare operation=PANEL_REPAIR page=… note=…`).

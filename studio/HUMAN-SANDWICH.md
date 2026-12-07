@@ -72,7 +72,9 @@ available is marked.
    project's story source.
 6. **The Studio shows Story and Masters** (characters, and reference images Codex added from your files).
 7. **Artwork:** you supply your own image file; Codex imports it and makes the page from it with the planned
-   dialogue. *Image generation is not available in this beta.*
+   dialogue. Or Codex makes the artwork under an image work order you authorize (`docs/IMAGE-METHOD.md`). Before the
+   pages, Codex can also make style experiments, character designs and concept art under creative image work orders
+   (`docs/CREATIVE-DEVELOPMENT.md`).
 8. **You letter the page** in the editor: drag balloons and tails, then *Save checkpoint + preview*.
 9. **Optional Codex task**, for example review notes on the page: the Studio (or Codex) prepares a work order, you review and
    authorize it, then you ask Codex to carry it out (for example: "carry out work order WO-0001-…"), the product

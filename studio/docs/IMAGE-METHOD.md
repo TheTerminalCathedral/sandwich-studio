@@ -130,6 +130,22 @@ A repair is an image call too, and the most common one. What made repairs work:
 - Accepting a result is the HUMAN's decision in the Studio. A rejected result stays in the work order's history; an
   accepted one is a candidate until the page uses it, and the earlier artwork stays in the page's history.
 
+## Images outside pages
+
+Style experiments, character designs, identity master candidates and concept art are `CREATIVE_IMAGE` work orders
+(`CREATIVE-DEVELOPMENT.md`). The same method holds, with these differences:
+- **The brief is the direction.** Read the work order's note. Make what it asks, as many options as it asks for, up to
+  eight.
+- **Comparable options.** When options are to be compared, keep everything the same but the thing being explored: one
+  scene in several looks, one character in several designs.
+- **Inputs keep their roles.**
+  - An earlier image named in the work order is a starting point, not an approval.
+  - Identity files carry identity; a LOOK carries wardrobe.
+  - The appointed style authority is the look of the book. Follow it, unless the brief asks to explore away from it.
+- **No art-first rule.** These images are not lettered, but draw no labels or prompt text into them unless the brief
+  asks.
+- **Write `CREATIVE.md`:** what each image is, by its file name; how it was made; and what of the brief was not followed.
+
 ## Limits
 
 - The Studio does not look at the images: it binds them, plans the references and keeps the record. Whether a drawing

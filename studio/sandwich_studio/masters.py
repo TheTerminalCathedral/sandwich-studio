@@ -54,7 +54,7 @@ def add(m, cid, e):
 
 
 def _same(e):
-    a = e.get('authority')
+    e = {k: v for k, v in e.items() if k != 'origin'}; a = e.get('authority')  # where a file came from does not make it another entry
     return dict(e, authority={k: v for k, v in a.items() if k not in ('import_id', 'package_source')}) if isinstance(a, dict) else e
 
 

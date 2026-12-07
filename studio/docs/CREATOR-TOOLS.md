@@ -17,6 +17,9 @@ At the top of **Story** (agent `story.dashboard`):
 ideas. They are a `NOTE` document (`WORKING_IDEAS`): each idea is a new version, earlier versions are kept, and it is
 never appointed. Ideas direct nothing.
 
+The working ideas, every document version, the creative images and the HUMAN's decisions also appear in the Creative
+Archive under **History** (`CREATIVE-DEVELOPMENT.md`).
+
 ## What an appointment would change
 
 `document.impact document=… version_id=…`, also shown in the Decisions card of a document appointment, says what

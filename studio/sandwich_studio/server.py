@@ -441,6 +441,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, data, 'image/jpeg' if f.suffix.lower() in ('.jpg', '.jpeg') else 'image/png', sandbox=True)
             if p == '/api/history':  # read only: the historical evidence, verified again now
                 from . import history; return self.json(history.view(W.root))
+            if p == '/api/archive':  # read only: the Creative Archive, historical material (never creative authority)
+                from . import archive
+                return self.json(archive.view(W, q.get('category', [None])[0] or None, q.get('collection', [None])[0] or None, q.get('show_excluded', [''])[0] == '1'))
             if p == '/provider-asset':
                 if not PROV: raise ValueError('NO_PROVIDER')
                 f = Path(PROV.asset(q.get('key', [''])[0])); typ = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml'}.get(f.suffix.lower(), 'application/octet-stream')
@@ -522,7 +525,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json({'code': CONNECT['code'], 'message': connection.message(W, CONNECT['code'], continuing=True), **r})
             if self.path in ('/human/handoff-preview', '/human/handoff-create'):  # a context package for a new Layer 1 conversation; it changes nothing in the comic
                 from . import handoff
-                opts = {'story_text': body.get('story_text') is True, 'documents': body.get('documents') is True, 'previews': body.get('previews') is True}
+                opts = {'story_text': body.get('story_text') is True, 'documents': body.get('documents') is True, 'previews': body.get('previews') is True, **({'archive': body['archive']} if body.get('archive') else {})}
                 with LOCK:
                     if self.path.endswith('preview'): return self.json(handoff.preview(W.root, opts))
                     made = handoff.create(W.root, HOME_FOLDER(), opts); HANDOFFS[made['name']] = Path(made['path'])
@@ -584,8 +587,18 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in ('/human/idea', '/human/checkpoint'):  # the HUMAN adds an idea or records a checkpoint; neither decides anything
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
-                from . import creator
-                with LOCK: return self.json(creator.add_idea(W.root, body.get('text'), 'HUMAN') if self.path == '/human/idea' else creator.checkpoint(W.root, body.get('page'), body.get('label'), 'HUMAN'))
+                from . import authoring, creator
+                with LOCK, authoring.held(W.root): return self.json(creator.add_idea(W.root, body.get('text'), 'HUMAN') if self.path == '/human/idea' else creator.checkpoint(W.root, body.get('page'), body.get('label'), 'HUMAN'))
+            if self.path == '/human/archive':  # the HUMAN keeps, notes, curates or collects archive items, or switches automatic archiving; nothing is decided
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                from . import archive, authoring
+                op = body.get('operation')
+                with LOCK, authoring.held(W.root):  # this Studio already holds the project's writer lease
+                    if op == 'KEEP': return self.json(archive.keep(W.root, 'HUMAN', body.get('category'), body.get('title'), body.get('items') or None, summary=body.get('summary') or None, rationale=body.get('rationale') or None, rights=body.get('rights') or None))
+                    if op == 'SETTING': return self.json(archive.set_automatic(W.root, 'HUMAN', body.get('automatic')))
+                    if op in ('NOTE', 'EXCLUDE', 'INCLUDE', 'COLLECT', 'UNCOLLECT'): return self.json(archive.curate(W.root, 'HUMAN', op, body.get('target'), text=body.get('text') or None, collection=body.get('collection') or None))
+                raise ValueError('ARCHIVE_ACTION_UNKNOWN')
             if self.path == '/human/reference-ruling-request':  # the HUMAN asks to rule on a reference; it is answered under Decisions like every other
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: s = decisions_mod.Decisions(W, A).create('REFERENCE_RULING', {k: str(body.get(k) or '') for k in ('entity', 'sha256', 'role', 'ruling', 'reason')}, 'HUMAN')

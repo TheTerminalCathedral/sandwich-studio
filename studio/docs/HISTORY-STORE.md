@@ -9,6 +9,9 @@ visible and checkable next to the work.
 anything in the Studio. Studio approvals, decisions, the story source and masters never read the store as their state.
 Only the HUMAN decides, in the Studio. Every view of the store says: *Historical, not a Studio decision*.
 
+The **Creative Archive** (`CREATIVE-DEVELOPMENT.md`) is something else: the significant creative journey of the comic
+made in the Studio, for looking back and for bonus material. It is shown in the same view, above the evidence.
+
 ## Commands
 
 | Command | Agent operation | What it does |

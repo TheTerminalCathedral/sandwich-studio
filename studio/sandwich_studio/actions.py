@@ -223,9 +223,15 @@ def _status(c):
     last = max((p for p in pages if p['last_edit_utc']), key=lambda p: p['last_edit_utc'], default=None); dec = decisions.Decisions(c.w, c.A).list(); sv = c.w.story_versions()
     orders = [{'id': x['order']['id'], 'operation': x['order']['operation'], 'page': x['order']['scope']['page'], 'state': x['state'], 'current': x['currentness']['current']} for x in work_orders.Orders(c.w).list()['work_orders']]
     return {'studio_version': VERSION, 'project_id': c.w.config['project_id'], 'name': c.w.studio['display_name'], 'content_language': language(c.w), 'pages': pages, 'last_worked_on': last and {'page': last['id'], 'revision': last['draft_revision']},
-            'story_appointed': bool(sv and sv['current']), 'story_proposals_waiting': sum(p['state'] == 'PROPOSED_NOT_APPOINTED' for p in (sv or {}).get('proposals', [])), 'masters': len(c.w.masters()['masters']), 'work_orders': orders, 'history': _history_status(c),
+            'story_appointed': bool(sv and sv['current']), 'story_proposals_waiting': sum(p['state'] == 'PROPOSED_NOT_APPOINTED' for p in (sv or {}).get('proposals', [])), 'masters': len(c.w.masters()['masters']), 'work_orders': orders, 'history': _history_status(c), 'creative_archive': _archive_status(c),
             'refused_changes': project_init.refused(c.w.root), 'character_catalog_as_committed': c.w.masters()['catalog']['current'], 'decisions_waiting_for_the_human': [{'id': d['request']['id'], 'question': d['request']['question'], 'about': d['request']['facts']} for d in dec if d['state'] == 'OPEN'], 'studio_open': bool(c.studio), 'editor': c.studio.editor_status() if c.studio else {'state': 'EDITOR_STOPPED'},
             'next_authorized_work_orders': [x['id'] for x in orders if x['state'] == 'AUTHORIZED' and x['current']]}
+
+
+def _archive_status(c):
+    from . import archive
+    try: es = archive.entries(c.w); return {'automatic': archive.automatic(c.w, es), 'kept_entries': sum(e['action'] == 'KEEP' for e in es), 'guide': 'docs/CREATIVE-DEVELOPMENT.md'}
+    except Exception as ex: return {'problem': said(ex)[:160]}  # a damaged archive never stops status
 
 
 @op('project.set_language', EDIT, 'Set the content language of this project (a tag such as en, fr, pt-BR) for results people read.', language='text*')
@@ -651,10 +657,10 @@ def _brd(c):
     return creator.reader(c.w)
 
 
-@op('reference.add', IMPORT, 'Copy a reference image for a character, group, location or prop; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN).', character='text*', file='text*', role='text', label='text')
-def _radd(c, character, file, role=None, label=None):
+@op('reference.add', IMPORT, 'Copy a reference image for a character, group, location or prop; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN). With work_order (a CREATIVE_IMAGE the HUMAN accepted), file is one of its images (its name) and the entry records where it came from.', character='text*', file='text*', role='text', label='text', work_order='text')
+def _radd(c, character, file, role=None, label=None, work_order=None):
     from . import authoring
-    with authoring.held(c.w.root): r = authoring.add_reference(c.w.root, character, file, role, label)
+    with authoring.held(c.w.root): r = authoring.add_reference(c.w.root, character, file, role, label, work_order)
     try: c.reload()
     except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
     return r
@@ -822,6 +828,30 @@ def orders(c):
     return work_orders.Orders(c.w)
 
 
+@op('archive.list', READ, 'The Creative Archive: the significant creative history of this comic (ideas, story and style versions, creative images accepted and rejected, artwork alternatives, HUMAN decisions, milestones), newest first. Historical material, never active creative authority.', ['History: Creative Archive'], category='text', collection='text', show_excluded='bool')
+def _arl(c, category=None, collection=None, show_excluded=None):
+    from . import archive
+    return archive.view(c.w, category, collection, bool(show_excluded))
+
+
+@op('archive.keep', IMPORT, 'Keep a significant creative development in the archive: a category, a title, the items it is about (WO-..., DR-..., DOC:<DOCUMENT>@<version_id>, PAGE:<page>, assets/.../<sha256>.png; comma-separated) and/or a local image file, with your summary (marked as written by an agent) and known rights or attribution. Refused while the HUMAN has automatic archiving off. It decides and changes nothing else.', ['History: keep in the archive'], category='text*', title='text*', items='text', file='text', summary='text', rights='text')
+def _ark(c, category, title, items=None, file=None, summary=None, rights=None):
+    from . import archive, authoring
+    with authoring.held(c.w.root): return archive.keep(c.w.root, 'AGENT', category, title, items, summary=summary, rights=rights, file=file)
+
+
+@op('archive.note', IMPORT, 'Add a note to an archive entry (marked as written by an agent).', ['History: note'], target='text*', text='text*')
+def _arn(c, target, text):
+    from . import archive, authoring
+    with authoring.held(c.w.root): return archive.curate(c.w.root, 'AGENT', 'NOTE', target, text=text)
+
+
+@op('archive.collect', IMPORT, 'Put an archive entry into a collection for possible bonus material (for example MAKING_OF), or take it out (remove). A proposal for the HUMAN: nothing is published.', ['History: collections'], target='text*', collection='text*', remove='bool')
+def _arc(c, target, collection, remove=None):
+    from . import archive, authoring
+    with authoring.held(c.w.root): return archive.curate(c.w.root, 'AGENT', 'UNCOLLECT' if remove else 'COLLECT', target, collection=collection)
+
+
 @op('workorder.list', READ, 'Work orders and their states.', ['Work orders'])
 def _wl(c): return orders(c).list()['work_orders']
 
@@ -841,10 +871,10 @@ def _wr(c, id, path):
     f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
 
 
-@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text', panels='text', border_style='text', intensity='int', size_fit='bool')
-def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, panels=None, border_style=None, intensity=None, size_fit=None):
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text', panels='text', border_style='text', intensity='int', size_fit='bool', purpose='text', subject='text', from_images='text')
+def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None):
     need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
-    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source, panels=panels, border_style=border_style, intensity=intensity, size_fit=size_fit)
+    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source, panels=panels, border_style=border_style, intensity=intensity, size_fit=size_fit, purpose=purpose, subject=subject, from_images=from_images)
 
 
 @op('workorder.start', RUN, 'Start a HUMAN-authorized work order.', id='text*')
