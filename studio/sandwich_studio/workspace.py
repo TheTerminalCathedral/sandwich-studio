@@ -278,7 +278,12 @@ class Workspace:
         d = export_store.locate(self.page_dir(page_id) / 'exports', h); need(export_store.complete(d, h) is not None, 'EXPORT_FILE_NOT_FOUND: this preview is not complete'); p = self.within(d / name, 'export file'); need(p.is_file(), 'EXPORT_FILE_NOT_FOUND'); return p
 
     def asset_file(self, rel):
-        """Serve only files the project explicitly references (page artwork and master assets)."""
+        """Serve only files the project explicitly references (page artwork and master assets), and the content-addressed
+        images of assets/creative, assets/art and assets/compositions (the Creative Archive shows them) whose bytes are
+        still their name."""
+        m = re.fullmatch(r'assets/(creative|art|compositions)/([0-9A-F]{64})\.(png|jpg|jpeg)', rel or '')
+        if m:
+            p = self.within(self.path(rel, 'asset'), 'asset'); need(p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest().upper() == m.group(2), 'ASSET_MISSING_OR_CHANGED'); return p
         allowed = set()
         for p in self.page_ids():
             try: allowed |= self.page_sources(p)

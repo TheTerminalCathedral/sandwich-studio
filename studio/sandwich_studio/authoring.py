@@ -133,12 +133,27 @@ def characters_from_story(root):
     _save(w, m); return {'added': added, 'skipped': skipped, 'story_version': cur['version_id']}
 
 
-def add_reference(root, cid, src, role=None, label=None):
-    """A reference image for a character; with a role it is a CANDIDATE for that role (never SELECTED or APPROVED)."""
+def add_reference(root, cid, src, role=None, label=None, work_order=None):
+    """A reference image for a character; with a role it is a CANDIDATE for that role (never SELECTED or APPROVED).
+    With work_order: src is an image of a CREATIVE_IMAGE result the HUMAN accepted (its file name or its assets/creative
+    path), and the entry records that origin."""
     from . import masters as masters_mod
-    w = open_project(root); _, m = _masters(w); need(cid in m['masters'], 'CHARACTER_NOT_FOUND')
-    data, fmt, _ = read_image(src, 20 * 1024 * 1024); r = store_image(w, data, fmt, 'masters', src)
+    w = open_project(root); _, m = _masters(w); need(cid in m['masters'], 'CHARACTER_NOT_FOUND'); origin = None
+    if work_order is not None:
+        from . import work_orders as wo
+        _, _, acc = wo.Orders(w).human_accepted(work_order, (wo.CREATIVE,)); imgs = (acc.get('effect') or {}).get('creative_images') or []
+        given = str(src).replace('\\', '/')  # the agent command may have made a name into a full path
+        hit = next((x for x in imgs if given in (x['name'], x['path']) or given.endswith('/' + x['path']) or given.rsplit('/', 1)[-1] == x['name']), None); need(hit is not None, f"CREATIVE_IMAGE_NOT_IN_WORK_ORDER: {work_order} accepted {', '.join(x['name'] for x in imgs) or 'no image'}")
+        src = w.path(hit['path'], 'creative image'); origin = {'work_order': work_order, 'accepted_event': acc['hash'], 'creative_image': hit['path']}
+    else:
+        try: inside = Path(src).resolve().is_relative_to((w.root / 'assets' / 'creative').resolve())
+        except (OSError, ValueError): inside = False
+        need(not inside, 'CREATIVE_IMAGE_NEEDS_ITS_WORK_ORDER: an image of assets/creative goes into the library only with work_order=<the CREATIVE_IMAGE the HUMAN accepted>')
+    data, fmt, _ = read_image(src, 20 * 1024 * 1024)
+    if origin: need(sha(data) == origin['creative_image'].split('/')[-1].split('.')[0], 'CREATIVE_IMAGE_CHANGED: ' + origin['creative_image'])
+    r = store_image(w, data, fmt, 'masters', src)
     e = masters_mod.entry(r['path'], r['sha256'], role, label)
+    if origin: e['origin'] = origin  # where it came from; still a CANDIDATE until the HUMAN rules on it
     masters_mod.add(m, cid, e); _save(w, m); return {'character': cid, 'asset': e}
 
 

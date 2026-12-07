@@ -328,7 +328,7 @@ class Layer1(unittest.TestCase):
 
     def test_new_comic(self):
         t = layer1.new_comic(self.FACTS); self.check_common(t); self.assertEqual(t, layer1.new_comic(dict(self.FACTS)))
-        for s in ('new comic', 'Synthetic comic', 'SYNTH_COMIC', VERSION, 'concept, the characters, the story and the visual direction', 'No logs or technical files are needed', 'I decide'): self.assertIn(s, t)
+        for s in ('new comic', 'Synthetic comic', 'SYNTH_COMIC', VERSION, 'the concept, the story, the visual style, the characters', 'No logs or technical files are needed', 'I decide'): self.assertIn(s, t)
         self.assertNotIn('DO NOT START OVER', t)
 
     def test_continue_comic(self):

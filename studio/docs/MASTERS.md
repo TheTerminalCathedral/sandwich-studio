@@ -30,6 +30,15 @@ A file without a role is a plain reference, as before.
   (`reference.add role=…`). `SELECTED` and `APPROVED` come only from an import, as imported labels with the decision they
   rest on as text. They are not Studio decisions.
 
+## From a creative image to the library
+
+`reference.add character=<id> file=<image name> role=… work_order=<WO>` takes one image of a `CREATIVE_IMAGE` work order
+the HUMAN accepted (`CREATIVE-DEVELOPMENT.md`) into the library.
+- It is a `CANDIDATE` like every added file, and its entry records its `origin`: the work order, the HUMAN's acceptance
+  and the creative image.
+- A rejected result cannot be taken in this way, and an image of `assets/creative/` is refused without its work order.
+  Nothing else of the exploration is in the library.
+
 ## Importing an existing registry
 
 `master import-check` / `master import` (agent operations `master.import_check`, `master.import`) read a master package

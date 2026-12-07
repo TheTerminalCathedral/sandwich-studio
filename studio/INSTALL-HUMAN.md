@@ -128,7 +128,8 @@ chats you use. Nothing ends: an older chat keeps working too. To end every Codex
 
 - **Sandwich Studio itself:** nothing. It makes no paid calls and contacts no service while it runs.
 - **Codex and your Layer 1 assistant** are separate services; their use may be covered by a subscription or be
-  billed by the provider. Check their terms. Image generation is not part of this beta.
+  billed by the provider. Check their terms. The Studio itself generates no images: images are made by Codex with its own tools, under work
+  orders you authorize, and may be billed by the provider.
 
 ## What works offline
 

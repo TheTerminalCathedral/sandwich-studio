@@ -120,4 +120,5 @@ def message(w, code, continuing=False):
         f'   {cmd} --connection {code} run <operation> project_id={f["project_id"]} "instruction=<my words>" <arguments>',
         '   A read needs neither. If a command is refused, read its error: it says what is missing. Never guess another project id.',
         '   Keep your normal sandbox; do not ask for full access. If a permission is missing, tell me which one.',
-        '5. When you have changed a page, save a preview and prepare the review for me. Only I approve, in Sandwich Studio.', ''])
+        '5. When you have changed a page, save a preview and prepare the review for me. Only I approve, in Sandwich Studio.',
+        '6. Beyond pages, you can help me develop the comic itself: ideas, story, visual style, characters and concept art, and keep its significant creative history (docs/CREATIVE-DEVELOPMENT.md in the Studio program folder).', ''])

@@ -10,6 +10,9 @@ It is not a backup (see backup.py for that). It carries what was recorded, never
   (the CURRENT version of each creative document: scripts, canon, page maps, page direction packs and the others) and
   `previews/<PAGE>.png` (the review picture of the current SELECTED version, or of the latest review version).
   PROJECT-STATE.json lists the creative documents and their CURRENT versions either way, without their text.
+- Optional, only when a collection of the Creative Archive is named (`archive`): `archive/<COLLECTION>/ARCHIVE.json`
+  and `ARCHIVE.md` (its entries with their history, labels and known rights) and `archive/<COLLECTION>/<hash>.png` (its
+  images, without metadata), for editorial curation by Layer 1. Nothing in it is cleared for publication.
 
 Write-free on the project: it reads only through `Workspace.within` (containment, no links), `Approvals.head /
 final_head / history / final_history / version / versions / event / final_event` and raw JSON reads. It never calls a
@@ -32,6 +35,11 @@ FIXED = (START, STATE, CREATIVE, DECISIONS, WORK, PROBLEMS, MANIFEST)
 STORY_NAME = re.compile(r'^story/[A-Za-z0-9][A-Za-z0-9_.-]{0,80}(/[A-Za-z0-9][A-Za-z0-9_.-]{0,80}){0,2}\.(md|json)$')
 DOCUMENT_NAME = re.compile(r'^documents/[A-Z][A-Z0-9_]{1,47}/CURRENT\.(md|txt|json)$')
 PREVIEW_NAME = re.compile(r'^previews/[A-Z][A-Z0-9_]{2,47}\.png$')
+ARCHIVE_NAME = re.compile(r'^archive/[A-Z][A-Z0-9_]{1,31}/([0-9A-F]{16}\.png|ARCHIVE\.(json|md))$')
+MAX_ARCHIVE_IMAGE, MAX_ARCHIVE_TOTAL, MAX_ARCHIVE_IMAGES = 8 * 1024 * 1024, 96 * 1024 * 1024, 120
+PUBLICATION = ('Not cleared for publication. This is material from the creative history of the comic for editorial '
+               'curation; the HUMAN decides what becomes public. Inspiration and third-party material is never assumed to be '
+               'cleared: check each item and its rights.')
 WO_ID = re.compile(r'^WO-[0-9]{4}-[0-9A-F]{8}$')
 DR_ID = re.compile(r'^DR-[0-9]{4}-[0-9A-F]{8}$')
 STORY_VERSION = re.compile(r'^V[0-9A-F]{23}$')
@@ -447,8 +455,63 @@ def strip_png(b):
 
 
 def options_of(options):
-    o = dict(options or {}); need(set(o) <= {'story_text', 'documents', 'previews'}, 'HANDOFF_OPTION_UNKNOWN: the options are story_text, documents and previews. Nothing was changed.')
-    return {'story_text': o.get('story_text') is True, 'documents': o.get('documents') is True, 'previews': o.get('previews') is True}
+    o = dict(options or {}); need(set(o) <= {'story_text', 'documents', 'previews', 'archive'}, 'HANDOFF_OPTION_UNKNOWN: the options are story_text, documents, previews and archive. Nothing was changed.')
+    a = o.get('archive') or None; need(a is None or (isinstance(a, str) and re.fullmatch(r'[A-Z][A-Z0-9_]{1,31}', a) is not None and not RESERVED.match(a)), 'HANDOFF_OPTION_UNKNOWN: archive is the name of a collection of the Creative Archive, for example MAKING_OF. Nothing was changed.')
+    return {'story_text': o.get('story_text') is True, 'documents': o.get('documents') is True, 'previews': o.get('previews') is True, **({'archive': a} if a else {})}
+
+
+def as_png(b):
+    """The picture as a PNG without text, time or profile chunks (a JPEG is converted, so its metadata stays behind)."""
+    if b[:8] == PNG: return strip_png(b)
+    import io
+    from PIL import Image
+    with Image.open(io.BytesIO(b)) as im: im.load(); out = io.BytesIO(); im.convert('RGBA' if 'A' in im.getbands() else 'RGB').save(out, 'PNG')
+    return strip_png(out.getvalue())
+
+
+MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_NOTES = 200, 10
+
+
+def archive_files(w, name, budget=MAX_ARCHIVE_TOTAL):
+    """({zip name: bytes}, state entry) of one collection of the Creative Archive, within `budget` bytes of pictures.
+    Reads only."""
+    from . import archive
+    entries, imgs = archive.collection(w, name); files, listed, total, names = {}, [], 0, {}
+    left_out = max(0, len(entries) - MAX_ARCHIVE_ENTRIES); entries = entries[:MAX_ARCHIVE_ENTRIES]
+    keep = {i['path'] for x in entries for i in x['items'] if i.get('kind') == 'IMAGE'}; imgs = {p: h for p, h in imgs.items() if p in keep}
+    budget = max(0, min(budget, MAX_ARCHIVE_TOTAL))
+    for path, h in sorted(imgs.items()):
+        n = f'archive/{name}/{h[:16]}.png'
+        if len(names) >= MAX_ARCHIVE_IMAGES: listed.append({'source': {'path': path, 'sha256': h}, **unknown(f'left out: more than {MAX_ARCHIVE_IMAGES} pictures')}); continue
+        try: b = as_png(w.within(w.root / path, path).read_bytes())
+        except BAD as ex: listed.append({'source': {'path': path, 'sha256': h}, **unknown(why(ex))}); continue
+        if len(b) > MAX_ARCHIVE_IMAGE or total + len(b) > budget: listed.append({'source': {'path': path, 'sha256': h}, **unknown(f'left out: over the size limit ({MAX_ARCHIVE_IMAGE} bytes per picture, {budget} in all)')}); continue
+        files[n] = b; total += len(b); names[path] = n; listed.append({'name': n, 'source': {'path': path, 'sha256': h}, 'exported_sha256': sha(b), 'bytes': len(b)})
+    out = []
+    for x in entries:
+        cut = lambda v: clean(v, 2000) if isinstance(v, str) else v
+        out.append({k: x.get(k) for k in ('id', 'category', 'status', 'title', 'by', 'rights', 'collections', 'source')} | {'brief': cut(x.get('brief')), 'summary': cut(x.get('summary')),
+                    'rationale': [dict(r, text=cut(r.get('text'))) for r in x.get('rationale') or []], 'agent_record': x.get('agent_record') and dict(x['agent_record'], text=cut(x['agent_record'].get('text'))),
+                    'notes': [dict(n, text=cut(n.get('text'))) for n in (x.get('notes') or [])[:MAX_ARCHIVE_NOTES]], 'at_utc': iso(x.get('at')),
+                    'items': [dict(i, file=names.get(i.get('path'))) if i.get('kind') == 'IMAGE' else i for i in x['items']], 'problems': x.get('problems') or []})
+    data = scrub({'schema': 'SANDWICH_ARCHIVE_COLLECTION/v1', 'collection': name, 'publication': PUBLICATION, 'note': archive.NOTE,
+                  'labels': 'rationale: the HUMAN\'s own words, as recorded. agent_record and notes by AGENT: written by an agent, not the HUMAN. Nothing here is inferred.',
+                  **({'left_out': f'{left_out} older entries of the collection (at most {MAX_ARCHIVE_ENTRIES} per handoff)'} if left_out else {}), 'entries': out})
+    files[f'archive/{name}/ARCHIVE.json'] = (json.dumps(data, indent=1, ensure_ascii=False, sort_keys=True) + '\n').encode('utf-8')
+    lines = [f'# Creative Archive: {name}', '', TEMPLATE_NOTE.replace('PROJECT-STATE.json', 'ARCHIVE.json'), '', f'**{PUBLICATION}**', '', data['note'], '']
+    for e in data['entries']:
+        lines += [f"## {q(e['title'])}", '', f"- `{e['id']}` · {e['category']} · {e['status']} · {e['at_utc'] or NOT_RECORDED}"]
+        if e.get('brief'): lines.append(f"- Brief (the work order's note): {q(e['brief'])}")
+        lines += [f"- Rationale (the HUMAN's words, {r['source']}): {q(r['text'])}" for r in e.get('rationale') or []]
+        if e.get('summary'): lines.append(f"- Summary (by the HUMAN): {q(e['summary'])}")
+        if e.get('agent_record'): lines.append(f"- Written by an agent: {q(e['agent_record']['text'])}")
+        lines += [f"- Note ({'the HUMAN' if n['by'] == 'HUMAN' else 'written by an agent'}): {q(n['text'])}" for n in e.get('notes') or []]
+        lines.append(f"- Rights: {q(e['rights']) if e.get('rights') else NOT_RECORDED}")
+        lines += [f"- Picture: `{i['file']}`" + (f" ({i['name']})" if i.get('name') else '') for i in e['items'] if i.get('kind') == 'IMAGE' and i.get('file')]
+        lines += [f"- {i['kind'].replace('_', ' ').lower()}: `{i.get('id') or i.get('document') or i.get('page')}`" + (f" {i['label']}" if i.get('label') else '') for i in e['items'] if i.get('kind') != 'IMAGE']
+        lines.append('')
+    files[f'archive/{name}/ARCHIVE.md'] = redact('\n'.join(lines) + '\n').encode('utf-8')
+    return files, {'collection': name, 'entries': len(out), 'files': listed}
 
 
 def state(root, options=None):
@@ -469,6 +532,9 @@ def state(root, options=None):
     if opt['story_text']: f, s['story_files'] = r.story_text_files(); extra.update(f)
     if opt['documents']: f, s['document_files'] = r.documents_text_files(); extra.update(f)
     if opt['previews']: f, s['previews'] = r.preview_files([p for p in pages if 'selected' in p]); extra.update(f)
+    if opt.get('archive'):
+        try: f, s['archive'] = archive_files(r.w, opt['archive'], MAX_TOTAL - 2 * MAX_FIXED - 8 * 1024 * 1024 - sum(map(len, extra.values()))); extra.update(f)
+        except BAD as ex: s['archive'] = {'collection': opt['archive'], **unknown(why(ex))}
     r.check('every source file was hashed as it was read', True, files=len(r.sources))
     s['verified'] = r.verified
     return scrub(s), extra
@@ -662,7 +728,7 @@ def _name_ok(n):
             and all(p not in ('', '.', '..') and p[-1] not in ' .' and not RESERVED.match(p) for p in parts))
 
 
-def _cap(n): return MAX_PREVIEW if PREVIEW_NAME.match(n) else MAX_STORY_FILE if STORY_NAME.match(n) else MAX_DOCUMENT_FILE if DOCUMENT_NAME.match(n) else MAX_FIXED
+def _cap(n): return MAX_ARCHIVE_IMAGE if ARCHIVE_NAME.match(n) and n.endswith('.png') else MAX_PREVIEW if PREVIEW_NAME.match(n) else MAX_STORY_FILE if STORY_NAME.match(n) else MAX_DOCUMENT_FILE if DOCUMENT_NAME.match(n) else MAX_FIXED
 
 
 def _no_dupes(pairs):
@@ -684,7 +750,7 @@ def validate(zip_path):
             for i in infos:
                 n = i.filename; unsafe = f'HANDOFF_UNSAFE: {clean(n, 80)!r} is not a safe or allowed name. Nothing was changed.'
                 need(_name_ok(n) and i.orig_filename == n and not i.is_dir(), unsafe)  # orig_filename: the name as stored (Windows turns a backslash into '/')
-                need(n in FIXED or STORY_NAME.match(n) is not None or DOCUMENT_NAME.match(n) is not None or PREVIEW_NAME.match(n) is not None, unsafe)
+                need(n in FIXED or STORY_NAME.match(n) is not None or DOCUMENT_NAME.match(n) is not None or PREVIEW_NAME.match(n) is not None or ARCHIVE_NAME.match(n) is not None, unsafe)
                 mode = i.external_attr >> 16; need(stat.S_IFMT(mode) in (0, stat.S_IFREG), unsafe)  # links and special files are refused
                 need(not i.flag_bits & 0x1, 'HANDOFF_UNSAFE: an entry is encrypted. Nothing was changed.')
                 need(n.casefold() not in seen, 'HANDOFF_UNSAFE: two entries have the same name (ignoring case). Nothing was changed.'); seen.add(n.casefold())
@@ -711,6 +777,7 @@ def validate(zip_path):
     opt = m['options'] if isinstance(m['options'], dict) else {}
     need(opt.get('story_text') is True or not any(n.startswith('story/') for n in data), fmt); need(opt.get('previews') is True or not any(n.startswith('previews/') for n in data), fmt)
     need(opt.get('documents') is True or not any(n.startswith('documents/') for n in data), fmt)
+    need(all(n.startswith(f"archive/{opt.get('archive')}/") for n in data if n.startswith('archive/')), fmt)
     return {'ok': True, 'project_id': m['project_id'], 'name': m.get('name'), 'studio_version': m.get('studio_version'), 'created_utc': m.get('created_utc'), 'files': len(data), 'bytes': sum(map(len, data.values())), 'options': opt}
 
 
@@ -722,6 +789,7 @@ def register(sub):
         x.add_argument('--project', required=True); x.add_argument('--story-text', action='store_true', help='also include the text of the appointed story source')
         x.add_argument('--documents', action='store_true', help='also include the CURRENT version of each creative document (scripts, canon, page maps, direction packs)')
         x.add_argument('--previews', action='store_true', help='also include one review picture per page (at most 2 MB each)')
+        x.add_argument('--archive', help='also include one collection of the Creative Archive (for example MAKING_OF), for editorial curation')
         if name == 'create': x.add_argument('--home', help='where the folder "Sandwich handoffs" goes (default: the folder that holds the comic)')
     x = hp.add_parser('validate', help='check a handoff ZIP (reads only)'); x.add_argument('--file', required=True)
     lp = sub.add_parser('layer1', help='the first message for a Layer 1 conversation').add_subparsers(dest='sub', required=True)
@@ -730,7 +798,7 @@ def register(sub):
 
 def execute(a):
     if a.cmd == 'handoff':
-        opt = {'story_text': bool(getattr(a, 'story_text', False)), 'documents': bool(getattr(a, 'documents', False)), 'previews': bool(getattr(a, 'previews', False))}
+        opt = {'story_text': bool(getattr(a, 'story_text', False)), 'documents': bool(getattr(a, 'documents', False)), 'previews': bool(getattr(a, 'previews', False)), **({'archive': a.archive} if getattr(a, 'archive', None) else {})}
         if a.sub == 'preview': return preview(a.project, opt)
         if a.sub == 'create': return create(a.project, a.home or Path(a.project).resolve().parent, opt)
         if a.sub == 'validate': return validate(a.file)

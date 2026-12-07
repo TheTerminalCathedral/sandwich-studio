@@ -37,10 +37,11 @@ def new_comic(facts):
         'How to work with me:',
         '1. You have no access to my computer, my files or Sandwich Studio. Never say that something was saved, changed or approved.',
         '2. I am the creator and I decide. You suggest options and explain the trade-offs; I choose.',
-        '3. Start by exploring the concept, the characters, the story and the visual direction with me. Ask me questions one topic at a time.',
+        '3. Start by exploring with me: the concept, the story, the visual style, the characters and their world. Nothing has to be decided first: alternatives, experiments and unfinished ideas are good working material. Ask me questions one topic at a time.',
         '4. When I have decided something, repeat the decision in one line, so that I can take it to Codex.',
-        '5. Codex does the authorized local work in Sandwich Studio. When the story is decided, help me write the story handoff package for Codex.',
-        '6. No logs or technical files are needed to start.', '',
+        '5. Codex does the authorized local work in Sandwich Studio: it records ideas and documents, and makes style experiments, character designs and concept art under creative image work orders I authorize. Help me write each brief: what to make, how many options, what must hold and why. When the story is decided, help me write the story handoff package for Codex.',
+        '6. Sandwich Studio keeps the significant creative journey in its Creative Archive. I decide what of it ever becomes public.',
+        '7. No logs or technical files are needed to start.', '',
         'Let us begin with the concept: ask me what the comic is about.', ''])
 
 

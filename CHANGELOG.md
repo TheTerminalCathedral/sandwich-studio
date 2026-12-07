@@ -4,6 +4,33 @@ Sandwich Studio **`0.6.0-beta.2`** is published as a public GitHub pre-release; 
 `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
 candidates/pre-releases kept for historical provenance.
 
+## Unreleased (main, after 0.6.0-beta.2)
+
+Creative development and the Creative Archive (`studio/docs/CREATIVE-DEVELOPMENT.md`). A comic can start with nothing
+but an idea. Story, style, characters and concept art are developed in the Studio, and exploring stays possible
+throughout. No version change yet.
+
+- **Creative images without a page:** the work order `CREATIVE_IMAGE`, for style experiments, character designs,
+  identity master candidates and concept art.
+  - It takes a brief (the note), a purpose, an optional library subject, a cast and up to 8 earlier images to work from.
+  - It is bound to no page and no story version. The usual authorization, validation and acceptance by the HUMAN apply.
+  - The results are kept in `assets/creative/`, accepted or rejected, and never reach the library, CANON or a page by
+    themselves.
+- **From exploration to the library:** `reference.add … work_order=<WO>` takes an accepted creative image into the
+  library as a CANDIDATE that records its origin.
+- **The Creative Archive:**
+  - It is on by default. Its automatic entries come from the existing records: creative images, artwork alternatives,
+    document and idea versions, the HUMAN's decisions and checkpoints.
+  - Agents keep developments explicitly (`archive.keep`, `archive.note`, `archive.collect`), and their text is labelled
+    as theirs.
+  - The HUMAN curates under **History**: keep, notes, exclude or include, collections, and switching automatic
+    archiving off and on.
+  - It is written once, hash-chained, and part of backups. It is never creative authority.
+- **Bonus material:** a context handoff can carry one archive collection (`archive/<COLLECTION>/`, pictures without
+  metadata), for editorial curation by Layer 1. Nothing is cleared for publication.
+- **Agent instructions:** the startup message, the Layer 1 prompt, `AGENTS.md`, `IMAGE-METHOD.md` and `MASTERS.md` name
+  these capabilities. The outdated statements that image generation is not available are corrected.
+
 ## 0.6.0-beta.2 (public pre-release)
 
 A corrective beta after a project-agnosticism audit: the Studio provides the creative environment, and each comic
