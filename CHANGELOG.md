@@ -1,10 +1,10 @@
 # Changelog and status
 
-Sandwich Studio **`0.6.0-beta.2`** is the release candidate for the next public GitHub pre-release. **`0.6.0-beta.1`** is
-published as a public GitHub pre-release; `0.5.0-beta.3`, `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
-were private beta candidates/pre-releases kept for historical provenance.
+Sandwich Studio **`0.6.0-beta.2`** is published as a public GitHub pre-release; `0.6.0-beta.1`, `0.5.0-beta.3`,
+`0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
+candidates/pre-releases kept for historical provenance.
 
-## 0.6.0-beta.2 (public pre-release candidate)
+## 0.6.0-beta.2 (public pre-release)
 
 A corrective beta after a project-agnosticism audit: the Studio provides the creative environment, and each comic
 provides its own creative identity. No legacy characters, places or plot were found in the product; these defaults
@@ -37,7 +37,7 @@ Planned for a later beta (known limits of this one):
 - **Long Windows paths:** past the Windows path limit, `page.add` can refuse with a missing file (`PAGE_NOT_CREATED`)
   instead of saying that the path is too long. Keep the comic's folder path short.
 
-## 0.6.0-beta.1 (public pre-release)
+## 0.6.0-beta.1 (public pre-release, earlier)
 
 The first release in which the Studio carries the whole creative production workflow: from the story and the page
 direction to Codex image work orders, repairs, borders, lettering and approval, with the master library and canon
