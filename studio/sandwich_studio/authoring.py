@@ -179,9 +179,18 @@ def _scaled(comp, size):
     return ';'.join(out)
 
 
+def not_creative(w, src):
+    """Refuse an image of assets/creative/ (exploration, rejected alternatives) as page artwork by its file path."""
+    try: inside = Path(src).resolve().is_relative_to((w.root / 'assets' / 'creative').resolve())
+    except (OSError, ValueError, TypeError): inside = False
+    need(not inside, 'CREATIVE_IMAGE_IS_NOT_PAGE_ARTWORK: an image of assets/creative (an experiment or a rejected alternative) becomes page artwork only through an image work order the HUMAN authorizes (name it as an earlier image of a new work order)')
+
+
 def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialogue=None, from_plan=False, assign=None, python=None, work_order=None):
     w = open_project(root); need(ws.PAGE_ID.match(page_id or '') is not None, 'PAGE_ID_INVALID'); need(page_id not in w.config['pages'], 'PAGE_EXISTS: never overwritten')
     need(isinstance(title, str) and title.strip() and len(title) <= 120, 'PAGE_TITLE_INVALID')
+    if art: not_creative(w, art)
+    if art_asset: not_creative(w, w.root / str(art_asset).replace('\\', '/'))
     cur = Store(w.root).current(); need(cur is not None, 'NO_APPOINTED_STORY_SOURCE: confirm a story handoff in the Studio first')
     man = cur['version']['manifest']; idx = {d['id']: dict(d, scene=s['id']) for s in man['scenes'] for d in s.get('dialogue', [])}
     chars = {c['id']: c for c in man['characters']}

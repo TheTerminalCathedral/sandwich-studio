@@ -669,7 +669,7 @@ def _radd(c, character, file, role=None, label=None, work_order=None):
 @op('artwork.import', IMPORT, 'Copy a local PNG/JPEG into the project as a candidate (no page changes).', ['Replace artwork: choose a file'], file='text*')
 def _aimp(c, file):
     from . import authoring, artwork
-    need(Path(file).is_file(), 'IMAGE_FILE_MISSING'); return artwork.stage(c.w, authoring.read_image(file)[0], Path(file).name)
+    need(Path(file).is_file(), 'IMAGE_FILE_MISSING'); authoring.not_creative(c.w, file); return artwork.stage(c.w, authoring.read_image(file)[0], Path(file).name)
 
 
 @op('artwork.candidates', READ, 'Artwork files a page could use.', ['Replace artwork: candidates'], page='text*')
@@ -834,22 +834,22 @@ def _arl(c, category=None, collection=None, show_excluded=None):
     return archive.view(c.w, category, collection, bool(show_excluded))
 
 
-@op('archive.keep', IMPORT, 'Keep a significant creative development in the archive: a category, a title, the items it is about (WO-..., DR-..., DOC:<DOCUMENT>@<version_id>, PAGE:<page>, assets/.../<sha256>.png; comma-separated) and/or a local image file, with your summary (marked as written by an agent) and known rights or attribution. Refused while the HUMAN has automatic archiving off. It decides and changes nothing else.', ['History: keep in the archive'], category='text*', title='text*', items='text', file='text', summary='text', rights='text')
-def _ark(c, category, title, items=None, file=None, summary=None, rights=None):
+@op('archive.keep', IMPORT, 'Keep a significant creative development in the archive: a category, a title, the items it is about (WO-..., DR-..., DOC:<DOCUMENT>@<version_id>, PAGE:<page>, assets/.../<sha256>.png; comma-separated) and/or a local image file, with your summary (marked as written by an agent) and known rights or attribution. While the HUMAN has automatic archiving off, only at the HUMAN\'s explicit request for this item: at_human_request=true, with their words as the instruction (recorded as their request, not verified). It decides and changes nothing else.', ['History: keep in the archive'], category='text*', title='text*', items='text', file='text', summary='text', rights='text', at_human_request='bool')
+def _ark(c, category, title, items=None, file=None, summary=None, rights=None, at_human_request=None):
     from . import archive, authoring
-    with authoring.held(c.w.root): return archive.keep(c.w.root, 'AGENT', category, title, items, summary=summary, rights=rights, file=file)
+    with authoring.held(c.w.root): return archive.keep(c.w.root, 'AGENT', category, title, items, summary=summary, rights=rights, file=file, requested=archive.requested_by(c.instruction) if at_human_request else None)
 
 
-@op('archive.note', IMPORT, 'Add a note to an archive entry (marked as written by an agent).', ['History: note'], target='text*', text='text*')
-def _arn(c, target, text):
+@op('archive.note', IMPORT, 'Add a note to an archive entry (marked as written by an agent). While automatic archiving is off, only with at_human_request=true.', ['History: note'], target='text*', text='text*', at_human_request='bool')
+def _arn(c, target, text, at_human_request=None):
     from . import archive, authoring
-    with authoring.held(c.w.root): return archive.curate(c.w.root, 'AGENT', 'NOTE', target, text=text)
+    with authoring.held(c.w.root): return archive.curate(c.w.root, 'AGENT', 'NOTE', target, text=text, requested=archive.requested_by(c.instruction) if at_human_request else None)
 
 
-@op('archive.collect', IMPORT, 'Put an archive entry into a collection for possible bonus material (for example MAKING_OF), or take it out (remove). A proposal for the HUMAN: nothing is published.', ['History: collections'], target='text*', collection='text*', remove='bool')
-def _arc(c, target, collection, remove=None):
+@op('archive.collect', IMPORT, 'Put an archive entry into a collection for possible bonus material (for example MAKING_OF), or take it out (remove). A proposal for the HUMAN: nothing is published. While automatic archiving is off, only with at_human_request=true.', ['History: collections'], target='text*', collection='text*', remove='bool', at_human_request='bool')
+def _arc(c, target, collection, remove=None, at_human_request=None):
     from . import archive, authoring
-    with authoring.held(c.w.root): return archive.curate(c.w.root, 'AGENT', 'UNCOLLECT' if remove else 'COLLECT', target, collection=collection)
+    with authoring.held(c.w.root): return archive.curate(c.w.root, 'AGENT', 'UNCOLLECT' if remove else 'COLLECT', target, collection=collection, requested=archive.requested_by(c.instruction) if at_human_request else None)
 
 
 @op('workorder.list', READ, 'Work orders and their states.', ['Work orders'])
