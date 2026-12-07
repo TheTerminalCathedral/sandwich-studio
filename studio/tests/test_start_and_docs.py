@@ -77,15 +77,15 @@ class DocsConsistency(unittest.TestCase):
         self.assertIn('Section 5', self.text('HUMAN-SANDWICH.md'), 'CC BY 4.0 warranty-disclaimer reference')
         self.assertEqual(__import__('hashlib').sha256((PRODUCT / 'LICENSE').read_bytes()).hexdigest(), APACHE_SHA256, 'LICENSE must be the unmodified Apache-2.0 text')
         pkg = json.loads(self.text('package.json')); self.assertEqual(pkg['license'], 'Apache-2.0'); self.assertIs(pkg['private'], True)
-        self.assertIn('this beta has not been published', ' '.join(self.text('LICENSE_POLICY.md').replace('>', ' ').split()))
+        self.assertIn('this beta is published as a public GitHub pre-release', ' '.join(self.text('LICENSE_POLICY.md').replace('>', ' ').split()))
         readme = ' '.join(self.text('README.md').replace('>', ' ').split())
-        for s in ('Not released.', 'This beta has not been published.', 'Licence: Apache License 2.0'): self.assertIn(s, readme)
+        for s in ('published as a public GitHub pre-release', 'Licence: Apache License 2.0'): self.assertIn(s, readme)
         for g in ('NOTICE', 'ATTRIBUTION.md'):
             t = ' '.join(self.text(g).split())
             for s in (UPSTREAM, 'https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0', 'Section 5', 'not endorsed', 'Copyright 2014 The Comic Neue Project Authors'): self.assertIn(s, t, (g, s))
         for ref in ('THIRD_PARTY_NOTICES.md', 'LICENSES/', 'ATTRIBUTION.md', 'HUMAN-SANDWICH.md'): self.assertIn(ref, self.text('NOTICE'))
         js = (PRODUCT / 'sandwich_studio' / 'web' / 'studio.js').read_text(encoding='utf-8')
-        for s in ('Software licence: Apache License 2.0', 'This beta has not been published.', "doc('ATTRIBUTION.md'"): self.assertIn(s, js, 'About screen')
+        for s in ('Software licence: Apache License 2.0', 'This beta is published as a public pre-release.', "doc('ATTRIBUTION.md'"): self.assertIn(s, js, 'About screen')
         for p in [PRODUCT / g for g in GUIDES] + sorted((PRODUCT / 'docs').glob('*.md')):
             t = ' '.join(p.read_text(encoding='utf-8').lower().split())
             for stale in ('no licence has been chosen', 'licence is not yet decided', 'licence is not yet applied', 'software licence is not yet'):

@@ -1,13 +1,14 @@
 # Changelog and status
 
-Sandwich Studio **`0.6.0-beta.1`** is published as a public GitHub pre-release; `0.5.0-beta.3`, `0.5.0-beta.2` and
-`0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
+Sandwich Studio **`0.6.0-beta.2`** is the release candidate for the next public GitHub pre-release. **`0.6.0-beta.1`** is
+published as a public GitHub pre-release; `0.5.0-beta.3`, `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior)
 were private beta candidates/pre-releases kept for historical provenance.
 
-## Unreleased (on main after 0.6.0-beta.1)
+## 0.6.0-beta.2 (public pre-release candidate)
 
-A project-agnosticism audit: the Studio provides the creative environment, and each comic provides its own creative
-identity. No legacy characters, places or plot were found in the product; these defaults were corrected:
+A corrective beta after a project-agnosticism audit: the Studio provides the creative environment, and each comic
+provides its own creative identity. No legacy characters, places or plot were found in the product; these defaults
+were corrected. The comic format is unchanged (`UPGRADE.md`: what 0.6.0-beta.1 can read after 0.6.0-beta.2).
 
 - **The Connect Codex message** and the project's agent note now say that an operation that changes something needs
   `project_id=<the project id>` and `"instruction=..."`, and a read needs neither. The refusal (`PROJECT_ID_REQUIRED`)
@@ -22,8 +23,19 @@ identity. No legacy characters, places or plot were found in the product; these 
   `APPOINT_FINAL_FOR_EXACT_SELECTED_PAGE` and the scope `FINAL_PAGE_HUMAN_DECISION`. The earlier phrase is still
   accepted, and earlier records are read unchanged.
 - **Docs:** the principle is in the README and both `AGENTS.md` files; the welcome page and the README name the one page
-  format of this beta before a comic is created; PAGE-PREPARATION.md says the heading forms are exactly what the Studio
-  reads and uses neutral examples; DOCUMENTS.md explains the optional `SYSTEMS` canon category.
+  format of this beta before a comic is created; PAGE-PREPARATION.md says which heading forms the Studio reads and uses
+  neutral examples; DOCUMENTS.md explains the optional `SYSTEMS` canon category.
+- **Publication status:** the About screen, the start status, the program README, PHASE_NOTES.md, the licence policy,
+  THIRD_PARTY_NOTICES.md and the distribution manifest no longer say that the beta is not published. The licence terms
+  and third-party attributions are unchanged.
+
+Planned for a later beta (known limits of this one):
+- **Page formats:** one page format is supported (US comic book, 6.625 × 10.25 in, previews at 400 dpi); other formats
+  are to be configurable per comic.
+- **Chapter page maps:** a page map must list the book from page 1; a page map for one chapter or volume on its own is
+  refused (`PAGE_MAP_PAGES_NOT_IN_ORDER`).
+- **Long Windows paths:** past the Windows path limit, `page.add` can refuse with a missing file (`PAGE_NOT_CREATED`)
+  instead of saying that the path is too long. Keep the comic's folder path short.
 
 ## 0.6.0-beta.1 (public pre-release)
 

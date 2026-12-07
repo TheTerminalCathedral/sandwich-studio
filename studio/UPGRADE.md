@@ -157,6 +157,10 @@ After renewing with a new version, the old version asks for its own renewal if y
 **What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
 and changes guides, nothing inside a comic. Going back is a program switch only.
 
+**What 0.6.0-beta.1 can read after 0.6.0-beta.2.** The same comic format: 0.6.0-beta.2 changes defaults, work-order
+wording and guides. If you go back, 0.6.0-beta.1 opens and reads everything, also pages made FINAL with 0.6.0-beta.2.
+Going back is a program switch only.
+
 **What 0.5.0-beta.3 can read after 0.6.0-beta.1.** The same comic format: 0.6.0-beta.1 adds new records beside the
 existing ones and never changes how a page, a draft, a decision or an approval is stored. If you go back, 0.5.0-beta.3
 still opens the comic and its pages; it was checked with a comic that used the new features. Your border layer,

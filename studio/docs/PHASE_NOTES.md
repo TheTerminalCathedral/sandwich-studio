@@ -10,8 +10,8 @@ previews, and a read-only **Review** of the exact saved revision.
 
 **Status:** experimental. Nothing is ever approved automatically. A page becomes SELECTED only through
 an explicit HUMAN page-review approval of one exact version, and FINAL only through a separate explicit
-HUMAN decision. The approval is made in the local browser, which is not proof of a person's identity. Not a release. Product code licence:
-Apache License 2.0 (`LICENSE_POLICY.md`); this beta has not been published. The browser is for navigation,
+HUMAN decision. The approval is made in the local browser, which is not proof of a person's identity. Product code licence:
+Apache License 2.0 (`LICENSE_POLICY.md`); this beta is published as a public pre-release. The browser is for navigation,
 editing, preview and review. Installation, generation and agent work will later be driven by Codex.
 This candidate has no Codex or image-provider connection.
 

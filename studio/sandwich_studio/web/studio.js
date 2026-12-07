@@ -689,7 +689,7 @@ async function start() {
     el('section', {class: 'card', id: 'start-about'}, el('h3', {}, 'About'), el('p', {id: 'creator-credit'}, `Created by ${s.creator}.`),
       el('p', {}, 'Sandwich Studio applies the Human Sandwich Model from ', el('b', {}, s.upstream.name), ', created by ', s.upstream.creator, ' (', el('a', {href: s.upstream.licence_url, target: '_blank', rel: 'noopener noreferrer'}, s.upstream.licence), '). ',
         el('a', {href: s.upstream.url, target: '_blank', rel: 'noopener noreferrer', id: 'upstream-link'}, s.upstream.url), ' (opens in your browser; needs internet).'),
-      el('p', {class: 'muted'}, 'Sandwich Studio is an independent adaptation, not endorsed by AI Madpakken (', doc('ATTRIBUTION.md', 'attribution'), '). Software licence: Apache License 2.0 (', doc('LICENSE_POLICY.md', 'licence policy'), '). This beta has not been published. Your comic stays yours: ', doc('PRIVACY.md', 'privacy and your content'), '.')));
+      el('p', {class: 'muted'}, 'Sandwich Studio is an independent adaptation, not endorsed by AI Madpakken (', doc('ATTRIBUTION.md', 'attribution'), '). Software licence: Apache License 2.0 (', doc('LICENSE_POLICY.md', 'licence policy'), '). This beta is published as a public pre-release. Your comic stays yours: ', doc('PRIVACY.md', 'privacy and your content'), '.')));
 }
 
 // ---- Decisions an agent asked for: nothing is decided until you confirm it here ----------------------------

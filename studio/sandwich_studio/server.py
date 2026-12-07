@@ -193,7 +193,7 @@ def start_info():
         {'step': 'First page created from your artwork', 'done': bool(pages), 'count': len(pages), 'next': 'Ask Codex: "Make PAGE_001 from the story plan using my image page1.png".', 'help': 'WORKFLOW.md'},
         {'step': 'A revision saved with a preview', 'done': any(pg['saved'] for pg in pages), 'next': 'Pages: open the page in the lettering editor, arrange the balloons, press "Save checkpoint + preview".', 'help': 'WORKFLOW.md'},
         {'step': 'A page approved by you (SELECTED)', 'done': any(d.get('selected') == 'HUMAN_REVIEW_APPROVED' for d in decisions.values()), 'next': 'Pages: "Review this page", look at before and after, then "Approve this page".', 'help': 'HUMAN-SANDWICH.md'}]
-    return {'product': 'Sandwich Studio', 'version': VERSION, 'tagline': 'Create comics with AI. Keep humans in charge.', 'status': 'Experimental beta candidate. Not released.',
+    return {'product': 'Sandwich Studio', 'version': VERSION, 'tagline': 'Create comics with AI. Keep humans in charge.', 'status': 'Experimental beta, published as a public pre-release.',
             'steps': steps, 'docs': sorted(DOCS), 'creator': CREATOR, 'upstream': UPSTREAM, 'provider': bool(PROV),
             'codex_status': 'Codex steps are designed and documented; tested with a deterministic stand-in. One real Codex work order was done with 0.2.0; a real Codex session with this version has not yet been verified.'}
 

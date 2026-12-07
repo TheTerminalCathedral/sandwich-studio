@@ -8,8 +8,8 @@ creative decisions. It is designed to be driven day to day by **Codex** (an AI c
 handoff, scene and page planning, character references, artwork candidates, lettering, source and revision history,
 review, SELECTED and FINAL.
 
-> **Status: experimental beta candidate. Not released.** Licence: Apache License 2.0, selected by the creator
-> (`LICENSE`, `LICENSE_POLICY.md`). This beta has not been published.
+> **Status: experimental beta, published as a public GitHub pre-release.** Licence: Apache License 2.0, selected by
+> the creator (`LICENSE`, `LICENSE_POLICY.md`).
 > Nothing is ever approved automatically.
 
 ## Where it fits
