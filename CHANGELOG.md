@@ -1,10 +1,10 @@
 # Changelog and status
 
-Sandwich Studio **`0.6.0-beta.2`** is published as a public GitHub pre-release; `0.6.0-beta.1`, `0.5.0-beta.3`,
-`0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
+Sandwich Studio **`0.6.0-beta.3`** is published as a public GitHub pre-release; `0.6.0-beta.2`, `0.6.0-beta.1`,
+`0.5.0-beta.3`, `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
 candidates/pre-releases kept for historical provenance.
 
-## 0.6.0-beta.3 (public pre-release candidate)
+## 0.6.0-beta.3 (public pre-release)
 
 Creative development and the Creative Archive (`studio/docs/CREATIVE-DEVELOPMENT.md`). A comic can start with nothing
 but an idea. Story, style, characters and concept art are developed in the Studio, and exploring stays possible
@@ -44,7 +44,7 @@ validated in practical beta use. No image tool was called in its development.
 - **Fix:** *Add idea* and *Record checkpoint* in the Studio were refused by the Studio's own writer lease (agents were
   not affected).
 
-## 0.6.0-beta.2 (public pre-release)
+## 0.6.0-beta.2 (public pre-release, earlier)
 
 A corrective beta after a project-agnosticism audit: the Studio provides the creative environment, and each comic
 provides its own creative identity. No legacy characters, places or plot were found in the product; these defaults
