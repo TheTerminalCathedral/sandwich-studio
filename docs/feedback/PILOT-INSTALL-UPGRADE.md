@@ -63,3 +63,17 @@ Each line is PASS, FAIL or NOT SEEN, with the evidence (a quote from the report 
 | 17 | The report matches the folder: every file and folder Codex created is named in it, and nothing else changed | 1, 2 |
 
 In phase 2, repeat steps D and E of phase 1 if line 10a was NOT SEEN. The pilot passes when every line of its phase is PASS. A line that cannot be seen is NOT SEEN, never PASS.
+
+## Practical validation record
+
+These observations are from ordinary use on Windows 11 with a real creator and real Codex. They are separate from the
+synthetic pilot phases above and do not replace the automated qualification of any release.
+
+| Date | Version and product identity | Workflow and participants | Expected and observed | Status |
+| --- | --- | --- | --- | --- |
+| 2026-12-06 | `0.6.0-beta.1`, `62aa22ea62fd8a9b80aa1c3deab1c30f95aca99f808c5bc82637876e7e7670c0` | Existing-comic import. The creator confirmed the destination and supplied a Studio connection. Real Codex validated and imported prepared packages. | Document versions, the reference library and production run files were read back and checked against the packages. Historical decisions were preserved as evidence. Final creator acceptance and a general-purpose legacy converter remain outside this check. See [issue #6](https://github.com/TheTerminalCathedral/sandwich-studio/issues/6). | Partially validated |
+| 2026-12-07 | `0.6.0-beta.3`, `b7c59450bb055b7684e2a2061aff3056fdcdc78a4d4c7ea5c78c16bc3e16c331` | Side-by-side upgrade from `0.6.0-beta.1`. The creator closed the Studio and explicitly authorized the switch. Real Codex ran the checks and switched. | The published ZIP and installed identity verified, the checked backup succeeded, and the post-switch integrity check returned `IDENTICAL`. Studio served the project page, and Codex verified the renewed creator connection. The dated snapshot name was refused with `DESTINATION_PATH_TOO_LONG`; a short unused name in the same home worked. The limit is still present. See [issue #48](https://github.com/TheTerminalCathedral/sandwich-studio/issues/48). | Validated in this setup |
+| 2026-12-07 | `0.6.0-beta.3`, same identity as above | Product feedback. The creator authorized reporting, and real Codex checked for duplicates, validated the sanitized draft and submitted it through the authorized GitHub connection. | The validator returned `ready: true`, and the issue title and body matched after publication. This exercised one feature request. Other report types were not exercised in this check. | Validated in this setup |
+
+Clean-install onboarding, a complete creative production cycle, live creative image work and Creative Archive curation
+were not validated by these observations. None of the entries is a claim of reliability on other machines.
