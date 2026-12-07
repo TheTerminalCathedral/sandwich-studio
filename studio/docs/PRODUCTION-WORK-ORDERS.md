@@ -20,6 +20,11 @@ product checks both (`workorder.validate`); anything else rejects the result.
 Images that belong to no page yet (style experiments, character designs, concept art) are `CREATIVE_IMAGE` work orders:
 `CREATIVE-DEVELOPMENT.md`.
 
+When the HUMAN rejects the result of a page image work order while automatic archiving is on, its images are kept in
+`assets/creative/` for the Creative Archive. That covers new artwork, compositions, repairs, reworks, normalizations
+and borders. Such an image is never active artwork, CANON or a reference. A new work order that names one again marks
+it `REJECTED`.
+
 ## The flow
 
 1. **Prepare.** In the Studio (Work orders: operation, page, the note) or by the agent (`workorder.prepare operation=PANEL_REPAIR page=… note=…`).

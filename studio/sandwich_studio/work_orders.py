@@ -50,6 +50,8 @@ COMPOSITION = 'COMPOSITION_PROPOSAL'
 CREATIVE = 'CREATIVE_IMAGE'
 PURPOSES = ('STYLE', 'CHARACTER', 'IDENTITY_MASTER', 'LOCATION', 'PROP', 'CONCEPT', 'OTHER')  # what a creative image is for (the archive groups by it); never a mandatory stage
 MAX_CREATIVE_IMAGES, MAX_FROM_IMAGES = 8, 8
+PAGE_IMAGE_OPS = ('PAGE_ARTWORK_FROM_DIRECTION', 'COMPOSITION_PROPOSAL', 'PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION', 'PANEL_BORDER', 'ARTWORK_CANDIDATE_FOR_PAGE')  # their rejected results go to the archive
+MAX_KEPT_IMAGES = 24
 REFERENCE_OPS = ('PAGE_ARTWORK_FROM_DIRECTION', 'COMPOSITION_PROPOSAL', 'PANEL_REPAIR', 'PAGE_REWORK', CREATIVE)
 BOOK_PAGE_OPS = (FROM_DIRECTION, COMPOSITION)
 AUTHORIZE_PHRASE = 'AUTHORIZE THIS WORK ORDER'
@@ -343,16 +345,20 @@ class Orders:
             if not WO_ID.match(p.name): continue
             try:
                 ev = self.events(p.name); last = ev[-1] if ev else {}
-                if self.order(p.name)['operation'] != CREATIVE or last.get('actor') != 'HUMAN': continue
-                for i in (last.get('effect') or {}).get('creative_images' if last['state'] == 'ACCEPTED' else 'rejected_images', []):
-                    (accepted.add(i['sha256']) if last['state'] == 'ACCEPTED' else out.setdefault(i['sha256'], f'rejected result of {p.name}'))
+                if self.order(p.name)['operation'] not in (CREATIVE,) + PAGE_IMAGE_OPS or last.get('actor') != 'HUMAN': continue  # accepted results of every image order count
+                eff = last.get('effect') or {}
+                if last['state'] == 'ACCEPTED':
+                    accepted |= {i['sha256'] for i in eff.get('creative_images', [])} | {x['sha256'] for x in (eff.get('artwork_candidate'), (eff.get('composition') or {}).get('sketch')) if isinstance(x, dict) and x.get('sha256')}
+                for i in eff.get('rejected_images', []) if last['state'] == 'REJECTED' else []: out.setdefault(i['sha256'], f'rejected result of {p.name}')
             except (OSError, ValueError, KeyError, TypeError): continue
         try:
             for m in self.w.masters()['masters']:
                 for a in m['assets']:
                     if a.get('effective_status') == 'REJECTED': out[str(a['sha256']).upper()] = f"a REJECTED library file of {m['id']}"
         except (OSError, ValueError, KeyError, TypeError, AttributeError): pass
-        return {h: v for h, v in out.items() if h not in accepted or v.startswith('a REJECTED library')}
+        try: live = {str(self.w.current_source(pg)['sha256']).upper() for pg in self.w.page_ids()}
+        except (OSError, ValueError, KeyError, TypeError): live = set()
+        return {h: v for h, v in out.items() if (h not in accepted and h not in live) or v.startswith('a REJECTED library')}
 
     def region(self, page, region):
         """A repair region in the bound page artwork's pixels: 'x,y,w,h', or a panel id (its box on the page)."""
@@ -465,7 +471,7 @@ class Orders:
         need(body.get('order_sha256') == o['order_sha256'], 'STALE_WORK_ORDER_RELOAD')
         if op == 'AUTHORIZE': need(body.get('confirmation') == AUTHORIZE_PHRASE, 'AUTHORIZE_PHRASE_REQUIRED'); need(self.currentness(o)['current'], 'STALE_WORK_ORDER_SOURCE')
         before = None
-        if op == 'REJECT' and o['operation'] == CREATIVE:
+        if op == 'REJECT' and o['operation'] in (CREATIVE,) + PAGE_IMAGE_OPS:
             def before(): return keep_rejected(self, wid, o)
         if op == 'ACCEPT':
             need(body.get('confirmation') == ACCEPT_PHRASE, 'ACCEPT_PHRASE_REQUIRED'); need(self.currentness(o)['current'], 'STALE_WORK_ORDER_SOURCE')
@@ -731,9 +737,16 @@ def creative_images(w, o, data):
 
 
 def keep_rejected(orders, wid, o):
-    """When the HUMAN rejects a creative result, its images are kept in assets/creative as a rejected alternative
-    (for the Creative Archive; never given to a work order). Only exactly the submitted bytes; never blocks the rejection."""
+    """When the HUMAN rejects an image result, its images are kept in assets/creative as a rejected alternative for the
+    Creative Archive, never given to a work order by itself: always for a creative image, and for page artwork (new
+    artwork, compositions, repairs, reworks, normalizations, borders) while automatic archiving is on. Only exactly the
+    submitted bytes, only images that read as safe images; never blocks the rejection."""
     try:
+        if o['operation'] != CREATIVE:
+            from . import archive
+            try: on = archive.automatic(orders.w)
+            except (OSError, ValueError): on = False  # a damaged archive: nothing is kept for it
+            if not on: return {'rejected_images': [], 'note': 'automatic archiving is off; nothing was kept for the archive'}
         r = orders.dir(wid) / 'result'
         if not (orders.rec(wid) / 'RESULT.json').is_file() or not r.is_dir(): return {'rejected_images': [], 'note': 'no result was submitted'}
         if orders.result_drift(wid): return {'rejected_images': [], 'note': 'the result files changed after submission; nothing was kept'}
@@ -742,15 +755,20 @@ def keep_rejected(orders, wid, o):
             b = (r / rel).read_bytes()
             if hashlib.sha256(b).hexdigest().upper() != expected[rel]: return {'rejected_images': [], 'note': 'the result files changed after submission; nothing was kept'}
             data[rel] = b
-        invalid = check_result(o, r, orders.w); kept = {}
-        for k, b in data.items():
-            if k.lower().endswith(('.png', '.jpg', '.jpeg')) and '/' not in k and len(kept) < MAX_CREATIVE_IMAGES:
-                try: from . import authoring; authoring.read_image_bytes(b); kept[k] = b
-                except (ValueError, OSError): continue  # not an image: nothing to keep of it
-        if 'CREATIVE.md' in data: kept['CREATIVE.md'] = data['CREATIVE.md']
-        c = creative_images(orders.w, o, kept)
-        return {'rejected_images': c['creative_images'], 'record': c['record'], **(o['scope'].get('creative') or {}), **({'result_problems': invalid[:5]} if invalid else {}),
-                'note': 'rejected by the HUMAN; its images are kept in assets/creative as history, never as a reference' + ('; the result was not valid' if invalid else '')}
+        invalid = check_result(o, r, orders.w); kept = {}; cap = MAX_CREATIVE_IMAGES if o['operation'] == CREATIVE else MAX_KEPT_IMAGES
+        from . import authoring
+        for k, b in sorted(data.items()):
+            if k.lower().endswith(('.png', '.jpg', '.jpeg')) and '/' not in k and len(kept) < cap:
+                if hashlib.sha256(b).hexdigest().upper() == str(o['source'].get('artwork_sha256') or '').upper(): continue  # the page's own artwork is never marked rejected
+                try: d, _, _ = authoring.read_image_bytes(b); authoring.upright(d); kept[k] = b
+                except (ValueError, OSError): continue  # not a safe image: nothing to keep of it
+        rec = OPERATIONS[o['operation']].get('record') or 'CREATIVE.md'
+        if rec in data: kept['CREATIVE.md'] = data[rec]  # the agent's record (REPAIR.md, GENERATION.md, COMPOSITION.json ...)
+        c = creative_images(orders.w, o, kept); c['record']['file'] = rec
+        page = o['scope'].get('page') or o['scope'].get('new_page')
+        return {'rejected_images': c['creative_images'], 'record': c['record'], **(o['scope'].get('creative') or {}), **({'page': page, 'book_page': o['scope'].get('book_page')} if page else {}),
+                **({'source_artwork_sha256': o['source']['artwork_sha256']} if o['source'].get('artwork_sha256') else {}), **({'result_problems': invalid[:5]} if invalid else {}),
+                'note': 'rejected by the HUMAN; its images are kept in assets/creative as history, never as active artwork or a reference' + ('; the result was not valid' if invalid else '')}
     except (OSError, ValueError, KeyError, TypeError) as ex: return {'rejected_images': [], 'note': 'nothing was kept: ' + said(ex)[:160]}
 
 

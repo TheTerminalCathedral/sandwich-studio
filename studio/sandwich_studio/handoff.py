@@ -490,7 +490,7 @@ def archive_files(w, name, budget=MAX_ARCHIVE_TOTAL):
     out = []
     for x in entries:
         cut = lambda v: clean(v, 2000) if isinstance(v, str) else v
-        out.append({k: x.get(k) for k in ('id', 'category', 'status', 'title', 'by', 'rights', 'collections', 'source')} | {'brief': cut(x.get('brief')), 'summary': cut(x.get('summary')),
+        out.append({k: x.get(k) for k in ('id', 'category', 'status', 'title', 'by', 'kept_by', 'rights', 'collections', 'collected', 'source', 'page')} | {'requested': x.get('requested') and dict(x['requested'], claimed_human_instruction=cut(x['requested'].get('claimed_human_instruction')))} | {'brief': cut(x.get('brief')), 'summary': cut(x.get('summary')),
                     'rationale': [dict(r, text=cut(r.get('text'))) for r in x.get('rationale') or []], 'agent_record': x.get('agent_record') and dict(x['agent_record'], text=cut(x['agent_record'].get('text'))),
                     'notes': [dict(n, text=cut(n.get('text'))) for n in (x.get('notes') or [])[:MAX_ARCHIVE_NOTES]], 'at_utc': iso(x.get('at')),
                     'items': [dict(i, file=names.get(i.get('path'))) if i.get('kind') == 'IMAGE' else i for i in x['items']], 'problems': x.get('problems') or []})
@@ -501,11 +501,15 @@ def archive_files(w, name, budget=MAX_ARCHIVE_TOTAL):
     lines = [f'# Creative Archive: {name}', '', TEMPLATE_NOTE.replace('PROJECT-STATE.json', 'ARCHIVE.json'), '', f'**{PUBLICATION}**', '', data['note'], '']
     for e in data['entries']:
         lines += [f"## {q(e['title'])}", '', f"- `{e['id']}` · {e['category']} · {e['status']} · {e['at_utc'] or NOT_RECORDED}"]
+        if e.get('requested'): lines.append(f"- Kept by an agent at the HUMAN's request (the words as the agent passed them on, not verified): {q(e['requested']['claimed_human_instruction'])}")
+        elif e.get('kept_by') == 'AGENT_NO_REQUEST_RECORDED': lines.append('- Kept by an agent; no HUMAN request was recorded.')
+        if e.get('page'): lines.append(f"- Page: `{e['page']}`")
         if e.get('brief'): lines.append(f"- Brief (the work order's note): {q(e['brief'])}")
         lines += [f"- Rationale (the HUMAN's words, {r['source']}): {q(r['text'])}" for r in e.get('rationale') or []]
         if e.get('summary'): lines.append(f"- Summary (by the HUMAN): {q(e['summary'])}")
         if e.get('agent_record'): lines.append(f"- Written by an agent: {q(e['agent_record']['text'])}")
-        lines += [f"- Note ({'the HUMAN' if n['by'] == 'HUMAN' else 'written by an agent'}): {q(n['text'])}" for n in e.get('notes') or []]
+        lines += [f"- Note ({'the HUMAN' if n['by'] == 'HUMAN' else 'written by an agent at the HUMAN' + chr(39) + 's request: ' + q(n['requested']['claimed_human_instruction']) if n.get('requested') else 'written by an agent'}): {q(n['text'])}" for n in e.get('notes') or []]
+        lines += [f"- Put into {c['collection']} by {'the HUMAN' if c['by'] == 'HUMAN' else 'an agent at the HUMAN' + chr(39) + 's request: ' + q(c['requested']['claimed_human_instruction']) if c.get('requested') else 'an agent (a proposal)'}" for c in e.get('collected') or []]
         lines.append(f"- Rights: {q(e['rights']) if e.get('rights') else NOT_RECORDED}")
         lines += [f"- Picture: `{i['file']}`" + (f" ({i['name']})" if i.get('name') else '') for i in e['items'] if i.get('kind') == 'IMAGE' and i.get('file')]
         lines += [f"- {i['kind'].replace('_', ' ').lower()}: `{i.get('id') or i.get('document') or i.get('page')}`" + (f" {i['label']}" if i.get('label') else '') for i in e['items'] if i.get('kind') != 'IMAGE']

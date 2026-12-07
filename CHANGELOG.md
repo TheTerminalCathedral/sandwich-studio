@@ -28,8 +28,18 @@ throughout. No version change yet.
   - It is written once, hash-chained, and part of backups. It is never creative authority.
 - **Bonus material:** a context handoff can carry one archive collection (`archive/<COLLECTION>/`, pictures without
   metadata), for editorial curation by Layer 1. Nothing is cleared for publication.
+- **HUMAN decisions after review:**
+  - The archive stays on by default for new and existing comics.
+  - While it is off, an agent still archives a particular item when the HUMAN explicitly asks (`at_human_request=true`,
+    recorded as the HUMAN's request, not verified).
+  - Rejected page artwork and other rejected page-production results are archived with their work order, page, the
+    HUMAN's reason and the agent's record.
+  - The creative methods are recommendations: a comic may start from a story, a style, a character, a world or anything
+    else.
 - **Agent instructions:** the startup message, the Layer 1 prompt, `AGENTS.md`, `IMAGE-METHOD.md` and `MASTERS.md` name
   these capabilities. The outdated statements that image generation is not available are corrected.
+- **Fix:** *Add idea* and *Record checkpoint* in the Studio were refused by the Studio's own writer lease (agents were
+  not affected).
 
 ## 0.6.0-beta.2 (public pre-release)
 

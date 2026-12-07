@@ -31,7 +31,7 @@ COLLECTION = re.compile(r'^(?!(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$)[A-Z][A-Z0-9_
 IMAGE = re.compile(r'^assets/(creative|art|masters|compositions)/([0-9A-F]{64})\.(png|jpg|jpeg)$')
 TARGET = re.compile(r'^(E[0-9]{1,6}|WO-[0-9]{4}-[0-9A-F]{8}(:REJECTED)?|DR-[0-9]{4}-[0-9A-F]{8}|DOC:[A-Z][A-Z0-9_]{1,47}@[A-Za-z0-9_.-]{1,80}|CP:[A-Z][A-Z0-9_]{1,47}:[0-9]{4})$')
 PURPOSE_CATEGORY = {'STYLE': 'VISUAL_STYLE', 'CHARACTER': 'CHARACTER', 'IDENTITY_MASTER': 'CHARACTER'}  # every other purpose: CONCEPT_ART
-PAGE_IMAGE_OPS = ('PAGE_ARTWORK_FROM_DIRECTION', 'COMPOSITION_PROPOSAL', 'PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION')
+PAGE_IMAGE_OPS = ('PAGE_ARTWORK_FROM_DIRECTION', 'COMPOSITION_PROPOSAL', 'PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION', 'PANEL_BORDER', 'ARTWORK_CANDIDATE_FOR_PAGE')
 NOTE = 'Historical material, not active creative authority: nothing here is used by work orders, references, CANON or pages. Material returns to use only through its own workflow (a work order, reference.add, a document version, a HUMAN decision).'
 MAX_ITEMS, MAX_TEXT = 24, 4000
 
@@ -58,6 +58,9 @@ def _body_ok(e):
     s = lambda k, opt=False: (opt and e.get(k) is None) or (isinstance(e.get(k), str) and 0 < len(e[k]) <= MAX_TEXT)
     if not (isinstance(e.get('at'), (int, float)) and not isinstance(e['at'], bool)): return False
     a = e['action']
+    q = e.get('requested')
+    if q is not None and not (e['actor'] == 'AGENT' and isinstance(q, dict) and set(q) == {'by', 'claimed_human_instruction', 'verified', 'channel'} and q['by'] == 'HUMAN' and q['verified'] is False
+                              and q['channel'] == 'AGENT_ACTION_LAYER' and isinstance(q['claimed_human_instruction'], str) and 0 < len(q['claimed_human_instruction'].strip()) <= MAX_TEXT): return False
     if a == 'SETTING': return type(e.get('automatic')) is bool
     if a == 'KEEP':
         return (e.get('category') in CATEGORIES and s('title') and s('summary', True) and s('rationale', True) and s('rights', True) and isinstance(e.get('items'), list)
@@ -87,10 +90,23 @@ def _text(v, what, cap=MAX_TEXT, optional=True):
     return v.strip()
 
 
-def _write(w, actor, action, **body):
+OFF = ('ARCHIVE_AUTOMATIC_OFF: the HUMAN switched automatic archiving off. An agent adds to the archive only when the HUMAN '
+       'explicitly asks for this item (at_human_request=true, with their words as the instruction); the HUMAN can also keep it in the Studio (History).')
+
+
+def requested_by(instruction):
+    """The record of an agent's entry made at the HUMAN's explicit request: the HUMAN's words as the agent passed them
+    on. The Studio cannot verify them; they are shown as such."""
+    need(isinstance(instruction, str) and instruction.strip(), 'ARCHIVE_REQUEST_NEEDS_THE_HUMANS_WORDS: pass the HUMAN\'s request as the instruction')
+    return {'by': 'HUMAN', 'claimed_human_instruction': instruction.strip()[:MAX_TEXT], 'verified': False, 'channel': 'AGENT_ACTION_LAYER'}
+
+
+def _write(w, actor, action, requested=None, **body):
     need(actor in ACTORS, 'ARCHIVE_ACTOR_INVALID'); need(action not in HUMAN_ONLY or actor == 'HUMAN', f'ARCHIVE_{action}_IS_FOR_THE_HUMAN: only the HUMAN, in the Studio')
+    need(requested is None or actor == 'AGENT', 'ARCHIVE_ACTOR_INVALID')
     es = entries(w)
-    if actor == 'AGENT': need(automatic(w, es), 'ARCHIVE_AUTOMATIC_OFF: the HUMAN switched automatic archiving off; agents add nothing to the archive. The HUMAN can keep an item in the Studio (History).')
+    if actor == 'AGENT' and requested is None: need(automatic(w, es), OFF)  # automatic capture (an agent's own judgement) stops while it is off
+    if requested is not None: body['requested'] = requested
     n = len(es) + 1; e = {'schema': SCHEMA, 'n': n, 'previous': es[-1]['record_sha256'] if es else None, 'action': action, 'actor': actor, 'at': time.time(), **body}
     dest = folder(w) / f'{n:04d}.json'; need(not dest.exists(), 'ARCHIVE_BUSY'); safe_files.put(dest, (json.dumps(e, indent=1, sort_keys=True, ensure_ascii=False) + '\n').encode('utf-8'))
     return dict(e, id=f'E{n}' if action == 'KEEP' else None)
@@ -185,12 +201,18 @@ def _work_orders(w, out, problems):
                             title=f"{c.get('purpose', 'CONCEPT').replace('_', ' ').capitalize()}{' of ' + c['subject'] if c.get('subject') else ''}: {head}",
                             items=[{'kind': 'IMAGE', 'path': i['path'], 'sha256': i['sha256'], 'name': i['name']} for i in imgs],
                             agent_record={'by': 'AGENT', 'text': rec[:MAX_TEXT]} if rec else None))
+        elif op in PAGE_IMAGE_OPS and last.get('actor') == 'HUMAN' and last['state'] == 'REJECTED' and eff.get('rejected_images'):
+            before = next((i for i in o['inputs'] if i['sha256'] == o['source'].get('artwork_sha256') and 'page artwork' in i['role']), None)
+            page = o['scope'].get('page') or o['scope'].get('new_page'); rec = (eff.get('record') or {}).get('text')
+            out.append(dict(base, id=o['id'] + ':REJECTED', category='ARTWORK_ALTERNATIVE', status='REJECTED', title=f"{op.replace('_', ' ').lower()} · {page}: {head} (rejected)",
+                            items=([{'kind': 'IMAGE', 'path': before['path'], 'sha256': before['sha256'], 'name': 'before'}] if before else []) + [{'kind': 'IMAGE', 'path': i['path'], 'sha256': i['sha256'], 'name': 'rejected: ' + i['name']} for i in eff['rejected_images']] + ([{'kind': 'PAGE', 'page': page}] if page and o['scope'].get('page') else []),
+                            agent_record={'by': 'AGENT', 'text': rec[:MAX_TEXT]} if rec else None, page=page))
         elif op in PAGE_IMAGE_OPS and last.get('actor') == 'HUMAN' and last['state'] == 'ACCEPTED':
-            after = eff.get('artwork_candidate') or (eff.get('composition') or {}).get('sketch')
+            after = eff.get('artwork_candidate') or (eff.get('composition') or {}).get('sketch')  # accepted borders go onto the page itself
             if not after: continue
             before = next((i for i in o['inputs'] if i['sha256'] == o['source'].get('artwork_sha256') and 'page artwork' in i['role']), None)
             page = o['scope'].get('page') or o['scope'].get('new_page')
-            out.append(dict(base, id=o['id'], category='ARTWORK_ALTERNATIVE', status='ACCEPTED', title=f"{op.replace('_', ' ').lower()} · {page}: {head}",
+            out.append(dict(base, id=o['id'], category='ARTWORK_ALTERNATIVE', status='ACCEPTED', page=page, title=f"{op.replace('_', ' ').lower()} · {page}: {head}",
                             items=([{'kind': 'IMAGE', 'path': before['path'], 'sha256': before['sha256'], 'name': 'before'}] if before else []) + [{'kind': 'IMAGE', 'path': after['path'], 'sha256': after['sha256'], 'name': 'after' if before else 'result'}]))
 
 
@@ -268,13 +290,15 @@ def view(w, category=None, collection=None, show_excluded=False, check=True):
             items[f"E{e['n']}"] = {'id': f"E{e['n']}", 'category': e['category'], 'status': 'KEPT', 'title': e['title'], 'by': e['actor'], 'at': e['at'], 'source': {'kind': 'KEPT', 'by': e['actor']},
                                    'items': e['items'], 'rationale': [{'by': 'HUMAN', 'text': e['rationale'], 'source': 'typed by the HUMAN when keeping it'}] if e.get('rationale') else [],
                                    'agent_record': {'by': e['actor'], 'text': e['summary']} if e.get('summary') and e['actor'] == 'AGENT' else None, 'summary': e.get('summary') if e['actor'] == 'HUMAN' else None,
+                                   'requested': e.get('requested'), 'kept_by': 'HUMAN' if e['actor'] == 'HUMAN' else 'AGENT_AT_HUMAN_REQUEST' if e.get('requested') else 'AGENT_NO_REQUEST_RECORDED',
                                    'rights': e.get('rights'), 'notes': [], 'collections': [], 'excluded': False}
     for e in es:
         x = items.get(e.get('target'))
         if x is None: continue
-        if e['action'] == 'NOTE': x['notes'].append({'by': e['actor'], 'text': e['text'], 'at': e['at']})
+        if e['action'] == 'NOTE': x['notes'].append({'by': e['actor'], 'text': e['text'], 'at': e['at'], **({'requested': e['requested']} if e.get('requested') else {})})
         elif e['action'] in ('EXCLUDE', 'INCLUDE'): x['excluded'] = e['action'] == 'EXCLUDE'; x['curated'] = {'by': e['actor'], 'reason': e.get('reason'), 'at': e['at']}
-        elif e['action'] == 'COLLECT' and e['collection'] not in x['collections']: x['collections'].append(e['collection'])
+        elif e['action'] == 'COLLECT' and e['collection'] not in x['collections']:
+            x['collections'].append(e['collection']); x.setdefault('collected', []).append({'collection': e['collection'], 'by': e['actor'], 'at': e['at'], **({'requested': e['requested']} if e.get('requested') else {})})
         elif e['action'] == 'UNCOLLECT' and e['collection'] in x['collections']: x['collections'].remove(e['collection'])
     colls = {}
     for x in items.values():
@@ -298,14 +322,14 @@ def _open(root):
     return authoring.open_project(root)
 
 
-def keep(root, actor, category, title, items=None, summary=None, rationale=None, rights=None, file=None):
+def keep(root, actor, category, title, items=None, summary=None, rationale=None, rights=None, file=None, requested=None):
     """Keep one item of creative history (an entry of its own). It decides and changes nothing else."""
     from . import authoring
     w = _open(root); need(category in CATEGORIES, 'ARCHIVE_CATEGORY_UNKNOWN: ' + ', '.join(CATEGORIES)); title = _text(title, 'title', 160, optional=False)
     need(rationale is None or actor == 'HUMAN', "ARCHIVE_RATIONALE_IS_THE_HUMANS: a rationale is only the HUMAN's own words; write what you saw as the summary")
     toks = [t for t in (items.split(',') if isinstance(items, str) else list(items or [])) if str(t).strip()]
     need(len(toks) + bool(file) <= MAX_ITEMS, f'ARCHIVE_TOO_MANY_ITEMS: at most {MAX_ITEMS}')
-    if actor == 'AGENT': need(automatic(w), 'ARCHIVE_AUTOMATIC_OFF: the HUMAN switched automatic archiving off; agents add nothing to the archive. The HUMAN can keep an item in the Studio (History).')
+    if actor == 'AGENT' and requested is None: need(automatic(w), OFF)
     summary, rationale, rights = _text(summary, 'summary'), _text(rationale, 'rationale'), _text(rights, 'rights', 1000)
     its = [item(w, str(t)) for t in toks]
     need(its or file, 'ARCHIVE_NOTHING_TO_KEEP: name at least one item (a work order, a decision, a document version, a page or a project image) or a file')
@@ -317,10 +341,10 @@ def keep(root, actor, category, title, items=None, summary=None, rationale=None,
         data, fmt, _ = authoring.read_image(file, 20 * 1024 * 1024)
         es = entries(w); need(not (folder(w) / f'{len(es) + 1:04d}.json').exists(), 'ARCHIVE_BUSY')
         its.append({'kind': 'IMAGE', **authoring.store_image(w, data, fmt, 'creative', file)})
-    return _write(w, actor, 'KEEP', category=category, title=title, items=its, summary=summary, rationale=rationale, rights=rights)
+    return _write(w, actor, 'KEEP', requested=requested, category=category, title=title, items=its, summary=summary, rationale=rationale, rights=rights)
 
 
-def curate(root, actor, action, target, text=None, collection=None):
+def curate(root, actor, action, target, text=None, collection=None, requested=None):
     """NOTE, EXCLUDE, INCLUDE, COLLECT or UNCOLLECT on an archive item (a kept entry E… or an automatic item)."""
     need(action in ('NOTE', 'EXCLUDE', 'INCLUDE', 'COLLECT', 'UNCOLLECT'), 'ARCHIVE_ACTION_UNKNOWN'); w = _open(root)
     need(isinstance(target, str) and TARGET.match(target) is not None and target in targets(w), 'ARCHIVE_TARGET_NOT_FOUND: an id archive.list shows (E…, WO-…, DR-…, DOC:…@…, CP:…)')
@@ -328,7 +352,7 @@ def curate(root, actor, action, target, text=None, collection=None):
     if action == 'NOTE': body['text'] = _text(text, 'note', optional=False)
     elif action in ('EXCLUDE', 'INCLUDE'): body['reason'] = _text(text, 'reason', 500)
     else: need(isinstance(collection, str) and COLLECTION.match(collection) is not None, 'ARCHIVE_COLLECTION_INVALID: capitals, digits and _, for example MAKING_OF'); body['collection'] = collection
-    return _write(w, actor, action, **body)
+    return _write(w, actor, action, requested=requested, **body)
 
 
 def set_automatic(root, actor, on):

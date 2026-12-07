@@ -127,7 +127,9 @@ HUMAN may override. Details: `HUMAN-SANDWICH.md` (roles), `AGENT-ACTIONS.md` (wh
     as a CANDIDATE.
   - Never treat an experiment, an archived item or a repeated result as approved.
 - Significant creative development you see (a new direction, a design kept or rejected, a turning point) →
-  `archive.keep` with your summary. Never write it as the HUMAN's rationale, never exclude anything, and add nothing
-  while the HUMAN has automatic archiving off (`ARCHIVE_AUTOMATIC_OFF`). Collections for bonus material
-  (`archive.collect`) are proposals: nothing is published.
+  `archive.keep` with your summary. Never write it as the HUMAN's rationale, and never exclude anything.
+  - While the HUMAN has automatic archiving off (`ARCHIVE_AUTOMATIC_OFF`), add nothing on your own judgement.
+  - When the HUMAN explicitly asks you to archive a particular item, pass `at_human_request=true` with their words as the
+    instruction. Never use it for your own choice.
+  - Collections for bonus material (`archive.collect`) are proposals: nothing is published.
 - "Do work order WO-…" → `work-order show`, then `start`, do the work, `submit`, `validate`, report. For image work follow `docs/IMAGE-METHOD.md`: every reference in its role, the legend in the prompt, and for a repair only the region.

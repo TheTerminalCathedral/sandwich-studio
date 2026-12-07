@@ -5,6 +5,10 @@ can start with nothing but an idea. Story, style, characters, a Visual Bible and
 AI collaborators develop together, here, in any order. Exploring stays possible for the whole life of the comic.
 Nothing is a mandatory stage, and nothing has to be appointed before you can try things.
 
+**Start anywhere:** with a story, a visual style, a character, a world, a single image or any other inspiration. The
+methods in this guide are recommendations from practice, not stages: use, combine, skip or revisit them as the comic
+needs.
+
 ## Who does what
 
 - **The HUMAN** decides. What becomes authoritative, what is kept, rejected or published is always the HUMAN's call,
@@ -41,6 +45,8 @@ Nothing moves up because it was archived, accepted as an experiment, or generate
 from the image tool are evidence, never approval.
 
 ## A journey, in no fixed order
+
+One possible path. Begin at whichever point holds your inspiration, and go back and forth as you like.
 
 1. **Ideas and story.**
    - Add ideas as they come (`ideas.add`, Story: *Add idea*).
@@ -112,6 +118,11 @@ historical material, never active creative authority.
 **What is archived automatically** (read from records the Studio keeps anyway, so nothing is copied):
 - creative images, accepted and rejected, with the brief and the HUMAN's reason;
 - the before and after of page artwork from work orders: new artwork, compositions, repairs, reworks;
+- rejected page artwork and other page-production results, with their work order, page, the HUMAN's reason and the
+  agent's record (also an artwork candidate the HUMAN rejected for a page). Their images are kept at the rejection,
+  while automatic archiving is on. An image of `assets/creative/` never becomes page artwork through a file path
+  (`page.add`, `artwork.import`): only through a new work order that names it, where it is marked `REJECTED`. Only safe, readable images
+  of exactly the submitted result are kept;
 - every version of the creative documents: ideas, outlines, scripts, CANON (including the Visual Bible);
 - the HUMAN's confirmed decisions: story and document appointments, reference rulings, approved and FINAL pages;
 - page checkpoints.
@@ -121,7 +132,8 @@ Page maps, lettering edits and other minor steps are left out.
 **Agents take part.** An agent that sees a significant development keeps it explicitly: `archive.keep category=…
 title=… items=WO-…,DOC:<DOCUMENT>@<version>,DR-…,PAGE:<page>,assets/…png summary=… rights=…`, or `file=` for a local
 image.
-- Its summary is labelled as written by an agent.
+- Its summary is labelled as written by an agent. The entry says whether the agent kept it on its own judgement or at
+  the HUMAN's request.
 - A *rationale* is only ever the HUMAN's own words: typed by the HUMAN, or the reason recorded with a HUMAN decision.
 - Nothing is inferred, and no intention is invented.
 
@@ -135,8 +147,13 @@ An agent can propose collection entries (`archive.collect`) and add notes (`arch
 
 **The setting.** Automatic archiving is on for every comic, new or existing, until the HUMAN switches it off under
 History.
-- **Off:** nothing is taken automatically from then on, and agents add nothing. Everything archived before stays, and the
-  HUMAN can still keep single items.
+- **Off:** nothing is taken automatically from then on, and agents add nothing on their own judgement. Everything
+  archived before stays.
+- **Explicit requests still work.** The HUMAN keeps items in the Studio, or asks an agent to archive a particular item.
+  - The agent then passes `at_human_request=true`, with the HUMAN's words as the instruction.
+  - The entry records them as the HUMAN's request, as the agent passed them on. The Studio cannot verify them, and says
+    so.
+  - An agent never uses this for its own idea of what is significant.
 - **On again:** what happened while it was off is not taken in afterwards.
 - The setting never touches the technical history: journals, revisions, decisions, runs and backups.
 
@@ -170,8 +187,9 @@ concept art collections, alternative artwork, changed scenes, behind-the-panels 
 
 ## Limits of this version
 
-- Rejected results of page work orders (repairs, reworks, new artwork) are not kept; rejected creative images are.
-- While automatic archiving is off, only the HUMAN can add to the archive.
+- A rejected creative image is always kept: it is creative working material that can be revisited. A rejected
+  page-production result is kept only while automatic archiving is on. A result rejected while it is off
+  can still be named in a kept entry (its work order), but its images are not preserved.
 - There is no layout tool for an artbook. A collection is handed on as files and text.
 - A creative work order makes up to 8 images per call. A larger exploration is several work orders.
 - The setting is applied by the time a record gives: a document version imported later with an earlier date counts

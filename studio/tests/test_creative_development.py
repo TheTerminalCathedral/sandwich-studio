@@ -117,11 +117,26 @@ class CreativeJourney(unittest.TestCase):
         given = {i['sha256'] for i in p['inputs']}; self.assertIn(ref['sha256'], given, 'the approved identity master is given')
         for x in imgs + rej: self.assertNotIn(x['sha256'], given, 'no exploration image and no rejected alternative reaches the page order')
         self.assertEqual(p['references']['warnings'], [], 'the identity is approved: no candidate warning')
+        # a rejected page artwork is kept for the archive with its work order, page and the HUMAN's reason, never as active artwork
+        self.assertEqual(self.run_order(p['id'], {'page.png': picture(size=(663, 1025), color=(50, 60, 70)), 'GENERATION.md': b'Synthetic stand-in; no image tool was called.\n'}), 'VALIDATED')
+        self.human(p['id'], 'REJECT', reason='The tower reads too small.')
+        pe = self.O().events(p['id'])[-1]['effect']; self.assertEqual(len(pe['rejected_images']), 1); self.assertEqual((pe['page'], pe['book_page'], pe['record']['file']), ('PAGE_001', 1, 'GENERATION.md'))
+        self.assertTrue(pe['rejected_images'][0]['path'].startswith('assets/creative/')); self.assertEqual(self.a('page.list'), [], 'no page was made from it')
+        p = self.a('workorder.prepare', operation='PAGE_ARTWORK_FROM_DIRECTION', book_page=1, cast='KEEPER')['order']
+        self.assertNotIn(pe['rejected_images'][0]['sha256'], {i['sha256'] for i in p['inputs']}, 'a rejected page artwork is never given by itself')
+        self.assertIn('REJECTED by the HUMAN', next(i for i in self.O().prepare('CREATIVE_IMAGE', note='Revisit the rejected page art.', from_images=pe['rejected_images'][0]['path'], dry=True)['order']['inputs'] if i['path'] == pe['rejected_images'][0]['path'])['role'])
+        self.page_rejected = pe
+        for op, k in (('artwork.import', 'file'), ('page.add', 'art_file')):
+            r = self.a(op, ok=False, **{k: self.proj / pe['rejected_images'][0]['path']}, **({'page': 'PAGE_009', 'title': 'x'} if op == 'page.add' else {}))
+            self.assertIn('CREATIVE_IMAGE_IS_NOT_PAGE_ARTWORK', r, (op, r))
 
         # 6. the archive kept the significant journey
         v = self.a('archive.list'); by = {x['id']: x for x in v['entries']}
         self.assertTrue(v['automatic']); self.assertIn(s1['id'], by); self.assertEqual(by[s1['id']]['category'], 'VISUAL_STYLE')
         self.assertEqual(by[s1['id']]['rationale'][0]['text'], 'Ink wash and scratchboard are worth pursuing.', "the HUMAN's own words, as recorded")
+        rp = next(x for x in v['entries'] if x['category'] == 'ARTWORK_ALTERNATIVE' and x['status'] == 'REJECTED')
+        self.assertEqual((rp['page'], rp['rationale'][0]['text']), ('PAGE_001', 'The tower reads too small.')); self.assertIn('GENERATION.md', json.dumps(self.page_rejected['record']))
+        self.assertEqual({i['name'] for i in rp['items'] if i['kind'] == 'IMAGE'}, {'rejected: page.png'}, 'a new page has no before')
         self.assertEqual(by[s2['id'] + ':REJECTED']['status'], 'REJECTED'); self.assertEqual(by[c1['id']]['category'], 'CHARACTER'); self.assertEqual(by[l1['id']]['category'], 'CONCEPT_ART')
         self.assertTrue(any(x['title'].startswith('Idea: A lighthouse keeper') for x in v['entries'])); self.assertIn(f'DOC:VISUAL_BIBLE@{vb}', by); self.assertIn(rid, by)
         self.assertEqual(by[rid]['rationale'], [], 'a reason the agent gave with its request is not shown as the HUMAN rationale')
@@ -132,13 +147,14 @@ class CreativeJourney(unittest.TestCase):
         # 7. an agent keeps a development explicitly; its summary is labelled; it cannot write a HUMAN rationale
         k = self.a('archive.keep', category='CHARACTER', title='Raincoat kept from the first round', items=f"{c1['id']},{design['path']}", summary='The HUMAN kept the second design.', rights='Made in this project.')
         self.assertEqual(k['id'], 'E1'); e1 = next(x for x in self.a('archive.list', category='CHARACTER')['entries'] if x['id'] == 'E1'); self.assertEqual(e1['agent_record']['by'], 'AGENT')
+        self.assertEqual((e1['kept_by'], e1['requested']), ('AGENT_NO_REQUEST_RECORDED', None), 'no HUMAN request is recorded unless one was passed on')
         self.assertIn('ARGUMENT_UNKNOWN', self.a('archive.keep', ok=False, category='STORY', title='x', items=c1['id'], rationale='made up'))
         self.assertIn('ARCHIVE_EXCLUDE_IS_FOR_THE_HUMAN', json.dumps(self._raises(lambda: self.studio(archive.curate, 'AGENT', 'EXCLUDE', s1['id']))))
 
         # 8. the HUMAN curates: a note, an exclusion, a Making Of collection (SIMULATED HUMAN, as the History view does)
         self.studio(archive.curate, 'HUMAN', 'NOTE', s1['id'], text='Where the look started.')
         self.studio(archive.curate, 'HUMAN', 'EXCLUDE', f'DOC:STORY_DIRECTIONS@{self.a("document.show", document="STORY_DIRECTIONS")["versions"][0]["version_id"]}', text='Not interesting.')
-        for t in (s1['id'], s2['id'] + ':REJECTED', 'E1'): self.a('archive.collect', target=t, collection='MAKING_OF')
+        for x in (s1['id'], s2['id'] + ':REJECTED', 'E1'): self.a('archive.collect', target=x, collection='MAKING_OF')
         mk = self.a('archive.list', collection='MAKING_OF'); self.assertEqual(sorted(x['id'] for x in mk['entries']), sorted([s1['id'], s2['id'] + ':REJECTED', 'E1']))
         self.assertNotIn('STORY_DIRECTIONS', json.dumps([x['id'] for x in self.a('archive.list')['entries']]), 'an excluded entry is hidden'); self.assertTrue(any(x['excluded'] for x in self.a('archive.list', show_excluded=True)['entries']))
         self.assertEqual(by[s1['id']]['id'], s1['id']); self.assertEqual(next(x for x in mk['entries'] if x['id'] == s1['id'])['notes'][0]['by'], 'HUMAN')
@@ -150,6 +166,14 @@ class CreativeJourney(unittest.TestCase):
         after = {x['id'] for x in self.a('archive.list')['entries']}; self.assertEqual(after, before, 'nothing new is taken, nothing earlier is lost')
         self.assertIn('ARCHIVE_AUTOMATIC_OFF', self.a('archive.keep', ok=False, category='CHARACTER', title='x', items=c2['id']))
         self.assertIn('ARCHIVE_AUTOMATIC_OFF', self.a('archive.collect', ok=False, target=s1['id'], collection='MAKING_OF'))
+        ask = 'Please archive the second round of the keeper for the extras.'
+        r2 = agent(self.proj, 'archive.keep', project_id=PID, instruction=ask, category='CHARACTER', title='Second round, at my request', items=c2['id'], at_human_request='true')
+        e2 = next(x for x in self.a('archive.list')['entries'] if x['id'] == r2['id']); self.assertEqual(e2['kept_by'], 'AGENT_AT_HUMAN_REQUEST')
+        self.assertEqual((e2['requested']['claimed_human_instruction'], e2['requested']['verified']), (ask, False), "the HUMAN's words as the agent passed them on, not verified")
+        agent(self.proj, 'archive.collect', project_id=PID, instruction='Put it in the making-of, please.', target=r2['id'], collection='MAKING_OF', at_human_request='true')
+        po = self.a('workorder.prepare', operation='PAGE_ARTWORK_FROM_DIRECTION', book_page=1, cast='KEEPER')['order']
+        self.run_order(po['id'], {'page.png': picture(size=(663, 1025), color=(90, 60, 70)), 'GENERATION.md': b'x\n'}); self.human(po['id'], 'REJECT', reason='Not this either.')
+        self.assertEqual(self.O().events(po['id'])[-1]['effect']['rejected_images'], [], 'while it is off, a rejected page artwork is not kept for the archive')
         m = self.studio(archive.keep, 'HUMAN', 'CHARACTER', 'Second round, kept by hand', items=c2['id'], rationale='I want this in the book extras.')
         self.assertIn(m['id'], {x['id'] for x in self.a('archive.list')['entries']}, 'manual keeping works while automatic archiving is off')
         self.assertEqual(self.O().events(c2['id'])[-1]['state'], 'ACCEPTED', 'the technical history is unchanged by the setting')
@@ -166,7 +190,8 @@ class CreativeJourney(unittest.TestCase):
         files = handoff.build(self.proj, {'archive': 'MAKING_OF'}); names = sorted(files)
         md = files['archive/MAKING_OF/ARCHIVE.md'].decode('utf-8'); self.assertIn('Not cleared for publication', md); self.assertIn('Where the look started.', md)
         pngs = [n for n in names if n.startswith('archive/MAKING_OF/') and n.endswith('.png')]; self.assertGreaterEqual(len(pngs), 4)
-        data = json.loads(files['archive/MAKING_OF/ARCHIVE.json']); self.assertEqual(data['collection'], 'MAKING_OF'); self.assertEqual(len(data['entries']), 3)
+        data = json.loads(files['archive/MAKING_OF/ARCHIVE.json']); self.assertEqual(data['collection'], 'MAKING_OF'); self.assertEqual(len(data['entries']), 4)
+        self.assertIn("at the HUMAN's request", md); self.assertIn('Please archive the second round', md)
         z = handoff.create(self.proj, self.tmp, {'archive': 'MAKING_OF'}); self.assertTrue(handoff.validate(z['path'])['ok'])
         with zipfile.ZipFile(z['path']) as zz: self.assertIn('archive/MAKING_OF/ARCHIVE.json', zz.namelist())
 
