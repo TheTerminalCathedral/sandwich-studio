@@ -157,6 +157,12 @@ After renewing with a new version, the old version asks for its own renewal if y
 **What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
 and changes guides, nothing inside a comic. Going back is a program switch only.
 
+**What 0.6.0-beta.2 can read after 0.6.0-beta.3.** The same comic format. 0.6.0-beta.3 adds records that 0.6.0-beta.2
+does not use: creative image work orders, the Creative Archive (`sources/archive/`), images in `assets/creative/`, and
+the origin of a library file taken from a creative image. If you go back, 0.6.0-beta.2 opens the comic, lists every
+work order, reads the library, its doctor says READY and it makes a backup. It does not show the archive, and it
+cannot accept a creative image work order. Going back is a program switch only.
+
 **What 0.6.0-beta.1 can read after 0.6.0-beta.2.** The same comic format: 0.6.0-beta.2 changes defaults, work-order
 wording and guides. If you go back, 0.6.0-beta.1 opens and reads everything, also pages made FINAL with 0.6.0-beta.2.
 Going back is a program switch only.
