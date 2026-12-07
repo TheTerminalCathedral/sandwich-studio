@@ -1,7 +1,7 @@
 # Licence policy
 
-> **Status: not yet published.** The licence has been chosen by the creator; this beta has not been published or
-> released.
+> **Status: public pre-release.** The licence has been chosen by the creator; this beta is published as a public
+> GitHub pre-release.
 
 ## The software: Apache License 2.0
 

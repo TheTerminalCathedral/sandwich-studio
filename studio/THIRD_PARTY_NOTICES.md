@@ -2,7 +2,7 @@
 
 ## Product code (this repository)
 
-Licence: Apache License 2.0 (`LICENSE`, `NOTICE`, `LICENSE_POLICY.md`). This beta has not been published.
+Licence: Apache License 2.0 (`LICENSE`, `NOTICE`, `LICENSE_POLICY.md`). This beta is published as a public pre-release.
 The Human Sandwich method summary, adapted figure and short quotations in `HUMAN-SANDWICH.md`
 are attributed to AI Madpakken and remain under CC BY 4.0; see `ATTRIBUTION.md`.
 
