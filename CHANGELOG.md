@@ -35,6 +35,16 @@ Not released and not installable as a release. The comic format is unchanged.
   The record is the same as for any other decision.
 - **Arrange the book** in Production: move pages earlier or later, then renumber with one decision. Pages keep their
   ids.
+- **Pages, artwork first.**
+  - The strip of the book on the left, with thumbnails, states, a filter and search; it can be hidden.
+  - The page itself in a large viewer: fit, zoom with the wheel, buttons or keys, pan by dragging or with the arrows,
+    double-click for actual size, and full screen.
+  - Compare any two versions side by side or with a slider: now, approved, final, the artwork alone, earlier artwork,
+    and every saved revision.
+  - Everything you can do with the page is in a details panel beside it, which can be hidden; all earlier controls
+    are kept.
+- **A new page from your own artwork**, without an assistant: choose the image, name the page and tick the lines of
+  the story that belong on it. It is a draft; nothing is approved.
 - **Work in progress** (issue #52, first part). A backup acknowledges at once, shows its step and how long it has been
   running, is never started twice, and ends with a clear result or failure.
 - **Nothing removed.** Every earlier view and control is still reachable, as a compatibility view under its new
