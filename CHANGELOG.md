@@ -55,8 +55,20 @@ Not released and not installable as a release. The comic format is unchanged.
   - Add your own designs, sketches and references; each starts as a candidate.
   - Make new characters, places, props and groups here.
   - Prepare a creative experiment for Codex from here; preparing it authorizes nothing.
-- **Work in progress** (issue #52, first part). A backup acknowledges at once, shows its step and how long it has been
-  running, is never started twice, and ends with a clear result or failure.
+- **Work in progress** (issue #52). Backups, batches of decisions, handoff packages, work orders, prepared batches,
+  new pages, renumbering and starting the lettering editor are acknowledged at once. Each shows its step and how long
+  it has been running, is never started twice, and ends with a clear result or failure. Nothing shows a made-up
+  percentage.
+- **Lettering inside the Studio.** The complete lettering editor of a page opens in the Studio's window, with every
+  tool it has, next to the page selector; it can still open in its own tab. Only the Studio that started it may show
+  it in a frame.
+- **The view follows the comic.** When an assistant, another window or you change something, the open view is drawn
+  again: never while you are typing or have unsaved text there (then it says so and you choose).
+- **Ask Codex from where you are.** From a page, a character or the AI workspace: a message with exactly what you are
+  looking at, to copy into your Codex conversation. Copying decides nothing.
+- **AI workspace.** Whether Codex is connected, and the work orders in progress with their state in plain words.
+- **Work orders, Archive and Reader.** Authorizing and accepting need no typed phrase (the window on your desktop
+  confirms). The Archive is a gallery. The Reader has full screen and the book as thumbnails.
 - **Nothing removed.** Every earlier view and control is still reachable, as a compatibility view under its new
   destination:
   - Connect Codex, Start Layer 1 and new AI chats are in the AI workspace;

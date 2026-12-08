@@ -343,11 +343,18 @@ def unlocking(q):
 STATIC = {'/app.js': ('app.js', 'text/javascript'), '/manual_editor.js': ('manual_editor.js', 'text/javascript'), '/compact.js': ('compact_ui.js', 'text/javascript'), '/editing.js': ('editing_ui.js', 'text/javascript'), '/panels.js': ('panels_ui.js', 'text/javascript')}
 
 
+FRAMED_BY = None  # see main(): the Studio's port, or None (then no page may frame the editor)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def send(self, status, data, typ='application/json'):
-        self.send_response(status); self.send_header('Content-Type', typ); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('X-Frame-Options', 'DENY'); self.end_headers(); self.wfile.write(data)
+        self.send_response(status); self.send_header('Content-Type', typ); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff')
+        # Only the Studio that started this editor may show it inside its own window (integrated lettering); nothing else may frame it.
+        if FRAMED_BY: self.send_header('Content-Security-Policy', f"frame-ancestors http://127.0.0.1:{FRAMED_BY}")
+        else: self.send_header('X-Frame-Options', 'DENY')
+        self.end_headers(); self.wfile.write(data)
 
     def do_GET(self):
         if self.headers.get('Host') != f'127.0.0.1:{PORT}': return self.send(403, b'{}')
@@ -452,7 +459,10 @@ def main(argv=None):
     ap.add_argument('--page', default=None, help='page id from sandwich-project.json (default: the only page)')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--node', default=None, help='Node.js executable (default: node on PATH)')
+    ap.add_argument('--framed-by', type=int, default=None, help='the port of the Studio on this computer that may show this editor inside its own window')
     a = ap.parse_args(argv)
+    global FRAMED_BY
+    FRAMED_BY = a.framed_by if a.framed_by and 0 < a.framed_by < 65536 and a.framed_by != a.port else None
     try:
         root = project_config.resolve_root(a.project)
         page = a.page or next(iter(project_config.load(root).pages)); here = project_config.load(root).page_dir(page)

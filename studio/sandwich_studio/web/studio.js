@@ -88,20 +88,21 @@ let current = null, editorUrl = null, looking = null, closed = false;
 // ---- The workspace shell: destinations in the rail, where you are in the top bar ----
 // Views without their own destination belong to one: the review views to Pages, the AI steps to the AI workspace, the backup to Settings.
 const HOME = {review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
-const PLACE = {overview: 'Overview', decisions: 'Inbox', story: 'Story', masters: 'Visuals', pages: 'Pages', production: 'Production', documents: 'Library', history: 'Archive', ai: 'AI workspace', orders: 'Work orders', reader: 'Reader', settings: 'Settings', start: 'Guide',
+const PLACE = {overview: 'Overview', decisions: 'Inbox', story: 'Story', masters: 'Visuals', pages: 'Pages', production: 'Production', documents: 'Library', history: 'Archive', ai: 'AI workspace', orders: 'Work orders', lettering: 'Lettering', reader: 'Reader', settings: 'Settings', start: 'Guide',
   review: 'Saved revision', look: 'Review', connect: 'Connect Codex', layer1: 'Start Layer 1', chats: 'New AI chats', backup: 'Backup'};
-const PARENT = {production: 'pages', orders: 'ai', review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
+const PARENT = {lettering: 'pages', production: 'pages', orders: 'ai', review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
 let viewNow = null;
 const turns = {}, turn = v => (turns[v] = (turns[v] || 0) + 1);
 function show(view, focus) {
-  for (const v of ['overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings']) $('#view-' + v).hidden = v !== view;
+  for (const v of ['overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings', 'lettering']) $('#view-' + v).hidden = v !== view;
+  if (view !== viewNow) { viewDirty = false; const n = $('#changed-note'); if (n) n.remove(); }
   const dest = HOME[view] || view; viewNow = view;
   document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.view === dest || b.dataset.view === view; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const parent = PARENT[view];
   $('#crumbs').replaceChildren(...(parent ? [el('span', {}, PLACE[parent]), el('span', {'aria-hidden': 'true'}, '/')] : []), el('b', {}, PLACE[view] || view));
   document.title = `${PLACE[view] || view} · ${$('#project').textContent}`;
   if (focus) { $('#main').scrollTop = 0; $('#main').focus({preventScroll: true}); }
-  if (view === 'overview') overview(); if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'production') production(); if (view === 'reader') reader(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
+  if (view === 'overview') overview(); if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'production') production(); if (view === 'reader') reader(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view === 'lettering') lettering(); if (view === 'ai') aiHub(); if (view !== 'look') looking = null;
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view, true));
 document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => show(b.dataset.goto, true));
@@ -195,6 +196,7 @@ function viewer(sources, {id, label = 'the page', start = 0} = {}) {
 }
 
 // Every version of a page worth looking at, newest first: what it looks like now, what you approved, the artwork alone, earlier saved revisions.
+function pageContext(pg) { const h = pg.lettering.head; return `Comic: ${$('#project').textContent}\nPage: ${pg.title} (${pg.id}${pg.order ? ', book page ' + pg.order : ''})${h ? ', draft revision ' + h.revision : ''}\nState: ${words((pg.approval || {}).status || 'WORKING')}`; }
 function pageSources(pg) {
   const id = pg.id, head = pg.lettering.head, ok = pg.saved_revisions.filter(r => r.verified), out = [];
   const now = head && ok.filter(r => r.state_hash === head.hash && r.head_revision === head.revision).pop(), last = now || ok[ok.length - 1];
@@ -255,7 +257,7 @@ async function page(id) {
       el('div', {class: 'row', id: 'page-actions'},
         el('button', {id: 'look-at-page', class: 'primary', onclick: () => look(id)}, 'Review this page'),
         el('button', {id: 'open-editor', onclick: () => openEditor(id)}, 'Open in lettering editor'),
-        el('button', {class: 'ghost', onclick: () => page(id)}, 'Refresh'), fold)),
+        el('button', {class: 'ghost', onclick: () => askCodex(pageContext(pg), 'this page')}, 'Ask Codex…'), el('button', {class: 'ghost', onclick: () => page(id)}, 'Refresh'), fold)),
     el('p', {id: 'open-result', class: 'muted', role: 'status'}),
     el('div', {class: 'page-body' + (insp ? '' : ' no-inspector')},
       el('div', {class: 'page-canvas'}, viewer(src, {id: 'page-picture', label: pg.title}), src[0] && src[0].note ? el('p', {class: 'muted small'}, src[0].note) : '', pg.artwork.current ? '' : el('div', {class: 'bad'}, 'The artwork file has changed since it was added to this page.')),
@@ -457,7 +459,7 @@ async function handoffStep(box, chats) {
   const make = el('button', {class: 'primary', id: 'handoff-create', onclick: async () => {
     make.disabled = true;
     try {
-      const r = await post('/human/handoff-create', opts()); msg.className = 'ok';
+      const r = await task('handoff', 'Making the handoff package', () => post('/human/handoff-create', opts()), {stage: 'Reading the comic and writing the package'}); if (!r) return; msg.className = 'ok'; notice('The handoff package is made: ' + r.name, 'ok');
       msg.replaceChildren('Made: ' + r.name + ' (in the folder "' + r.folder + '" next to your comic). ', el('a', {href: r.download, download: r.name}, 'Download it'), '. Nothing was sent anywhere.');
       if (!chats) await layer1(r.name); else $('#chats-layer1').replaceChildren(el('button', {class: 'primary', id: 'chats-prompt', onclick: () => layer1(r.name)}, 'Show the prompt for the new Layer 1 chat'));
     } catch (e) { tell(msg, e); } finally { make.disabled = false; }
@@ -521,7 +523,7 @@ async function replaceArt(id) {
 async function openEditor(id, restart) {
   if (!$('#open-result')) await page(id);
   $('#open-result').textContent = 'Starting the lettering editor…'; if ($('#open-editor')) $('#open-editor').disabled = true;
-  try { const r = await human(restart ? '/human/restart-lettering' : '/human/open-lettering', {page: id}); editorUrl = r.url; $('#open-result').replaceChildren('Editor ready for ', id, ': ', el('a', {href: r.url, target: 'sandwich-lettering', id: 'editor-link'}, r.url), ' (opens in its own tab; if that tab was already open, reload it). Every edit is saved as you make it. When you have finished, press “Save checkpoint + preview” there, come back here and press Refresh.'); window.open(r.url, 'sandwich-lettering'); }
+  try { const r = await task('editor', 'Starting the lettering editor', () => human(restart ? '/human/restart-lettering' : '/human/open-lettering', {page: id}), {stage: 'Opening the page'}); if (!r) return; editorUrl = r.url; $('#open-result').replaceChildren('Editor ready for ', id, '. ', el('a', {href: r.url, target: 'sandwich-lettering', id: 'editor-link'}, 'Open it in its own tab'), '. Every edit is saved as you make it.'); await project().catch(() => {}); lettering(id); }
   catch (e) { tell($('#open-result'), e, 'Could not start the editor: '); }
   finally { if ($('#open-editor')) $('#open-editor').disabled = false; project(); }
 }
@@ -547,7 +549,7 @@ async function review(pageId, hash) {
 
 async function story() {
   const t = turn('story'), s = await get('/api/story'), box = $('#view-story'), v = s.versioned, cur = v && v.current;
-  const glance = await storyGlance(); if (t !== turns.story) return;
+  const glance = await storyGlance(); if (t !== turns.story) return; viewDirty = false;
   const head = el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'ov-label'}, 'Story'), el('h2', {}, cur ? cur.manifest.project_title : s.title || 'Your story'),
       cur && cur.manifest.premise ? el('p', {class: 'lead'}, cur.manifest.premise) : el('p', {class: 'lead'}, cur ? '' : 'Write the story yourself here, or import one your planning chat made. Either way you appoint it.')),
     el('div', {class: 'actions'}, el('button', {class: 'primary', id: 'story-write', onclick: () => storyEditor(cur).catch(e => notice('The story cannot be opened for editing now. ' + e.message, 'bad'))}, cur ? 'Edit the story' : 'Write the story')));
@@ -564,7 +566,7 @@ async function story() {
 // ---- Write or edit the story yourself. Saving makes a new version to look at; you appoint it with one decision. ----
 const idOf = (t, taken, stem) => { let b = (String(t || '').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase() || stem).slice(0, 40); if (!/^[A-Z0-9]/.test(b)) b = stem + '_' + b; let x = b, n = 2; while (taken.has(x)) x = `${b}_${n++}`; taken.add(x); return x; };
 async function storyEditor(cur, from) {  // from: one of your saved versions to continue from (a proposal); otherwise the appointed story
-  if (viewNow !== 'story') show('story', true); turn('story'); const box = $('#view-story'), m = from ? from.manifest : cur ? cur.manifest : {project_title: '', characters: [], scenes: []}, msg = el('div', {role: 'status'}), src = from ? from.id : cur && cur.version_id;
+  if (viewNow !== 'story') show('story', true); turn('story'); viewDirty = true; const box = $('#view-story'), m = from ? from.manifest : cur ? cur.manifest : {project_title: '', characters: [], scenes: []}, msg = el('div', {role: 'status'}), src = from ? from.id : cur && cur.version_id;
   const fileText = async rel => { if (!rel || !src) return ''; const res = await fetch(`/api/story/file?source=${encodeURIComponent(src)}&path=${encodeURIComponent(rel)}`); if (!res.ok) throw problem((await res.json().catch(() => ({}))).error || res.status); return res.text(); };
   // every id the story has ever used stays with what it meant: a new line never gets the id of a removed one
   const ever = new Set(); try { const all = await get('/api/story'); for (const mm of [cur && cur.manifest, m, ...(((all.versioned || {}).proposals) || []).map(x => x.manifest)].filter(Boolean)) { mm.characters.forEach(c => ever.add(c.id)); mm.scenes.forEach(x => { ever.add(x.id); (x.dialogue || []).forEach(d => ever.add(d.id)); }); } } catch (e) { /* the ids in the editor are still kept */ }
@@ -613,7 +615,7 @@ let docOpen = null, docType = '', docSearch = '';
 const DOC_TYPES = {SCENE_SCRIPT: 'Scene script', STORY_BIBLE: 'Story bible', OUTLINE: 'Outline', SCENE_MAP: 'Scene map', PAGE_MAP: 'Page map', PAGE_DIRECTION: 'Page direction', PROJECT_DOCUMENT: 'Project document', NOTE: 'Note', CANON: 'Canon'};
 async function documentsView(open) {  // the Library: every document and every version of it; read, compare, write a new version, make one current
   if (open !== undefined) docOpen = open;
-  const t = turn('documents'), box = $('#view-documents'); let list; try { list = await get('/api/documents'); if (t !== turns.documents) return; } catch (e) { const m = el('div'); tell(m, e, 'The Library cannot be read now: '); box.replaceChildren(el('h2', {}, 'Library'), m); return; }
+  const t = turn('documents'), box = $('#view-documents'); let list; try { list = await get('/api/documents'); if (t !== turns.documents) return; viewDirty = false; } catch (e) { const m = el('div'); tell(m, e, 'The Library cannot be read now: '); box.replaceChildren(el('h2', {}, 'Library'), m); return; }
   const listBox = el('div', {class: 'lib-list', id: 'documents'}), readBox = el('div', {class: 'lib-read'});
   const drawList = () => { const q = docSearch.trim().toLowerCase(), shown = list.filter(d => (!docType || d.type === docType) && (!q || `${d.id} ${d.title || ''} ${d.type || ''}`.toLowerCase().includes(q)));
     listBox.replaceChildren(...(list.length ? [] : [el('div', {class: 'empty-state small'}, el('p', {}, 'No documents yet: scripts, the story bible, outlines, page maps and notes live here.'), el('button', {class: 'primary', onclick: () => newDocument()}, 'Write the first one'))]),
@@ -646,7 +648,7 @@ async function documentsView(open) {  // the Library: every document and every v
   const show1 = d.versions.find(v => v.current) || d.versions[d.versions.length - 1]; if (show1) await readVersion(show1); else { edit.value = ''; which.textContent = 'This document has no version yet. Write the first one below.'; }
 }
 async function newDocument() {
-  if (viewNow !== 'documents') show('documents', true); turn('documents'); const box = $('#view-documents'), msg = el('div', {role: 'status'});
+  if (viewNow !== 'documents') show('documents', true); turn('documents'); viewDirty = true; const box = $('#view-documents'), msg = el('div', {role: 'status'});
   const title = el('input', {id: 'doc-new-title', size: 44, maxlength: 160, placeholder: 'Title', 'aria-label': 'Title'}), id = el('input', {id: 'doc-new-id', size: 24, placeholder: 'ID (from the title)', 'aria-label': 'Document id (capital letters, digits and _; it never changes)'});
   const type = el('select', {id: 'doc-new-type', 'aria-label': 'Kind of document'}, ...Object.entries(DOC_TYPES).map(([k, t]) => el('option', {value: k, selected: k === 'NOTE'}, t)));
   const cat = el('select', {id: 'doc-new-category', 'aria-label': 'CANON area', hidden: ''}, ...['STORY', 'CHARACTERS', 'SYSTEMS', 'WORLD', 'VISUAL'].map(c => el('option', {value: c}, c.charAt(0) + c.slice(1).toLowerCase())));
@@ -685,7 +687,7 @@ async function archiveView(box, filter = {}) {  // the Creative Archive: histori
       el('span', {class: 'muted'}, a.automatic ? ' Off: nothing more is taken automatically and agents add nothing; what is archived stays, and you can still keep items.' : ' On: significant creative history is taken automatically again, from now on.')),
     el('div', {class: 'card row'}, 'Show: ', cat, ' ', coll, ' ', el('label', {}, exc, ' also excluded'), Object.keys(a.collections).length ? el('span', {class: 'muted'}, ' Collections: ' + Object.entries(a.collections).map(([k, v]) => `${k} (${v})`).join(', ')) : ''),
     more('Keep something by hand', el('div', {class: 'row'}, kc, ' ', kt, ' ', ki, ' ', kr, ' ', krt, ' ', el('button', {id: 'archive-keep', onclick: () => act({operation: 'KEEP', category: kc.value, title: kt.value, items: ki.value, rationale: kr.value.trim() || null, rights: krt.value.trim() || null})}, 'Keep'))),
-    msg, a.entries.length ? '' : el('p', {class: 'muted'}, 'Nothing archived yet.'), ...a.entries.slice(0, 300).map(card));
+    msg, a.entries.length ? '' : el('p', {class: 'muted'}, 'Nothing archived yet.'), el('div', {class: 'arch-grid'}, ...a.entries.slice(0, 300).map(card)));
 }
 async function historyView() {  // read only: evidence of earlier decisions, never a Studio decision
   const arch = el('div', {id: 'creative-archive'}); archiveView(arch);
@@ -711,7 +713,7 @@ const REF_ROLES = [['IDENTITY', 'Identity (who it is)'], ['DESIGN', 'Design'], [
 const cover = x => { const a = x.assets.filter(a => a.current !== false); return a.find(a => /SELECTED|APPROVED/.test(a.effective_status || '')) || a[0] || null; };
 const assetSrc = a => a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path);
 async function masters() {
-  const t = turn('masters'), box = $('#view-masters'); let m; try { m = await get('/api/masters'); if (t !== turns.masters) return; } catch (e) { const t = el('div'); tell(t, e, 'Visuals cannot be read now: '); box.replaceChildren(el('h2', {}, 'Visuals'), t); return; }
+  const t = turn('masters'), box = $('#view-masters'); let m; try { m = await get('/api/masters'); if (t !== turns.masters) return; viewDirty = false; } catch (e) { const t = el('div'); tell(t, e, 'Visuals cannot be read now: '); box.replaceChildren(el('h2', {}, 'Visuals'), t); return; }
   const msg = el('p', {id: 'masters-msg', class: 'muted', role: 'status'}), grid = el('div', {class: 'vis-grid'}), detail = el('div', {id: 'vis-detail'});
   const ask = (x, a, ruling, box, later) => async () => { const reason = box.value.trim();
     try {
@@ -730,7 +732,7 @@ async function masters() {
           const res = await fetch('/human/reference-upload?' + q, {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Session': window.STUDIO_SESSION}, body: f}); const j = await res.json(); if (!res.ok) throw problem(j.error || res.status); return j; }); if (!r) return;
         notice(`The picture is added to ${x.name} as a candidate. Rule on it when you are ready.`, 'ok'); masters(); } catch (e) { tell(msg, e, 'Not added: '); } }});
     detail.replaceChildren(el('section', {class: 'card vis-detail', 'data-master': x.id}, el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'dcard-kind'}, KIND_WORDS[x.kind] || x.kind, x.role ? ' · ' + x.role : ''), el('h3', {class: 'vis-name'}, x.name), x.description ? el('p', {}, x.description) : ''),
-        el('div', {class: 'actions'}, role, label, el('button', {class: 'primary', id: 'reference-add', onclick: () => file.click()}, 'Add a picture…'), file)),
+        el('div', {class: 'actions'}, role, label, el('button', {class: 'primary', id: 'reference-add', onclick: () => file.click()}, 'Add a picture…'), file, el('button', {class: 'ghost', onclick: () => askCodex(`Comic: ${$('#project').textContent}\n${KIND_WORDS[x.kind] || x.kind}: ${x.name} (library id ${x.id}), ${x.assets.length} picture(s)`, x.name)}, 'Ask Codex…'))),
       el('div', {class: 'muted small'}, `${x.id} · ${x.state}${x.members ? ' · members: ' + x.members.join(', ') : ''} · on pages: ${x.assigned_pages.join(', ') || 'none yet'}`),
       x.roles && x.roles.length ? el('div', {class: 'mono small', 'data-roles': x.id}, 'Roles: ' + x.roles.map(r => `${r.role} ${r.status}${r.files > 1 ? ' ×' + r.files : ''}`).join(' · ')) : '',
       ...(x.issues || []).map(i => el('div', {class: 'bad'}, i)),
@@ -752,7 +754,7 @@ async function masters() {
   if (!visOpen && m.masters.length) visOpen = m.masters[0].id; drawGrid(); drawDetail();
 }
 async function newEntity(kind) {
-  if (viewNow !== 'masters') show('masters', true); await masters();  // drawn now; an earlier drawing of the view stops
+  if (viewNow !== 'masters') show('masters', true); await masters(); viewDirty = true;  // drawn now; an earlier drawing of the view stops; the form holds the view
   const box = $('#vis-detail') || $('#view-masters'), msg = el('div', {role: 'status'});
   const k = el('select', {'aria-label': 'What it is'}, ...Object.entries(KIND_WORDS).map(([v, t]) => el('option', {value: v, selected: v === kind}, t)));
   const name = el('input', {size: 30, maxlength: 120, placeholder: 'Name', 'aria-label': 'Name'}), id = el('input', {size: 20, placeholder: 'ID (from the name)', 'aria-label': 'ID (capital letters, digits and _; it never changes)'}), role = el('input', {size: 20, placeholder: 'Role in the story (optional)', 'aria-label': 'Role in the story (optional)', hidden: kind === 'CHARACTER' ? null : ''});
@@ -764,7 +766,7 @@ async function newEntity(kind) {
   name.focus();
 }
 function creativeExperiment(m) {  // prepare an image work order for Codex: designs, styles, concept art. Preparing authorizes nothing.
-  const box = $('#vis-detail'), msg = el('div', {role: 'status'});
+  viewDirty = true; const box = $('#vis-detail'), msg = el('div', {role: 'status'});
   const purpose = el('select', {'aria-label': 'What the images are for'}, ...[['CONCEPT', 'Concept art'], ['STYLE', 'A style'], ['CHARACTER', 'A character'], ['IDENTITY_MASTER', 'A character identity'], ['LOCATION', 'A place'], ['PROP', 'A prop'], ['OTHER', 'Something else']].map(([v, t]) => el('option', {value: v}, t)));
   const subject = el('select', {'aria-label': 'About (optional)'}, el('option', {value: ''}, 'About nothing in particular'), ...m.masters.map(x => el('option', {value: x.id, selected: x.id === visOpen}, x.name)));
   const brief = el('textarea', {rows: 4, maxlength: 2000, placeholder: 'The brief, in your words: what to try, what to avoid', 'aria-label': 'The brief'});
@@ -833,7 +835,7 @@ function storyVersions(s) {
 // ---- Codex work orders ------------------------------------------------------------------------------------
 async function orders() {
   const d = await get('/api/work-orders'); const pj = await get('/api/project'); const box = $('#view-orders'); const msg = el('p', {id: 'wo-msg', class: 'muted'});
-  const act = async body => { try { await human('/human/work-order', body); msg.className = 'ok'; msg.textContent = 'Done.'; orders(); } catch (e) { msg.className = 'bad'; msg.textContent = 'Not confirmed: ' + e.message + '. Open Work orders again to see its state.'; } };
+  const act = async body => { try { const r = await task('work-order-' + (body.id || 'new'), {PREPARE: 'Preparing a work order', REVIEW: 'Marking it reviewed', AUTHORIZE: 'Authorizing', ACCEPT: 'Accepting the result', REJECT: 'Rejecting'}[body.operation] || 'Work order', () => human('/human/work-order', body)); if (!r) return; msg.className = 'ok'; msg.textContent = 'Done.'; notice('Done: ' + ({PREPARE: 'prepared. It is not authorized yet.', REVIEW: 'marked as reviewed.', AUTHORIZE: 'authorized. Codex can now carry it out.', ACCEPT: 'accepted as a candidate.', REJECT: 'rejected.'}[body.operation] || 'recorded.'), 'ok'); orders(); } catch (e) { msg.className = 'bad'; msg.textContent = 'Not confirmed: ' + e.message + '. Open Work orders again to see its state.'; } };
   const langIn = el('input', {id: 'wo-language', size: 8, placeholder: pj.content_language || 'en', title: 'Language of the result, for example en or fr. Leave empty to use the language of this project.'});
   const opSel = el('select', {id: 'wo-op'}, ...['PAGE_LETTERING_REVIEW_NOTES', 'ARTWORK_CANDIDATE_FOR_PAGE', 'PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION', 'PAGE_REGION_PROPOSAL', 'PANEL_BORDER', 'COMPOSITION_PROPOSAL', 'PAGE_ARTWORK_FROM_DIRECTION', 'CREATIVE_IMAGE', 'STORY_HANDOFF_IMPORT'].map(o => el('option', {value: o}, o)));
   const purposeSel = el('select', {id: 'wo-purpose', title: 'For CREATIVE_IMAGE: what the images are for.'}, ...['CONCEPT', 'STYLE', 'CHARACTER', 'IDENTITY_MASTER', 'LOCATION', 'PROP', 'OTHER'].map(o => el('option', {value: o}, o)));
@@ -864,12 +866,12 @@ async function orders() {
     el('div', {class: 'card row'}, 'Panel borders: ', panelsIn, ' ', styleIn, ' ', intensityIn, ' ', el('label', {}, fitIn, ' size-only fit')),
     el('div', {class: 'card row'}, 'Book page for COMPOSITION_PROPOSAL and PAGE_ARTWORK_FROM_DIRECTION: ', bookIn, ' ', el('button', {id: 'wo-check-preparation', onclick: showPrep}, 'Check preparation'), prepBox),
     ...(d.unreadable || []).map(x => el('div', {class: 'card bad'}, `${x.id} cannot be read: ${x.problem}`)),
-    ...d.work_orders.slice().reverse().map(w => { const o = w.order; const ph = el('input', {class: 'wo-phrase', size: 34}); const reason = el('input', {class: 'wo-reason', placeholder: 'reason (optional)', size: 24});
+    ...d.work_orders.slice().reverse().map(w => { const o = w.order; const reason = el('input', {class: 'wo-reason', placeholder: 'reason (optional)', size: 24});
       const b = (label, operation, extra = {}) => el('button', {class: 'wo-' + operation.toLowerCase(), onclick: () => act({operation, id: o.id, order_sha256: o.order_sha256, ...extra})}, label);
       const actions = [];
       if (w.state === 'PREPARED') actions.push(b('Mark reviewed', 'REVIEW'));
-      if (w.state === 'REVIEWED') { ph.placeholder = 'type: ' + d.phrases.authorize; actions.push(ph, b('Authorize', 'AUTHORIZE', {get confirmation() { return ph.value; }})); }
-      if (w.state === 'VALIDATED') { ph.placeholder = 'type: ' + d.phrases.accept; actions.push(ph, b('Accept as candidate', 'ACCEPT', {get confirmation() { return ph.value; }})); if (['PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION'].includes(w.order.operation)) actions.push(el('p', {class: 'muted'}, 'Accepting this result also lets Codex put the image on this page in a new working draft revision (lettering unchanged, undo returns the earlier artwork). It selects and approves nothing.')); if (w.order.operation === 'PANEL_BORDER') actions.push(el('p', {class: 'muted'}, 'Accepting keeps only the masked pixels of each panel whose return is usable; a failed panel is listed and not used. Codex then puts the borders on the page (borders.apply) as a new working draft revision that Undo takes back.')); if (w.order.operation === 'PAGE_REGION_PROPOSAL') actions.push(el('p', {class: 'muted'}, 'Accepting this result approves the proposed regions. Codex then puts them into the lettering of the page as a new working draft revision (regions.apply; undo takes it back). Findings against the regions are advice to you. It selects and approves no page.')); if (w.order.operation === 'PAGE_ARTWORK_FROM_DIRECTION') actions.push(el('p', {class: 'muted'}, `Accepting this result stores the image as an artwork candidate for the new page ${o.scope.new_page}. This is your acceptance of the working art; making the page from it is a separate step (page.add with this work order). It selects and approves nothing.`)); if (w.order.operation === 'COMPOSITION_PROPOSAL') actions.push(el('p', {class: 'muted'}, `Accepting this result approves this composition for book page ${o.scope.book_page}: an image work order for the page then draws to its panels. It approves no artwork.`)); }
+      if (w.state === 'REVIEWED') actions.push(b('Authorize', 'AUTHORIZE', {confirmation: d.phrases.authorize}));
+      if (w.state === 'VALIDATED') { actions.push(b('Accept as candidate', 'ACCEPT', {confirmation: d.phrases.accept})); if (['PANEL_REPAIR', 'PAGE_REWORK', 'ARTWORK_NORMALIZATION'].includes(w.order.operation)) actions.push(el('p', {class: 'muted'}, 'Accepting this result also lets Codex put the image on this page in a new working draft revision (lettering unchanged, undo returns the earlier artwork). It selects and approves nothing.')); if (w.order.operation === 'PANEL_BORDER') actions.push(el('p', {class: 'muted'}, 'Accepting keeps only the masked pixels of each panel whose return is usable; a failed panel is listed and not used. Codex then puts the borders on the page (borders.apply) as a new working draft revision that Undo takes back.')); if (w.order.operation === 'PAGE_REGION_PROPOSAL') actions.push(el('p', {class: 'muted'}, 'Accepting this result approves the proposed regions. Codex then puts them into the lettering of the page as a new working draft revision (regions.apply; undo takes it back). Findings against the regions are advice to you. It selects and approves no page.')); if (w.order.operation === 'PAGE_ARTWORK_FROM_DIRECTION') actions.push(el('p', {class: 'muted'}, `Accepting this result stores the image as an artwork candidate for the new page ${o.scope.new_page}. This is your acceptance of the working art; making the page from it is a separate step (page.add with this work order). It selects and approves nothing.`)); if (w.order.operation === 'COMPOSITION_PROPOSAL') actions.push(el('p', {class: 'muted'}, `Accepting this result approves this composition for book page ${o.scope.book_page}: an image work order for the page then draws to its panels. It approves no artwork.`)); }
       if (['PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED'].includes(w.state)) actions.push(reason, b('Reject', 'REJECT', {get reason() { return reason.value; }}));
       const task = el('div', {class: 'codex-task'});
       const copy = el('button', {class: 'wo-copy', onclick: async () => { try { const t = await get('/api/work-order/codex-task?id=' + encodeURIComponent(o.id));
@@ -928,7 +930,7 @@ async function production() {
     try { const r = await get('/api/production/preflight?' + qs); pfBox.replaceChildren(el('p', {class: r.ready.length ? 'ok' : 'bad'}, `${r.ready.length} of ${r.pages.length} pages are ready for ${r.operation}.`),
       ...r.pages.map(x => el('div', {class: 'card pr-page', 'data-target': String(x.target)}, el('b', {}, x.book_page ? `Book page ${x.book_page}` : String(x.target)), ` ${x.page || ''} `, el('span', {class: 'state'}, x.ready ? 'READY' : 'BLOCKED'), x.closure_sha256 ? el('span', {class: 'mono muted'}, ' closure ' + short(x.closure_sha256)) : '',
         el('ul', {}, ...x.blockers.map(t => el('li', {class: 'bad'}, t)), ...x.warnings.map(t => el('li', {class: 'muted'}, t))))),
-      r.ready.length ? el('button', {id: 'pr-prepare', onclick: async () => { try { const b = await human('/human/work-order', {operation: 'PREPARE_BATCH', ...a}); msg.className = 'ok';
+      r.ready.length ? el('button', {id: 'pr-prepare', onclick: async () => { try { const b = await task('prepare-batch', 'Preparing work orders', () => human('/human/work-order', {operation: 'PREPARE_BATCH', ...a}), {stage: 'Checking every page and preparing its work order'}); if (!b) return; msg.className = 'ok';
         msg.textContent = `Prepared ${b.prepared.length} work order(s): ${b.prepared.map(x => x.id).join(', ') || 'none'}. They are not authorized: review and authorize each under Work orders.` + (b.not_prepared.length ? ` Not prepared: ${b.not_prepared.map(x => x.target).join(', ')}.` : ''); production(); } catch (e) { tell(msg, e, 'Nothing was prepared: '); } }}, 'Prepare work orders for the ready pages') : '');
     } catch (e) { pfBox.replaceChildren(el('p', {class: 'bad'}, 'The pages could not be checked: ' + e.message)); } };
   const showRuns = async pg => { try { const l = await get('/api/runs?page=' + encodeURIComponent(pg)); const cards = [];
@@ -997,7 +999,8 @@ async function reader() {
   const go = n => { k = Math.min(r.pages.length - 1, Math.max(0, n)); const p = r.pages[k]; localStorage.setItem('sandwich-reader-page', p.page); img.src = p.image || ''; img.alt = p.title; img.style.cssText = full ? 'width:100%' : 'max-height:85vh;max-width:100%';
     cap.textContent = `${p.book_page ? 'Book page ' + p.book_page + ' · ' : ''}${p.title} (${p.page}) · ${p.problem || p.shows} · ${k + 1} of ${r.pages.length}`; };
   box.replaceChildren(el('h2', {}, 'Reader'), el('p', {class: 'muted'}, r.note), el('div', {class: 'row'}, el('button', {id: 'reader-prev', onclick: () => go(k - 1)}, '← Previous'), el('button', {id: 'reader-next', onclick: () => go(k + 1)}, 'Next →'),
-    el('button', {id: 'reader-fit', onclick: () => { full = !full; localStorage.setItem('sandwich-reader-full', full ? '1' : '0'); go(k); }}, 'Fit / full width'), el('button', {onclick: () => window.open(img.src, '_blank')}, 'Open the picture')), cap, img);
+    el('button', {id: 'reader-fit', onclick: () => { full = !full; localStorage.setItem('sandwich-reader-full', full ? '1' : '0'); go(k); }}, 'Fit / full width'), el('button', {onclick: () => window.open(img.src, '_blank')}, 'Open the picture'), el('button', {id: 'reader-full', onclick: () => document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen().catch(() => notice('Full screen is not available in this browser window.'))}, 'Full screen')), cap, img,
+    el('div', {class: 'reader-strip', role: 'group', 'aria-label': 'Pages of the book'}, ...r.pages.map((x, n) => el('button', {class: 'reader-thumb', 'aria-label': `Go to ${x.title}`, onclick: () => go(n)}, x.image ? el('img', {src: x.image, alt: '', loading: 'lazy'}) : el('span', {}, n + 1)))));
   box.onkeydown = null; document.onkeydown = ev => { if ($('#view-reader').hidden || ev.altKey || ev.ctrlKey || ev.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return; if (ev.key === 'ArrowRight') go(k + 1); if (ev.key === 'ArrowLeft') go(k - 1); }; go(k);
 }
 async function pageHistory(id, box) {
@@ -1008,6 +1011,68 @@ async function pageHistory(id, box) {
         el('td', {}, i.image ? el('a', {href: i.image, target: '_blank'}, 'picture') : '')))));
   } catch (e) { box.replaceChildren(el('p', {class: 'bad'}, 'The history cannot be read: ' + e.message)); }
 }
+
+// ---- Lettering, inside the Studio: the complete lettering editor of the page, in this window (WP07) ----
+// It is the same editor with every tool it has; the Studio only shows it here, with the pages beside it.
+async function lettering(id) {
+  if (viewNow !== 'lettering') show('lettering', true); const t = turn('lettering'), box = $('#view-lettering'); let p, e;
+  try { [p, e] = await Promise.all([get('/api/project'), get('/api/editor')]); } catch (x) { const m = el('div'); tell(m, x); box.replaceChildren(m); return; }
+  if (t !== turns.lettering) return; const pageId = id || e.page || e.restart_page || current || (p.pages[0] || {}).id, msg = el('p', {id: 'lettering-msg', class: 'muted', role: 'status'});
+  if (!p.pages.length) { box.replaceChildren(el('div', {class: 'empty-state'}, el('h3', {}, 'No pages to letter yet'), el('p', {class: 'muted'}, 'Make a page from your artwork first; then its lines are placed here.'), el('button', {class: 'primary', onclick: () => newPage()}, 'New page'))); return; }
+  const sel = el('select', {id: 'lettering-page', 'aria-label': 'Page to letter', onchange: () => lettering(sel.value)}, ...p.pages.map(x => el('option', {value: x.id, selected: x.id === pageId}, `${x.order}. ${x.title}`)));
+  const ready = e.state === 'EDITOR_READY' && e.page === pageId && e.url;
+  const old = $('#lettering-frame'), frame = ready ? (old && old.dataset.page === pageId && old.getAttribute('src') === e.url ? old : el('iframe', {id: 'lettering-frame', class: 'lettering-frame', src: e.url, 'data-page': pageId, title: `Lettering editor: ${titles[pageId] || pageId}`})) : null;
+  const go = el('button', {class: 'primary', id: 'lettering-open', onclick: async () => { msg.className = 'muted'; msg.textContent = 'Starting the lettering editor…';
+    try { const r = await task('editor', 'Starting the lettering editor', () => human(e.state === 'EDITOR_FAILED' && e.restart_page === pageId ? '/human/restart-lettering' : '/human/open-lettering', {page: pageId}), {button: go, stage: 'Opening the page'}); if (!r) return; editorUrl = r.url; await project().catch(() => {}); lettering(pageId); } catch (x) { tell(msg, x, 'The editor did not start: '); } }},
+    e.page && e.page !== pageId ? `Letter this page instead of ${e.page}` : 'Letter this page');
+  box.replaceChildren(el('div', {class: 'lettering-bar'}, el('div', {class: 'ov-label'}, 'Lettering'), sel, ready ? el('span', {class: 'st draft'}, 'Editor open · every edit is saved as you make it') : '', el('span', {class: 'grow'}),
+      ready ? el('a', {href: e.url, target: 'sandwich-lettering', class: 'ghost-link', id: 'editor-link'}, 'Open in its own tab') : go,
+      el('button', {class: 'ghost', onclick: () => { show('pages', true); page(pageId); }}, 'Back to the page'), ready ? el('button', {class: 'ghost', id: 'lettering-close', onclick: async () => { try { await task('editor', 'Closing the lettering editor', () => human('/human/close-lettering', {})); await project(); lettering(pageId); } catch (x) { tell(msg, x, 'The editor did not close: '); } }}, 'Close editor') : ''),
+    msg, frame || el('div', {class: 'empty-state'}, el('h3', {}, titles[pageId] || pageId), el('p', {class: 'muted'}, e.state === 'EDITOR_FAILED' ? 'The lettering editor stopped. Your saved work is not affected.' : 'The complete lettering editor opens here, inside the Studio. When you are done, press “Save checkpoint + preview” in it, then review the page.'), go));
+}
+
+// ---- Ask Codex, from where you are: a message with exactly what you are looking at. Copying it decides nothing. ----
+function askCodex(context, label) {
+  const dlg = el('div', {class: 'ask', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ask Codex'}), area = el('textarea', {rows: 5, 'aria-label': 'What should Codex do?', placeholder: 'In your own words: what should Codex do? For example: draw a second version of panel 3 with the fox closer.'}), out = el('p', {role: 'status'});
+  const back = document.activeElement, close = () => { dlg.remove(); document.removeEventListener('keydown', esc); if (back && back.focus) back.focus(); };
+  const esc = ev => { if (ev.key === 'Escape') close(); if (ev.key === 'Tab') { const f = [...dlg.querySelectorAll('button,textarea,input,a[href]')].filter(x => !x.disabled); if (!f.length) return; const first = f[0], last = f[f.length - 1]; if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); } else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); } } };
+  const text = () => `${context}\n\nWhat I would like: ${area.value.trim()}\n\nPrepare what is needed and ask me in the Studio before anything is decided.`;
+  const copy = el('button', {class: 'primary', onclick: () => { if (!area.value.trim()) { out.className = 'muted'; out.textContent = 'Write what Codex should do first.'; return; } const pre = dlg.querySelector('.copy-text') || el('textarea', {class: 'copy-text', readonly: '', rows: 6, 'aria-label': 'Message for Codex'}); pre.value = text(); if (!pre.parentNode) dlg.querySelector('.ask-body').append(pre); clip(pre.value, pre, out, 'Copied. Paste it into your Codex conversation. Nothing has been decided.'); }}, 'Copy for Codex');
+  dlg.append(el('div', {class: 'ask-body card'}, el('h3', {}, 'Ask Codex about ' + label), el('p', {class: 'muted small'}, 'Codex works on this comic only, and only what you authorize. Not connected yet? ', el('button', {class: 'ghost', onclick: () => { close(); connect(); }}, 'Connect Codex')),
+    el('pre', {class: 'mono small ask-context'}, context), area, el('div', {class: 'row'}, copy, el('button', {class: 'ghost', onclick: close}, 'Close')), out));
+  document.body.append(dlg); document.addEventListener('keydown', esc); area.focus();
+}
+
+// ---- The open view follows the comic (WP08): when an assistant, another window or you changed something, the view is
+// drawn again; never while you are typing in it or have unsaved changes there (then it says so, and you choose). ----
+let changeToken = null, viewDirty = false;
+document.addEventListener('input', ev => { if (ev.target.closest && ev.target.closest('main') && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) && ev.target.type !== 'search' && !ev.target.closest('.toolbar,.strip-tools')) viewDirty = true; }, true);
+const REDRAW = {overview: () => overview(), decisions: () => inbox(), story: () => story(), documents: () => documentsView(), masters: () => masters(), history: () => historyView(), orders: () => orders(), production: () => production(), reader: () => reader(), pages: () => project(), ai: () => aiHub()};
+async function followChanges() {
+  let t; try { t = (await get('/api/changes')).token; } catch (e) { return; }
+  if (changeToken === null || t === changeToken) { changeToken = t; return; }
+  changeToken = t; const f = REDRAW[viewNow]; if (!f || RUNNING.size) return;
+  const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.closest('main');
+  if (viewDirty || typing) { if (!$('#changed-note')) $('#main').prepend(el('div', {class: 'card warn', id: 'changed-note', role: 'status'}, 'Something in this comic changed in the meantime. ', el('button', {onclick: () => { viewDirty = false; $('#changed-note').remove(); f(); }}, 'Show the latest'), ' Your unsaved text here stays until you do.')); return; }
+  const y = $('#main').scrollTop; await f(); $('#main').scrollTop = y;
+}
+setInterval(() => { if (!closed && document.visibilityState === 'visible') followChanges(); }, 4000);
+
+
+// ---- The AI workspace, live: whether Codex is connected, what it is working on, and asking it from here (WP08) ----
+const ORDER_WORDS = {PREPARED: 'Prepared: look at it', REVIEWED: 'Reviewed: waiting for your authorization', AUTHORIZED: 'Authorized: Codex can carry it out', EXECUTING: 'Codex is working on it', RESULT_READY: 'Result submitted: being checked', VALIDATED: 'Result ready for you', ACCEPTED: 'Accepted', REJECTED: 'Rejected'};
+async function aiHub() {
+  const box = $('#ai-live'), t = turn('ai'); let c = null, w = null;
+  try { [c, w] = await Promise.all([get('/api/connect').catch(() => null), get('/api/work-orders').catch(() => null)]); } catch (e) { /* each part says what it could not read */ }
+  if (t !== turns.ai) return;
+  const active = w ? w.work_orders.filter(x => !['ACCEPTED', 'REJECTED'].includes(x.state)) : [];
+  box.replaceChildren(el('div', {class: 'hub'},
+    el('div', {class: 'card'}, el('h3', {}, 'Codex now'), c ? el('p', {class: c.ready ? 'ok' : 'bad', id: 'ai-connection'}, c.ready ? (c.connections ? `Connected${c.last_used_utc ? ' · last used ' + new Date(c.last_used_utc * 1000).toTimeString().slice(0, 5) : ''}.` : 'Not connected yet. Connect it to let Codex work on this comic.') : 'Codex cannot be connected now. ' + (c.problems || []).map(why).join(' ')) : el('p', {class: 'muted'}, 'The connection cannot be read now.'),
+      el('div', {class: 'row'}, el('button', {class: 'primary', onclick: () => askCodex(`Comic: ${$('#project').textContent}`, 'this comic')}, 'Ask Codex…'))),
+    el('div', {class: 'card', id: 'ai-orders'}, el('h3', {}, `Work in progress (${active.length})`), active.length ? el('ul', {class: 'ov-list'}, ...active.slice(-8).reverse().map(x => el('li', {}, el('span', {class: 'grow'}, el('b', {}, x.order.id), ' ', OP_WORDS[x.order.operation] || x.order.operation, x.order.scope.page ? ` · ${pageName(x.order.scope.page)}` : ''), el('span', {class: 'st ' + (['VALIDATED', 'REVIEWED', 'PREPARED'].includes(x.state) ? 'draft' : 'approved')}, ORDER_WORDS[x.state] || x.state)))) : el('p', {class: 'muted'}, 'Nothing is being worked on.'),
+      el('div', {class: 'row'}, el('button', {onclick: () => show('orders', true)}, 'Open work orders')))));
+}
+
 
 // ---- Overview: where this comic stands and what to do next (read only; every part can fail on its own) ----
 let overviewTurn = 0;
@@ -1130,6 +1195,7 @@ async function inbox() {
   const list = data.requests; badge(list); const open = list.filter(d => d.state === 'OPEN'), rest = list.filter(d => d.state !== 'OPEN').reverse(), picks = new Map(), cards = [];
   for (const d of open) { try { cards.push(await decisionCard(d, d.request.id === want, picks)); } catch (e) { cards.push(el('div', {class: 'card bad'}, `A request cannot be shown: ${e.message} (${d.request.id})`)); } }
   if (turn !== inboxTurn) return;  // a newer look replaced this one
+  viewDirty = false;
   if (want) history.replaceState(null, '', location.pathname);
   const result = el('div', {id: 'inbox-result', role: 'status', 'aria-live': 'polite'}), count = el('span', {id: 'inbox-selected', class: 'muted'});
   const chosen = () => [...picks.values()].filter(p => p.box.checked && !p.box.disabled && !p.card.hidden);  // only what is on the screen
