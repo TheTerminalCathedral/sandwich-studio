@@ -4,6 +4,31 @@ Sandwich Studio **`0.6.0-beta.3`** is published as a public GitHub pre-release; 
 `0.5.0-beta.3`, `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
 candidates/pre-releases kept for historical provenance.
 
+## Unreleased (in development; proposed as 0.7.0-beta.1, The Creative Workspace Update)
+
+Not released and not installable as a release. The comic format is unchanged.
+
+- **A workspace shell.**
+  - A left rail with task-oriented destinations: Overview, Inbox, Story, Visuals, Pages (with Production), Library,
+    Archive, AI workspace (with Work orders), Reader, Settings and Guide.
+  - A top bar that shows where you are, the lettering editor and save status, and the theme.
+  - `Alt+1` … `Alt+0` go to the main destinations. A skip link and visible focus are included.
+- **Overview.** Where the comic stands, read from its own records:
+  - the page to continue;
+  - pages final and approved;
+  - decisions waiting;
+  - the book as pictures;
+  - what needs you;
+  - the story.
+
+  An empty comic gets start-anywhere choices instead.
+- **Themes.** A shared visual system with a dark theme by default and a light theme. The choice is kept in the browser.
+- **Nothing removed.** Every earlier view and control is still reachable, as a compatibility view under its new
+  destination:
+  - Connect Codex, Start Layer 1 and new AI chats are in the AI workspace;
+  - Back up, Other comic and Close Studio are in Settings;
+  - Start is now the Guide.
+
 ## 0.6.0-beta.3 (public pre-release)
 
 Creative development and the Creative Archive (`studio/docs/CREATIVE-DEVELOPMENT.md`). A comic can start with nothing
