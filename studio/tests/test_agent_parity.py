@@ -87,7 +87,7 @@ class Inventory(unittest.TestCase):
         self.assertEqual(served | {'SET_LOCK', 'UNDO', 'REDO', 'EXPORT', 'GET_STATE', 'PREVIEW_COMPACT_BALLOON', 'APPLY_COMPACT_BALLOON', 'SCALE_PANEL_IMAGE'} | set(re.findall(r"'([A-Z_]+)'", re.search(r'EDITING = \{([^}]*)', ls).group(1) + re.search(r'EDITING_READS = \{([^}]*)', ls).group(1))), set(ed)); [self.assertIn('lettering.' + v, actions.OPS) for v in ed.values()]
         web = ''.join(p.read_text(encoding='utf-8') for p in (PRODUCT / 'sandwich_lettering/web').glob('*.js')); human_only = set(finding_review.OPS)  # finding review: no agent operation, by design
         self.assertLessEqual(set(re.findall(r"act\('([A-Z_]+)'", web)), set(ed) | human_only); self.assertLessEqual(human_only, set(re.findall(r"act\('([A-Z_]+)'", web))); self.assertFalse(any(v.startswith('lettering.review') for v in actions.OPS))
-        views = set(re.findall(r'data-view="(\w+)"', (PRODUCT / 'sandwich_studio/web/studio.html').read_text(encoding='utf-8'))); self.assertEqual(views, {'overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings'})
+        views = set(re.findall(r'data-view="(\w+)"', (PRODUCT / 'sandwich_studio/web/studio.html').read_text(encoding='utf-8'))); self.assertEqual(views, {'overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings', 'lettering'})
 
     def test_every_operation_is_documented_and_no_operation_decides(self):
         doc = (PRODUCT / 'AGENT-ACTIONS.md').read_text(encoding='utf-8'); matrix = doc.split('## Every Studio action')[1]

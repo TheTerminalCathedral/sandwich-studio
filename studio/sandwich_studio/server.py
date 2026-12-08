@@ -9,7 +9,7 @@ Approvals (Phase 3B): exact-version HUMAN page review approval projected to SELE
 (see approvals.py). FINAL is a separate decision outside page review."""
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
-import argparse, atexit, contextlib, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time
+import argparse, atexit, contextlib, hashlib, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time
 from pathlib import Path
 from sandwich_lettering.english import english, said, request_body
 from . import workspace as ws
@@ -147,7 +147,7 @@ def _open_editor(page_id):
     stop_editor()
     other = _health(EDITOR_PORT)
     if other is not None: raise ValueError(f'EDITOR_PORT_IN_USE: 127.0.0.1:{EDITOR_PORT} already serves a lettering editor not started by this Studio')
-    cmd =[sys.executable, '-m', 'sandwich_lettering', '--project', str(W.root), '--page', page_id, '--port', str(EDITOR_PORT)] + (['--node', NODE] if NODE else [])
+    cmd =[sys.executable, '-m', 'sandwich_lettering', '--project', str(W.root), '--page', page_id, '--port', str(EDITOR_PORT), '--framed-by', str(PORT)] + (['--node', NODE] if NODE else [])  # integrated lettering: only this Studio may show it in its window
     CHILD['agent'] = secrets.token_hex(24); env = dict(os.environ, SANDWICH_EDITOR_AGENT_TOKEN=CHILD['agent'], SANDWICH_STUDIO_URL=f'http://127.0.0.1:{PORT}/'); env.pop('SANDWICH_STUDIO_PROJECT', None)
     log = W.within(W.path('cache', 'cache') / 'lettering-editor.log', 'editor log')  # a pipe could fill up and block the editor
     with safe_files.log_file(W.path('cache', 'cache') / 'lettering-editor.log') as errf:
@@ -227,6 +227,19 @@ def require_no_editor():
     from . import upgrade
     other = upgrade.editors(W.root)
     if other: raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: ' + other[0])
+
+
+def change_token():
+    """A short digest of the names, sizes and times of the comic's files (not the cache): it changes when an assistant, another
+    window or the HUMAN changed something, so the open views can be drawn again. It reads no file content."""
+    h = hashlib.sha256(); root = str(W.root)
+    for d, dirs, files in os.walk(root):
+        if d == root: dirs[:] = [x for x in dirs if x != 'cache']
+        dirs.sort()
+        for f in sorted(files):
+            try: s = os.stat(os.path.join(d, f), follow_symlinks=False); h.update(f'{d[len(root):]}/{f}:{s.st_size}:{s.st_mtime_ns};'.encode('utf-8', 'replace'))
+            except OSError: h.update(f'{d}/{f}:?;'.encode('utf-8', 'replace'))
+    return h.hexdigest()[:24]
 
 
 def reload_workspace():
@@ -391,6 +404,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Disposition', 'attachment; filename="handoff.zip"'); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(f.read_bytes()); return None
             if p == '/api/connect': return self.json(connection.ready(W, {'last_used_utc': CONNECT['last'], 'studio_open': True}))
             if p == '/api/editor': return self.json(editor_status())
+            if p == '/api/changes': return self.json({'token': change_token()})  # whether anything in the comic changed since the browser last looked; reads only file sizes and times
             if p == '/api/decisions':
                 with LOCK: return self.json(decisions_mod.Decisions(W, A).list())
             if p == '/api/decisions/inbox':  # the same requests, with what the Inbox needs to show: whether each can join a batch, and what it is about

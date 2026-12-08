@@ -10,6 +10,7 @@
 <button data-view="story" data-key="3"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg><span class="label-t">Story</span></button>
 <button data-view="masters" data-key="4"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.5-1.2-1.7-1.2-3S14 14 15.5 14H17a4 4 0 0 0 4-4c0-3.9-4-7-9-7z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg><span class="label-t">Visuals</span></button>
 <button data-view="pages" class="on" data-key="5"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="12" height="16" rx="1"/><path d="M8 21h12V7"/></svg><span class="label-t">Pages</span></button>
+<button data-view="lettering" class="sub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4H9l-4 4v-4H4z"/></svg><span class="label-t">Lettering</span></button>
 <button data-view="production" class="sub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg><span class="label-t">Production</span></button>
 <div class="nav-group">Find</div>
 <button data-view="documents" data-key="6"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16.5 4.5l3.4-.8 3 15.5-3.4.8z"/></svg><span class="label-t">Library</span></button>
@@ -38,13 +39,13 @@
 <section id="view-review" hidden></section><section id="view-look" hidden></section><section id="view-connect" hidden></section><section id="view-layer1" hidden></section><section id="view-chats" hidden></section><section id="view-backup" hidden></section>
 <section id="view-reader" hidden></section>
 <section id="view-production" hidden></section>
-<section id="view-orders" hidden></section>
+<section id="view-orders" hidden></section><section id="view-lettering" hidden></section>
 <section id="view-decisions" hidden></section>
 <section id="view-ai" hidden><h2>AI workspace</h2><p class="lead">Optional help from AI collaborators. You decide; they propose, and carry out what you authorize.</p>
 <div class="hub"><div class="card"><h3>Codex (Layer 2) on this computer</h3><p class="muted">Does local work for this comic only: imports, pages from your artwork, authorized work orders.</p><div class="row"><button id="connect-codex" class="primary">Connect Codex</button></div></div>
 <div class="card"><h3>Layer 1 planning chat</h3><p class="muted">Any chat AI that helps you think, plan and review. It cannot change anything on this computer.</p><div class="row"><button id="start-layer1" class="primary">Start Layer 1</button></div></div>
 <div class="card"><h3>Long conversations</h3><p class="muted">Continue with fresh chats. Your comic, its history and your decisions stay as they are.</p><div class="row"><button id="new-ai-chats">Continue with new AI chats</button></div></div>
-<div class="card"><h3>Work orders</h3><p class="muted">Work you prepare for Codex, and its results, with your authorization at each step.</p><div class="row"><button data-goto="orders">Open work orders</button></div></div></div></section>
+<div class="card"><h3>Work orders</h3><p class="muted">Work you prepare for Codex, and its results, with your authorization at each step.</p><div class="row"><button data-goto="orders">Open work orders</button></div></div></div><div id="ai-live"></div></section>
 <section id="view-settings" hidden><h2>Settings</h2><p class="lead">Backups, appearance and this comic. Creative work lives in the other destinations.</p>
 <div class="hub"><div class="card"><h3>Backup</h3><p class="muted">One checked file with everything your comic needs.</p><div class="row"><button id="backup-comic" class="primary">Back up</button></div></div>
 <div class="card"><h3>Appearance</h3><p class="muted">Your choice is kept in this browser.</p><div class="seg" role="group" aria-label="Theme"><button data-theme-set="dark">Dark</button><button data-theme-set="light">Light</button></div></div>
