@@ -156,15 +156,15 @@ function viewer(sources, {id, label = 'the page', start = 0} = {}) {
   const S = sources.filter(s => s && s.src); let a = Math.min(start, S.length - 1), b = S.length > 1 ? (a === 0 ? 1 : 0) : -1, mode = 'single', zoom = 0, x = 0, y = 0;
   const root = el('div', {class: 'viewer', 'data-mode': 'single'}), pct = el('span', {class: 'vw-pct', 'aria-live': 'polite'}, 'Fit');
   const img = (k, extra = {}) => el('img', {class: 'vw-img', alt: `${label}: ${S[k].label}`, src: S[k].src, draggable: 'false', ...extra});
-  const stage = el('div', {class: 'vw-stage', tabindex: '0', 'aria-label': `Picture of ${label}. Plus and minus zoom, 0 fits, 1 shows actual size, the arrow keys move it.`}), layer = el('div', {class: 'vw-layer'});
+  const stage = el('div', {class: 'vw-stage', tabindex: '0', role: 'region', 'aria-roledescription': 'picture viewer', 'aria-label': `Picture of ${label}. Plus and minus zoom, 0 fits, 1 shows actual size, the arrow keys move it.`}), layer = el('div', {class: 'vw-layer'});
   const swipe = el('input', {type: 'range', min: 0, max: 100, value: 50, class: 'vw-swipe', 'aria-label': 'Where the two versions meet'});
   const pick = (k, onchange, name) => el('select', {'aria-label': name, onchange: ev => onchange(Number(ev.target.value))}, ...S.map((s, n) => el('option', {value: n, selected: n === k}, s.label)));
   let main = null, other = null;
   const natural = () => main && main.naturalWidth ? [main.naturalWidth, main.naturalHeight] : [1, 1];
-  const fit = () => { const [w, h] = natural(), r = stage.getBoundingClientRect(); return Math.min((r.width - 16) / w, (r.height - 16) / h) || 1; };
+  const fit = () => { const [w, h] = natural(), r = stage.getBoundingClientRect(); return Math.max(0.01, Math.min((r.width - 16) / w, (r.height - 16) / h) || 1); };
   const scale = () => zoom || fit();
-  const apply = () => { const s = scale(), [w, h] = natural(), r = stage.getBoundingClientRect(); if (!zoom) { x = (r.width - w * s) / 2; y = (r.height - h * s) / 2; }
-    layer.style.transform = `translate(${x}px, ${y}px) scale(${s})`; layer.style.width = w + 'px'; layer.style.height = h + 'px'; pct.textContent = zoom ? Math.round(s * 100) + '%' : 'Fit';
+  let shownPct = ''; const apply = () => { const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return; const s = scale(), [w, h] = natural(); if (!zoom) { x = (r.width - w * s) / 2; y = (r.height - h * s) / 2; }
+    layer.style.transform = `translate(${x}px, ${y}px) scale(${s})`; layer.style.width = w + 'px'; layer.style.height = h + 'px'; const t = zoom ? Math.round(s * 100) + '%' : 'Fit'; if (t !== shownPct) pct.textContent = shownPct = t;
     if (other) other.style.clipPath = mode === 'swipe' ? `inset(0 0 0 ${swipe.value}%)` : ''; };
   const zoomTo = (s, cx, cy) => { const old = scale(), r = stage.getBoundingClientRect(); cx = cx ?? r.width / 2; cy = cy ?? r.height / 2; s = Math.max(fit() * .25, Math.min(8, s)); x = cx - (cx - x) * s / old; y = cy - (cy - y) * s / old; zoom = s; apply(); };
   const build = () => { main = img(a, {onload: apply, ...(id ? {id} : {})}); other = mode === 'swipe' && b >= 0 ? img(b, {class: 'vw-img vw-over', onload: apply}) : null; layer.replaceChildren(main, other || ''); root.dataset.mode = mode;
@@ -176,8 +176,8 @@ function viewer(sources, {id, label = 'the page', start = 0} = {}) {
   const swipeRow = el('div', {class: 'vw-swiperow', hidden: ''}, capA, swipe, capB); swipe.oninput = apply;
   stage.addEventListener('wheel', ev => { ev.preventDefault(); const r = stage.getBoundingClientRect(); zoomTo(scale() * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX - r.left, ev.clientY - r.top); }, {passive: false});
   let drag = null;
-  stage.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; if (!zoom) zoom = fit(); drag = {px: ev.clientX, py: ev.clientY, x, y}; stage.setPointerCapture(ev.pointerId); stage.classList.add('grab'); });
-  stage.addEventListener('pointermove', ev => { if (!drag) return; x = drag.x + ev.clientX - drag.px; y = drag.y + ev.clientY - drag.py; apply(); });
+  stage.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; drag = {px: ev.clientX, py: ev.clientY, x, y, moved: false}; stage.setPointerCapture(ev.pointerId); stage.classList.add('grab'); });
+  stage.addEventListener('pointermove', ev => { if (!drag) return; if (!drag.moved) { if (Math.abs(ev.clientX - drag.px) + Math.abs(ev.clientY - drag.py) < 3) return; drag.moved = true; if (!zoom) zoom = fit(); } x = drag.x + ev.clientX - drag.px; y = drag.y + ev.clientY - drag.py; apply(); });
   const end = () => { drag = null; stage.classList.remove('grab'); }; stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
   stage.addEventListener('dblclick', ev => { const r = stage.getBoundingClientRect(); if (zoom) { zoom = 0; apply(); } else zoomTo(1, ev.clientX - r.left, ev.clientY - r.top); });
   stage.addEventListener('keydown', ev => { const k = ev.key; if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
@@ -187,7 +187,7 @@ function viewer(sources, {id, label = 'the page', start = 0} = {}) {
   const full = el('button', {class: 'ghost', onclick: () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen().catch(() => notice('Full screen is not available in this browser window.'))}, 'Full screen');
   root.append(el('div', {class: 'vw-bar'}, S.length > 1 ? pickA : el('span', {class: 'muted small'}, S[a] ? S[a].label : ''), pickB, S.length > 1 ? modeSeg : '', el('span', {class: 'grow'}),
       el('button', {class: 'ghost icon', 'aria-label': 'Zoom out', onclick: () => zoomTo(scale() / 1.25)}, '−'), pct, el('button', {class: 'ghost icon', 'aria-label': 'Zoom in', onclick: () => zoomTo(scale() * 1.25)}, '+'),
-      el('button', {class: 'ghost', onclick: () => { zoom = 0; apply(); }}, 'Fit'), el('button', {class: 'ghost', onclick: () => zoomTo(1)}, '100%'), full, el('a', {class: 'ghost-link', href: S[a] ? S[a].src : '#', target: '_blank', rel: 'noopener', onclick: ev => { ev.currentTarget.href = S[a].src; }}, 'Open the picture')),
+      el('button', {class: 'ghost', onclick: () => { zoom = 0; apply(); }}, 'Fit'), el('button', {class: 'ghost', onclick: () => zoomTo(1)}, '100%'), full, el('a', {class: 'ghost-link', href: S[a] ? S[a].src : '#', target: '_blank', rel: 'noopener', onclick: ev => { if (S[a]) ev.currentTarget.href = S[a].src; else ev.preventDefault(); }}, 'Open the picture')),
     swipeRow, el('div', {class: 'vw-body'}, stage, side));
   stage.append(layer); if (S.length) build(); else stage.append(el('p', {class: 'muted', style: 'padding:24px'}, 'There is no picture to show yet.'));
   return root;
@@ -218,7 +218,11 @@ async function project() {
   const rec = Object.fromEntries((p.recorded_pages || []).map(r => [r.lettering_page || r.id, r]));
   projectTail = !p.provider ? '' : ` · project records via ${p.provider.name} (${p.provider.decisions_writable ? 'writable' : 'read-only'})`;
   titles = Object.fromEntries(p.pages.map(x => [x.id, x.title])); editorStatus(p.editor);
-  if (p.pages.some(pg => !thumbs[pg.id])) { try { const r = await get('/api/reader'); for (const x of r.pages) if (x.image) thumbs[x.page] = x.image; } catch (e) { /* the strip shows names only */ } }
+  if (p.pages.length && !Object.keys(thumbs).length) { try { const r = await get('/api/reader'); for (const x of r.pages) if (x.image) thumbs[x.page] = x.image; } catch (e) { /* the strip shows names only */ } }
+  lastProject = {p, rec}; drawStrip(lastProject); return p;
+}
+let lastProject = null, stripTimer = null;
+function drawStrip({p, rec}) {  // what the Studio last sent, filtered here: searching asks the Studio nothing
   const q = stripSearch.trim().toLowerCase(), shown = p.pages.filter(pg => (stripFilter === 'all' || (stripFilter === 'attention' ? attention(pg) : pg.review_state === stripFilter)) && (!q || `${pg.order} ${pg.title} ${pg.id}`.toLowerCase().includes(q)));
   $('#page-list').replaceChildren(...(p.pages.length ? [] : [el('div', {class: 'empty-state small'}, el('p', {}, 'No pages yet.'), el('button', {class: 'primary', onclick: () => newPage()}, 'Make the first page'))]),
     ...(p.pages.length && !shown.length ? [el('p', {class: 'muted small'}, 'No page matches what you chose to show.')] : []),
@@ -231,19 +235,18 @@ async function project() {
     pg.script && pg.script.state === 'SCRIPT_CHANGED' ? el('div', {class: 'bad small', 'data-script-state': pg.script.state}, `The appointed script no longer holds ${pg.script.entries_not_in_script.length} of this page's lines (${pg.script.document}). The lettering is not changed.`) : '',
     pg.problem ? el('div', {class: 'bad small', 'data-problem': pg.id}, 'This page could not be read. Your other pages are not affected. ' + pg.problem) : pg.artwork.current ? '' : el('div', {class: 'bad small'}, 'The artwork file has changed since it was added to this page'),
     pg.incomplete_previews ? el('div', {class: 'tag'}, 'An interrupted preview is kept but not used') : ''))));
-  return p;
 }
 function pagesChrome() {  // the strip's own controls; drawn once
   if ($('#strip-tools')) return;
-  const f = el('select', {id: 'strip-filter', 'aria-label': 'Show pages', onchange: ev => { stripFilter = ev.target.value; localStorage.setItem('sandwich-strip-filter', stripFilter); project(); }}, ...STRIP_FILTERS.map(([k, t]) => el('option', {value: k, selected: k === stripFilter}, t)));
-  const s = el('input', {type: 'search', id: 'strip-search', placeholder: 'Find a page', 'aria-label': 'Find a page', oninput: ev => { stripSearch = ev.target.value; project(); }});
+  const f = el('select', {id: 'strip-filter', 'aria-label': 'Show pages', onchange: ev => { stripFilter = ev.target.value; localStorage.setItem('sandwich-strip-filter', stripFilter); if (lastProject) drawStrip(lastProject); }}, ...STRIP_FILTERS.map(([k, t]) => el('option', {value: k, selected: k === stripFilter}, t)));
+  const s = el('input', {type: 'search', id: 'strip-search', placeholder: 'Find a page', 'aria-label': 'Find a page', oninput: ev => { stripSearch = ev.target.value; clearTimeout(stripTimer); stripTimer = setTimeout(() => { if (lastProject) drawStrip(lastProject); }, 150); }});
   $('#page-strip').prepend(el('div', {id: 'strip-tools', class: 'strip-tools'}, el('div', {class: 'row'}, el('button', {class: 'primary', id: 'page-new', onclick: () => newPage()}, 'New page'), el('button', {class: 'ghost', onclick: () => { show('production', true); setTimeout(() => { const b = $('#arrange-book'); if (b) b.scrollIntoView(); }, 600); }}, 'Arrange the book')), f, s));
   const t = el('button', {class: 'ghost icon', id: 'strip-toggle', 'aria-label': 'Hide the page strip', 'aria-expanded': 'true', onclick: () => { const w = $('#pages-ws'); w.classList.toggle('no-strip'); const off = w.classList.contains('no-strip'); t.setAttribute('aria-expanded', off ? 'false' : 'true'); t.setAttribute('aria-label', off ? 'Show the page strip' : 'Hide the page strip'); localStorage.setItem('sandwich-strip', off ? 'off' : 'on'); }}, '⟨');
   $('#pages-ws').prepend(t); if (localStorage.getItem('sandwich-strip') === 'off') t.click();
 }
 
 async function page(id) {
-  pagesChrome(); current = id; const pg = await get('/api/page/' + id); await project();
+  pagesChrome(); current = id; thumbs = {}; const pg = await get('/api/page/' + id); await project();
   const rev = pg.lettering.revisions.slice().reverse(), head = pg.lettering.head, whole = pg.saved_revisions.filter(r => r.verified), src = pageSources(pg);
   const insp = localStorage.getItem('sandwich-inspector') !== 'off', fold = el('button', {class: 'ghost', id: 'inspector-toggle', 'aria-expanded': insp ? 'true' : 'false', 'aria-controls': 'page-inspector'}, insp ? 'Hide details panel' : 'Show details panel');
   $('#page-detail').replaceChildren(

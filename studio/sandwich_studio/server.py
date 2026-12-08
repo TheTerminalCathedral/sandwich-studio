@@ -609,8 +609,13 @@ class Handler(BaseHTTPRequestHandler):
                 g = lambda k: body.get(k) if isinstance(body.get(k), str) and body.get(k) else None
                 with EDITOR_LOCK, LOCK:
                     artwork_mod.candidate_file(W, g('art_asset'))  # only an image the HUMAN just chose, exactly as staged
-                    with authoring.held(W.root): r = authoring.add_page(W.root, g('page'), g('title'), art_asset=g('art_asset'), dialogue=g('dialogue'), from_plan=body.get('from_plan') is True, panels=g('panels'), assign=g('assign'))
-                    reload_workspace(); return self.json(r)
+                    late = []
+                    try:
+                        with authoring.held(W.root): r = authoring.add_page(W.root, g('page'), g('title'), art_asset=g('art_asset'), dialogue=g('dialogue'), from_plan=body.get('from_plan') is True, panels=g('panels'), assign=g('assign'))
+                    finally:  # also when it failed after the page was committed: the Studio shows what the project file says
+                        try: reload_workspace()
+                        except (OSError, ValueError): late.append(1)
+                    return self.json(dict(r, note='The page is saved, but the project could not be read again at this moment. Reload; if the page is missing, restart the Studio.') if late else r)
             if self.path == '/human/archive':  # the HUMAN keeps, notes, curates or collects archive items, or switches automatic archiving; nothing is decided
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
