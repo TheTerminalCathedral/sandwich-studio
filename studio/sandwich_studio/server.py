@@ -9,7 +9,7 @@ Approvals (Phase 3B): exact-version HUMAN page review approval projected to SELE
 (see approvals.py). FINAL is a separate decision outside page review."""
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
-import argparse, atexit, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time
+import argparse, atexit, contextlib, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time
 from pathlib import Path
 from sandwich_lettering.english import english, said, request_body
 from . import workspace as ws
@@ -388,6 +388,14 @@ class Handler(BaseHTTPRequestHandler):
             if p == '/api/editor': return self.json(editor_status())
             if p == '/api/decisions':
                 with LOCK: return self.json(decisions_mod.Decisions(W, A).list())
+            if p == '/api/decisions/inbox':  # the same requests, with what the Inbox needs to show: whether each can join a batch, and what it is about
+                with LOCK:
+                    D = decisions_mod.Decisions(W, A); out = []
+                    for s in D.list():
+                        try: own = D.on_its_own(s) if s['state'] == 'OPEN' else None
+                        except Exception as ex: own = said(ex)[:200]
+                        out.append(s | {'on_its_own': own, 'about': decisions_mod.subject(s['request']) if s['request'].get('kind') in decisions_mod.KINDS else None})
+                    return self.json({'requests': out, 'batches': D.batches()})
             if p == '/api/work-order/codex-task':  # text to copy; reads only
                 with LOCK: return self.json(codex_task.build(wo_mod.Orders(W), q.get('id', [''])[0]))
             if p == '/art-candidate':
@@ -568,7 +576,7 @@ class Handler(BaseHTTPRequestHandler):
                     if op == 'WITHDRAW_PAGE_APPROVAL': return self.json(A.apply(page, body, 'WITHDRAW', 'HUMAN_UI'))
                     if op == 'APPOINT_FINAL_PAGE': return self.json(A.appoint_final(page, body, 'HUMAN_UI'))
                 raise ValueError('OPERATION_NOT_AUTHORIZED')
-            if self.path in ('/human/story', '/human/work-order', '/human/decision', '/human/document-appoint-request', '/human/reference-ruling-request') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+            if self.path in ('/human/story', '/human/work-order', '/human/decision', '/human/decisions', '/human/decide', '/human/numbering-proposal', '/human/document-appoint-request', '/human/reference-ruling-request') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
             if self.path == '/human/story':  # appointing a story source is a HUMAN decision (browser channel only)
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 if body.get('operation') != 'CONFIRM_STORY_PROPOSAL': raise ValueError('OPERATION_NOT_AUTHORIZED')
@@ -613,8 +621,36 @@ class Handler(BaseHTTPRequestHandler):
                 ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(r['facts']), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
                 def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)
                 with EDITOR_LOCK, LOCK: return self.json(json.loads(json.dumps(decisions_mod.Decisions(W, A).answer(body, unlock_lettering), default=str)))
+            if self.path == '/human/decisions':  # the HUMAN answers an exact selection of requests with one confirmation; each is answered and recorded on its own
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                with LOCK: reqs = decisions_mod.Decisions(W, A).selection(body)
+                n, yes = len(reqs), body['answer'] == 'CONFIRM'
+                what = (f'Confirm these {n} decisions' if n > 1 else 'Confirm this decision') if yes else (f'Decline these {n} requests' if n > 1 else 'Decline this request')
+                lines = [f'{k + 1}. {sentence(r["question"])}: {native.plain("; ".join(decision_facts(r["facts"])[:3]), 200)} ({r["id"]})' for k, r in enumerate(reqs)]
+                lines += ['', 'Each one is checked again before it is recorded. One that has changed since is skipped, and nothing is decided for it.']
+                ask_human(what, *lines); asked = '\n'.join([what + '?', '', *lines])
+                def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)
+                @contextlib.contextmanager
+                def locked():
+                    with EDITOR_LOCK, LOCK: yield
+                return self.json(json.loads(json.dumps(decisions_mod.Decisions(W, A).batch(body, asked, unlock_lettering, locked), default=str)))
+            if self.path == '/human/decide':  # the HUMAN decides directly what they are looking at: one window; the request and its answer are filed together
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                kind, args = body.get('kind'), body.get('arguments')
+                if kind not in decisions_mod.DIRECT or not isinstance(args, dict) or not all(isinstance(v, str) and len(v) <= 200 for v in args.values()): raise ValueError('DIRECT_DECISION_NOT_AVAILABLE')
+                if kind == 'PAGE_NUMBERING' and set(args) != {'proposal'}: raise ValueError('DIRECT_DECISION_NOT_AVAILABLE')
+                D = decisions_mod.Decisions(W, A)
+                with LOCK: f = D.facts(kind, args)
+                ask_human(sentence(decisions_mod.KINDS[kind]), *decision_facts(f))
+                with EDITOR_LOCK, LOCK: return self.json(json.loads(json.dumps(D.direct(kind, args, f), default=str)))
+            if self.path == '/human/numbering-proposal':  # the HUMAN arranges the book: a proposal to look at, decided with /human/decide; nothing moves before that
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                from . import numbering
+                if not isinstance(body.get('numbers'), str) or not isinstance(body.get('reason'), str): raise ValueError('NUMBERING_PROPOSAL_INVALID')
+                with LOCK: r = numbering.propose(W, numbers_text=body['numbers'], reason=body['reason'], actor='HUMAN')
+                return self.json({'proposal': r['proposal_sha256'], 'changes': r['changes'], 'reserved': r['reserved']})
             raise ValueError('ENDPOINT_NOT_ALLOWED')
-        except Exception as ex: self.json({'error': public_error(problems.explain(ex)), **({'decision_state': getattr(ex, 'decision_state', 'NOT_RECORDED' if isinstance(ex, (ValueError, OSError)) and self.path.endswith('review') or isinstance(ex, ValueError) else 'UNKNOWN')} if self.path in ('/human/page-review', '/human/decision') else {})}, 409)
+        except Exception as ex: self.json({'error': public_error(problems.explain(ex)), **({'decision_state': getattr(ex, 'decision_state', 'NOT_RECORDED' if isinstance(ex, (ValueError, OSError)) and self.path.endswith('review') or isinstance(ex, ValueError) else 'UNKNOWN')} if self.path in ('/human/page-review', '/human/decision', '/human/decide') else {})}, 409)
 
 
 def main(argv=None):
