@@ -59,7 +59,9 @@ const tell = (box, e, before = '', after = '') => { box.className = 'bad'; box.s
 // Nothing here invents progress: a task shows its name, the step the Studio is in and how long it has been running, until the Studio answers.
 function notice(text, kind = 'muted', action) {
   const t = el('div', {class: 'toast ' + kind, role: kind === 'bad' ? 'alert' : 'status'}, el('span', {}, text), action || '', el('button', {class: 'ghost icon', 'aria-label': 'Close this notice', onclick: () => t.remove()}, '×'));
-  $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'bad' ? 20000 : 7000); return t;
+  $('#toasts').append(t); if (kind === 'bad') return t;  // a problem stays until you close it
+  let held = false; t.addEventListener('mouseenter', () => { held = true; }); t.addEventListener('focusin', () => { held = true; });
+  const gone = () => { if (held) { held = false; setTimeout(gone, 7000); } else t.remove(); }; setTimeout(gone, 9000); return t;
 }
 const RUNNING = new Map();
 function activity() {
@@ -675,8 +677,9 @@ function arrangeBook(nb, done) {
     el('button', {class: 'ghost icon', 'aria-label': `Move ${p} later`, disabled: k < order.length - 1 ? null : '', onclick: () => { [order[k + 1], order[k]] = [order[k], order[k + 1]]; draw(`${p}-down`); }, 'data-focus': `${p}-down`}, '↓'))));
     go.disabled = !moved().length; if (focus) { const b = list.querySelector(`[data-focus="${focus}"]`); if (b && !b.disabled) b.focus(); } };
   go.onclick = async () => { msg.className = 'muted'; msg.textContent = '';
-    try { const p = await post('/human/numbering-proposal', {numbers: order.map((pg, k) => `${pg}=${slots[k]}`).join(','), reason: reason.value.trim() || 'Arranged in the Studio'});
-      await human('/human/decide', {kind: 'PAGE_NUMBERING', arguments: {proposal: p.proposal}}); notice(`The book is renumbered: ${p.changes.length} page(s) moved.`, 'ok'); done(); }
+    try { const p = await task('renumber', 'Renumbering the book', async () => { const p = await post('/human/numbering-proposal', {numbers: order.map((pg, k) => `${pg}=${slots[k]}`).join(','), reason: reason.value.trim() || 'Arranged in the Studio'});
+        await human('/human/decide', {kind: 'PAGE_NUMBERING', arguments: {proposal: p.proposal}}); return p; }, {button: go, stage: 'Waiting for your answer in the decision window'}); if (!p) return;
+      notice(`The book is renumbered: ${p.changes.length} page(s) moved.`, 'ok'); done(); }
     catch (e) { tell(msg, e, 'Not renumbered: '); } };
   draw();
   return el('div', {class: 'card', id: 'arrange-book'}, el('h3', {}, 'Arrange the book'), el('p', {class: 'muted'}, 'Move pages earlier or later. Nothing moves until you renumber; Windows asks you once. Pages keep their ids, and every earlier numbering stays in the record.'),
@@ -900,10 +903,10 @@ async function inbox() {
   if (turn !== inboxTurn) return;  // a newer look replaced this one
   if (want) history.replaceState(null, '', location.pathname);
   const result = el('div', {id: 'inbox-result', role: 'status', 'aria-live': 'polite'}), count = el('span', {id: 'inbox-selected', class: 'muted'});
-  const chosen = () => [...picks.values()].filter(p => p.box.checked && !p.box.disabled);
+  const chosen = () => [...picks.values()].filter(p => p.box.checked && !p.box.disabled && !p.card.hidden);  // only what is on the screen
   const all = el('input', {type: 'checkbox', id: 'inbox-select-all', 'aria-label': 'Select every request that can be answered together'});
   const yes = el('button', {id: 'inbox-confirm', class: 'primary', disabled: ''}, 'Confirm selected'), no = el('button', {id: 'inbox-decline', disabled: ''}, 'Decline selected');
-  const sync = () => { const c = chosen(), ready = [...picks.values()].filter(p => !p.box.disabled); count.textContent = c.length ? `${c.length} selected` : ready.length ? `${ready.length} can be answered together` : '';
+  const sync = () => { const c = chosen(), ready = [...picks.values()].filter(p => !p.box.disabled && !p.card.hidden); count.textContent = c.length ? `${c.length} selected` : ready.length ? `${ready.length} can be answered together` : '';
     yes.disabled = no.disabled = !c.length; yes.textContent = c.length ? `Confirm ${c.length} selected` : 'Confirm selected'; no.textContent = c.length ? `Decline ${c.length} selected` : 'Decline selected'; all.checked = !!ready.length && c.length === ready.length; all.disabled = !ready.length; };
   for (const p of picks.values()) { p.box.addEventListener('change', sync); p.ready = sync; }
   all.onchange = () => { for (const p of picks.values()) if (!p.box.disabled && !p.card.hidden) p.box.checked = all.checked; sync(); };
@@ -918,7 +921,7 @@ async function inbox() {
   yes.onclick = send('CONFIRM'); no.onclick = send('DECLINE');
   const counts = Object.fromEntries(INBOX_FILTERS.map(([k]) => [k, open.filter(d => k === 'all' || INBOX_GROUP[d.request.kind] === k).length]));
   const search = el('input', {type: 'search', id: 'inbox-search', placeholder: 'Search the Inbox', 'aria-label': 'Search the Inbox', value: inboxSearch});
-  const apply = () => { const q = search.value.trim().toLowerCase(); inboxSearch = search.value; for (const c of cards) { const k = c.dataset.group; c.hidden = !((inboxFilter === 'all' || k === inboxFilter) && (!q || c.textContent.toLowerCase().includes(q))); } $('#inbox-none-shown').hidden = !open.length || cards.some(c => !c.hidden); };
+  const apply = () => { const q = search.value.trim().toLowerCase(); inboxSearch = search.value; for (const c of cards) { const k = c.dataset.group; c.hidden = !((inboxFilter === 'all' || k === inboxFilter) && (!q || c.textContent.toLowerCase().includes(q))); const p = picks.get(c.id); if (c.hidden && p) p.box.checked = false; } sync(); $('#inbox-none-shown').hidden = !open.length || cards.some(c => !c.hidden); };
   search.oninput = apply;
   const chips = el('div', {class: 'seg', role: 'group', 'aria-label': 'Show'}, ...INBOX_FILTERS.map(([k, label]) => el('button', {'data-filter': k, 'aria-pressed': k === inboxFilter ? 'true' : 'false', onclick: ev => { inboxFilter = k; chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === ev.currentTarget ? 'true' : 'false')); apply(); }}, label, counts[k] ? el('span', {class: 'count'}, counts[k]) : '')));
   box.replaceChildren(el('div', {class: 'view-head'}, el('div', {}, el('h2', {}, 'Inbox'), el('p', {class: 'lead'}, 'What waits for your decision. Your assistant can ask; only you can answer, and nothing is decided until you confirm it.'))),
@@ -946,11 +949,16 @@ function batchResult(box, out, list) {
 async function decisionCard(d, focused, picks) {
   const r = d.request, f = r.facts, msg = el('div', {class: 'decision-result', role: 'status'}), extra = {}, kids = []; let media = null, shown = false;
   const [title, impact] = askedWhat(r), group = INBOX_GROUP[r.kind] || 'all';
-  const pick = picks && !d.on_its_own ? el('input', {type: 'checkbox', class: 'decision-pick', disabled: '', 'aria-label': 'Select: ' + title}) : null;
-  const ready = () => { if (pick) { pick.disabled = false; pick.title = ''; } if (picks && picks.get(r.id) && picks.get(r.id).ready) picks.get(r.id).ready(); sync(); };
-  const picture = (src, alt) => el('img', {class: 'art decision-art', alt, src, loading: 'lazy', onload: ev => { if (ev.target.naturalWidth > 1) { shown = true; ready(); } }, onerror: () => { shown = false; msg.className = 'bad'; msg.textContent = 'The picture could not be shown, so this cannot be confirmed here now.'; }});
+  // What the HUMAN looked at is said by the HUMAN: a page approval or FINAL by its picture being shown (as in Review), anything else by
+  // ticking that they looked at it, which is possible only once everything the card shows (also its pictures) is there.
+  const byPicture = r.kind === 'PAGE_SELECT' || r.kind === 'PAGE_FINAL'; let pending = 0, broken = false, built = false;
+  const pick = picks && !d.on_its_own ? el('input', {type: 'checkbox', class: 'decision-pick', disabled: '', 'aria-label': 'Select: ' + title, 'aria-describedby': r.id + '-hint'}) : null;
+  const looked = byPicture ? null : el('input', {type: 'checkbox', class: 'decision-looked', disabled: '', onchange: () => sync()});
+  const hint = el('p', {class: 'muted small', id: r.id + '-hint'}, byPicture ? 'You can confirm or select it once its picture is shown.' : 'Tick that you have looked at it; then you can confirm it or select it.');
+  const watch = img => { pending++; img.addEventListener('load', () => { if (img.naturalWidth > 1) { pending--; if (!pending && !broken) shown = true; sync(); } }); img.addEventListener('error', () => { broken = true; shown = false; msg.className = 'bad'; msg.textContent = 'A picture could not be shown, so this cannot be confirmed here now.'; sync(); }); return img; };
+  const picture = (src, alt) => watch(el('img', {class: 'art decision-art', alt, src, loading: 'lazy'}));
   const field = (k, label) => { const i = el('input', {class: 'decision-' + k, 'aria-label': label, placeholder: label}); extra[k] = i; return i; };
-  if (r.kind === 'PAGE_SELECT') media = picture(`/page/${f.page}/version/${f.version_id}/REVIEW.png`, `${titles[f.page] || f.page}: the version to approve`);
+  if (r.kind === 'PAGE_SELECT') { media = picture(`/page/${f.page}/version/${f.version_id}/REVIEW.png`, `${titles[f.page] || f.page}: the version to approve (opens the review)`); media.addEventListener('click', () => look(f.page)); }
   else if (r.kind === 'PAGE_WITHDRAW' || r.kind === 'PAGE_FINAL') { media = picture(`/page/${f.page}/version/${f.version_id}/REVIEW.png`, 'the selected page'); kids.push(more('Details', el('div', {class: 'mono'}, `Page ${f.page}, revision ${f.editor_revision} · version ${f.version_id}`)));
     if (r.kind === 'PAGE_FINAL') kids.push(more('Add references (optional)', el('p', {class: 'muted'}, 'They are recorded as you enter them; the product does not check them. What you leave empty is recorded as not given.'), el('div', {class: 'row'}, field('approver', 'Approver name'), field('layout_reference', 'Layout approval reference'), field('final_qa_reference', 'Final QA reference')))); }
   else if (r.kind === 'STORY_APPOINT') { const s = await get('/api/story'), p = s.versioned && s.versioned.proposals.find(x => x.proposal_id === f.proposal_id);
@@ -971,13 +979,15 @@ async function decisionCard(d, focused, picks) {
   else if (r.kind === 'LETTERING_UNLOCK') { kids.push(el('div', {}, `Balloon ${f.balloon_id}: “${f.text}”.`)); shown = true; }
   else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono muted'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {class: 'muted'}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []));
     const imgs = Object.keys(f.result_files || {}).filter(n => /\.(png|jpe?g)$/i.test(n)), texts = Object.keys(f.result_files || {}).filter(n => !/\.(png|jpe?g)$/i.test(n)), src = n => `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`;
-    if (imgs.length) kids.push(el('div', {class: 'thumbs'}, ...imgs.map(n => el('img', {class: 'art', alt: n, style: 'max-height:320px', src: src(n)}))));
+    if (imgs.length) kids.push(el('div', {class: 'thumbs'}, ...imgs.map(n => watch(el('img', {class: 'art', alt: n, style: 'max-height:320px', src: src(n)})))));
     kids.push(...texts.map(n => el('button', {class: 'ghost', onclick: async ev => { const x = await fetch(src(n)); ev.target.replaceWith(el('pre', {}, await x.text())); }}, 'Show ' + n)));
-    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)')); shown = true; }
+    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)')); if (!imgs.length) shown = true; }
   const yes = el('button', {class: 'primary decision-yes', disabled: ''}, r.kind === 'PAGE_SELECT' ? 'Approve' : 'Confirm'), no = el('button', {class: 'decision-no'}, 'Decline');
   const lookBtn = r.kind === 'PAGE_SELECT' ? el('button', {class: 'decision-look', onclick: () => look(f.page)}, 'Look closely') : '';
-  function sync() { yes.disabled = !shown || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); }
-  const body = () => ({id: r.id, request_sha256: r.request_sha256, ...(r.kind === 'PAGE_SELECT' || r.kind === 'PAGE_WITHDRAW' || r.kind === 'PAGE_FINAL' ? {shown} : {looked: shown})});
+  const isReady = () => shown && !broken && (!looked || looked.checked);
+  function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); hint.hidden = isReady();
+    if (pick) { pick.disabled = !isReady(); if (pick.disabled) pick.checked = false; const p = picks.get(r.id); if (p && p.ready) p.ready(); } }
+  const body = () => ({id: r.id, request_sha256: r.request_sha256, ...(byPicture ? {shown: shown && !broken} : {looked: !!(looked && looked.checked)})});
   const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try { await human('/human/decision', {...body(), answer, ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : 'Declined.', 'ok'); await project().catch(() => {}); inbox(); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
   yes.onclick = send('CONFIRM'); no.onclick = send('DECLINE');
   const card = el('article', {class: 'card dcard' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind, 'data-group': group},
@@ -986,8 +996,8 @@ async function decisionCard(d, focused, picks) {
     el('div', {class: 'dcard-body'}, el('div', {class: 'dcard-kind'}, {pages: 'Page', story: 'Story and library', visuals: 'Visuals', orders: 'Work order'}[group] || 'Decision', ' · ', r.requested_by === 'HUMAN' ? 'you asked' : 'your assistant asks'),
       el('h3', {}, title), impact ? el('p', {class: 'impact'}, impact) : '', r.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.note) : '', ...kids,
       d.on_its_own ? el('p', {class: 'muted small own'}, 'Answered on its own: ' + d.on_its_own) : '',
+      looked ? el('label', {class: 'looked'}, looked, ' I have looked at exactly what I am deciding') : '', hint,
       el('div', {class: 'row'}, ...(r.kind === 'PAGE_SELECT' && d.on_its_own ? [el('button', {class: 'primary decision-look', onclick: () => look(f.page)}, 'Look at it'), no] : [yes, no, lookBtn])), more('Details', el('div', {class: 'muted mono'}, `${r.id} · asked by ${r.requested_by}`)), msg));
   if (pick) picks.set(r.id, {box: pick, card, item: () => body()});
-  if (pick) { pick.title = 'Available when it has been shown'; if (shown) pick.disabled = false; }
-  sync(); return card;
+  built = true; sync(); return card;
 }

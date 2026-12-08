@@ -78,6 +78,19 @@ class Inbox(unittest.TestCase):
         for bad in ({'kind': 'PAGE_SELECT', 'arguments': {'page': 'PAGE_001', 'version_id': 'x'}}, {'kind': 'WORK_ORDER_ACCEPT', 'arguments': {'id': 'x'}}, {'kind': 'PAGE_NUMBERING', 'arguments': {'proposal': 'x', 'more': 'y'}}):
             c, e = st.nav('/human/decide', bad); self.assertEqual(c, 409); self.assertIn('DIRECT_DECISION_NOT_AVAILABLE', e['error'])
 
+    def test_a_direct_decision_is_the_humans_own_and_a_failure_in_a_batch_is_never_called_nothing(self):
+        s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); v1 = s.add_version('NOTES', b'first\n', 'v1', 'HUMAN')['version_id']; st = self.studio()
+        asked = self.ask(st, 'DOCUMENT_APPOINT', document='NOTES', version_id=v1)
+        c, out = st.nav('/human/decide', {'kind': 'DOCUMENT_APPOINT', 'arguments': {'document': 'NOTES', 'version_id': v1}}); self.assertEqual(c, 200, out)
+        self.assertNotEqual(out['request']['id'], asked['id'], 'never filed on the request of an agent'); self.assertEqual(out['request']['requested_by'], 'HUMAN')
+        self.assertEqual(next(x for x in st.http.get('/api/decisions')[1] if x['request']['id'] == asked['id'])['state'], 'STALE', "the agent's request is now out of date")
+        w1, w2 = self.order('PAGE_001'), self.order('PAGE_002'); a, b = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=w1), self.ask(st, 'WORK_ORDER_AUTHORIZE', id=w2)
+        c, one = st.nav('/human/decision', {**self.item(a), 'answer': 'DECLINE', 'via': {'batch': 'DB-0001-AAAAAAAA'}}); self.assertEqual(c, 200, one); self.assertNotIn('via', one['outcome'], 'the browser cannot say how it was decided')
+        st.kill(); self.sts.remove(st); w = ws.Workspace(self.proj); D = decisions.Decisions(w, approvals.Approvals(w)); real = D._carry_out
+        def boom(*x): raise OSError('disk unplugged (SIMULATED)')
+        D._carry_out = boom; out = D.batch({'answer': 'CONFIRM', 'items': [self.item(b)]}, 'the window text'); D._carry_out = real
+        self.assertEqual(out['results'][0]['outcome'], 'UNKNOWN', 'it may have taken effect: never reported as nothing decided')
+
     def test_the_human_arranges_the_book_directly(self):
         st = self.studio(); c, p = st.nav('/human/numbering-proposal', {'numbers': 'PAGE_001=2,PAGE_002=1', 'reason': 'The second page reads better first.'}); self.assertEqual(c, 200, p)
         self.assertEqual(agent(self.proj, 'pages.numbering')['epochs'], [], 'a proposal moves nothing')

@@ -114,10 +114,11 @@ class Decisions:
         need(b is not None, 'BALLOON_NOT_FOUND'); need(b['locks'].get(args.get('component')) is True, 'COMPONENT_IS_NOT_LOCKED')
         return {'page': page, 'balloon_id': b['id'], 'component': args['component'], 'text': b['text'], 'head': h['hash'], 'revision': h['revision']}
 
-    def create(self, kind, args, requested_by, note=None):
+    def create(self, kind, args, requested_by, note=None, direct=False):
+        """direct: the HUMAN decides it now (see direct()): never folded into an agent's open request, never held back by the limit."""
         need(note is None or (isinstance(note, str) and len(note) <= 500 and note.isprintable()), 'DECISION_NOTE_INVALID: one line, up to 500 characters')
         need(isinstance(args, dict) and all(isinstance(v, str) and len(v) <= 200 for v in args.values()), 'DECISION_ARGUMENTS_INVALID'); f = self.facts(kind, args)
-        now = self.list(); need(sum(x['state'] == 'OPEN' for x in now) < MAX_OPEN, 'TOO_MANY_OPEN_REQUESTS: the HUMAN must answer or decline some first')
+        now = [] if direct else self.list(); need(direct or sum(x['state'] == 'OPEN' for x in now) < MAX_OPEN, 'TOO_MANY_OPEN_REQUESTS: the HUMAN must answer or decline some first')
         for x in now:  # the same open question is not asked twice
             if x['state'] == 'OPEN' and x['request']['kind'] == kind and x['request']['facts'] == f: return self.show(x['request']['id'])
         rid = f'DR-{len(self.ids()) + 1:04d}-{secrets.token_hex(4).upper()}'
@@ -235,9 +236,15 @@ class Decisions:
         for i, r in zip(body['items'], reqs):
             b = {'id': r['id'], 'request_sha256': r['request_sha256'], 'answer': ans, 'looked': i.get('looked') is True, 'shown': i.get('shown') is True}
             try:
-                with lock(): s = self.answer(b, unlock, via={'batch': bid}); results.append({'id': r['id'], 'outcome': s['state'], **({'note': s['answer_note']} if s.get('answer_note') else {})})
+                with lock(): s = self.answer(b, unlock, via={'batch': bid})
+                done = s['state'] in ('CONFIRMED', 'DECLINED') and not s.get('answer_note')  # otherwise decided, but its answer could not be filed
+                results.append({'id': r['id'], 'outcome': s['state'] if done else 'RECORDED', **({} if done else {'note': s.get('answer_note') or 'The decision is recorded; only the answer of this request could not be filed.'})})
             except Exception as ex:
-                c = said(ex).split(':')[0]; st = getattr(ex, 'decision_state', 'NOT_RECORDED')
+                c = said(ex).split(':')[0]; st = getattr(ex, 'decision_state', 'NOT_RECORDED' if isinstance(ex, ValueError) else 'UNKNOWN')
+                try:
+                    with lock():
+                        if self.show(r['id'])['state'] == 'INTERRUPTED': st = 'UNKNOWN'  # its step may have taken effect: look at it
+                except Exception: st = 'UNKNOWN'
                 results.append({'id': r['id'], 'outcome': 'UNKNOWN' if st == 'UNKNOWN' else 'RECORDED' if st == 'RECORDED' else 'SKIPPED' if c.startswith('DECISION_IS_') or c == 'DECISION_RELOAD' else 'REFUSED', 'reason': said(ex)[:300]})
         out = {'schema': BATCH_SCHEMA, 'id': bid, 'selection_sha256': sel['selection_sha256'], 'results': results, 'finished_utc': time.time()}
         try:
@@ -259,7 +266,7 @@ class Decisions:
     # ---- a decision the HUMAN makes directly (no request first): shown, asked once, then filed and answered together ----
     def direct(self, kind, args, shown_facts, unlock=None):
         need(kind in DIRECT, 'DIRECT_DECISION_NOT_AVAILABLE: ' + kind); need(self.facts(kind, args) == shown_facts, 'DECISION_CHANGED_WHILE_ASKED: nothing was decided; look again')
-        s = self.create(kind, args, 'HUMAN'); r = s['request']; need(r['facts'] == shown_facts, 'DECISION_CHANGED_WHILE_ASKED: nothing was decided; look again')
+        s = self.create(kind, args, 'HUMAN', direct=True); r = s['request']; need(r['facts'] == shown_facts, 'DECISION_CHANGED_WHILE_ASKED: nothing was decided; look again')
         return self.answer({'id': r['id'], 'request_sha256': r['request_sha256'], 'answer': 'CONFIRM', 'looked': True}, unlock, via={'direct': True})
 
     def took_effect(self, k, f):

@@ -626,7 +626,9 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: reqs = decisions_mod.Decisions(W, A).selection(body)
                 n, yes = len(reqs), body['answer'] == 'CONFIRM'
                 what = (f'Confirm these {n} decisions' if n > 1 else 'Confirm this decision') if yes else (f'Decline these {n} requests' if n > 1 else 'Decline this request')
-                lines = [f'{k + 1}. {sentence(r["question"])}: {native.plain("; ".join(decision_facts(r["facts"])[:3]), 200)} ({r["id"]})' for k, r in enumerate(reqs)]
+                shown = {i.get('id'): i for i in body['items']}
+                notes = lambda r: ('; ' + '; '.join(entered(False, shown[r['id']], None, A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks']))) if yes and r['kind'] == 'PAGE_SELECT' else ''
+                with LOCK: lines = [f'{k + 1}. {r["id"]}: {sentence(r["question"])}: {native.plain("; ".join(decision_facts(r["facts"])[:3]), 160)}{native.plain(notes(r), 80)}' for k, r in enumerate(reqs)]
                 lines += ['', 'Each one is checked again before it is recorded. One that has changed since is skipped, and nothing is decided for it.']
                 ask_human(what, *lines); asked = '\n'.join([what + '?', '', *lines])
                 def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)
