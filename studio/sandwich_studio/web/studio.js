@@ -48,13 +48,38 @@ const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag)
 const get = async p => { const r = await fetch(p, {cache: 'no-store'}); const j = await r.json(); if (!r.ok) throw problem(j.error || r.status); return j; };
 const post = async (p, body) => { const r = await fetch(p, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Session': window.STUDIO_SESSION}, body: JSON.stringify(body)}); const j = await r.json(); if (!r.ok) throw Object.assign(problem(j.error || r.status), {decision: j.decision_state}); return j; };
 // A decision is confirmed in a small window that the Studio opens on this desktop; the request waits for the answer.
-const ASKS = p => p === '/human/story' || p === '/human/decision';
+const ASKS = p => p === '/human/story' || p === '/human/decision' || p === '/human/decisions' || p === '/human/decide';
 const human = async (p, body) => { const asks = ASKS(p) || (p === '/human/page-review' && body.operation !== 'PREPARE_PAGE_REVIEW') || (p === '/human/work-order' && !['PREPARE', 'PREPARE_BATCH'].includes(body.operation)); if (asks) $('#confirm-note').hidden = false;
   try { return await post(p, body); } finally { if (asks) $('#confirm-note').hidden = true; } };
 window.name = window.name || 'sandwich-studio';  // the lettering editor links back to this tab
 const more = (label, ...kids) => el('details', {class: 'more', 'data-more': label}, el('summary', {}, label), ...kids);
 // An error in plain words, with the exact technical text one click away.
 const tell = (box, e, before = '', after = '') => { box.className = 'bad'; box.setAttribute('role', 'alert'); box.replaceChildren(before + e.message + after, e.technical && e.technical !== e.message ? more('Technical details', el('div', {class: 'mono technical'}, e.technical)) : ''); };
+// ---- Notices, and work in progress (issue #52): acknowledged at once, never started twice, finished or failed in plain words ----
+// Nothing here invents progress: a task shows its name, the step the Studio is in and how long it has been running, until the Studio answers.
+function notice(text, kind = 'muted', action) {
+  const t = el('div', {class: 'toast ' + kind, role: kind === 'bad' ? 'alert' : 'status'}, el('span', {}, text), action || '', el('button', {class: 'ghost icon', 'aria-label': 'Close this notice', onclick: () => t.remove()}, '×'));
+  $('#toasts').append(t); if (kind === 'bad') return t;  // a problem stays until you close it
+  let held = false; t.addEventListener('mouseenter', () => { held = true; }); t.addEventListener('focusin', () => { held = true; });
+  const gone = () => { if (held) { held = false; setTimeout(gone, 7000); } else t.remove(); }; setTimeout(gone, 9000); return t;
+}
+const RUNNING = new Map();
+function activity() {
+  const box = $('#activity'), now = Date.now(); box.hidden = !RUNNING.size;
+  box.replaceChildren(...[...RUNNING.values()].map(t => el('span', {class: 'act', 'data-task': t.key}, el('span', {class: 'spin', 'aria-hidden': 'true'}), el('b', {}, t.label), ` · ${t.stage} · ${Math.round((now - t.at) / 1000)} s`)));
+}
+setInterval(() => { if (RUNNING.size) activity(); }, 1000);
+async function task(key, label, fn, {button, stage} = {}) {
+  if (RUNNING.has(key)) { notice(`${label} is already running. It is not started twice.`); return null; }
+  const t = {key, label, stage: stage || 'Working', at: Date.now()}; RUNNING.set(key, t); activity();
+  if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+  $('#announce').textContent = `${label}: started.`;
+  try { const r = await fn(s => { t.stage = s; activity(); }); $('#announce').textContent = `${label}: finished.`; return r; }
+  catch (e) { $('#announce').textContent = `${label}: not done. ${e.message}`; throw e; }
+  finally { RUNNING.delete(key); activity(); if (button) { button.disabled = false; button.removeAttribute('aria-busy'); } }
+}
+const OP_WORDS = {PAGE_LETTERING_REVIEW_NOTES: 'Notes on the lettering of a page', ARTWORK_CANDIDATE_FOR_PAGE: 'New artwork for a page', PANEL_REPAIR: 'Repair a panel', PAGE_REWORK: 'Rework a page', ARTWORK_NORMALIZATION: 'Bring artwork to the page size',
+  PAGE_REGION_PROPOSAL: 'Propose the panels and balloon areas of a page', PANEL_BORDER: 'Draw panel borders', COMPOSITION_PROPOSAL: 'Propose the composition of a book page', PAGE_ARTWORK_FROM_DIRECTION: 'Draw a new page from its direction', CREATIVE_IMAGE: 'Creative images (designs, styles, concept art)', STORY_HANDOFF_IMPORT: 'Import a story handoff'};
 const STATE_WORDS = {WORKING: 'Draft', SELECTED: 'Approved', FINAL: 'Final', HUMAN_REVIEW_APPROVED: 'Approved', WITHDRAWN: 'Approval withdrawn', NO_DECISIONS: 'Not approved yet', FINAL_APPOINTED: 'Final', NO_FINAL: 'Not final', PAGE_NOT_READABLE: 'Cannot be read', DECISION_DATA_ERROR: 'Decision data cannot be read'};
 const words = s => STATE_WORDS[s] || s;
 const short = h => h ? h.slice(0, 12) + '…' : '—';
@@ -354,9 +379,9 @@ async function newChats() {
 async function backupComic() {
   show('backup'); const box = $('#view-backup'); const msg = el('div', {role: 'status'});
   const go = el('button', {class: 'primary', id: 'backup-make', onclick: async () => {
-    go.disabled = true;
-    try { const r = await post('/human/backup', {}); msg.className = 'ok'; msg.textContent = 'Backup made: ' + r.file + ' in the folder "' + r.folder + '" next to your comic. Keep a copy somewhere else too, for example on a USB stick.'; }
-    catch (e) { tell(msg, e); } finally { go.disabled = false; }
+    msg.className = 'muted'; msg.textContent = 'Making the backup and checking it. This can take a while for a large comic; you can keep working elsewhere in the Studio.';
+    try { const r = await task('backup', 'Backup', () => post('/human/backup', {}), {button: go, stage: 'Copying and checking every file'}); if (!r) return; msg.className = 'ok'; msg.textContent = 'Backup made and checked: ' + r.file + ' in the folder "' + r.folder + '" next to your comic. Keep a copy somewhere else too, for example on a USB stick.'; notice('Backup made and checked: ' + r.file, 'ok'); }
+    catch (e) { tell(msg, e, 'No backup was made: '); notice('No backup was made. ' + e.message, 'bad'); }
   }}, 'Make a backup now');
   box.replaceChildren(el('h2', {}, 'Back up this comic'), el('p', {class: 'lead'}, 'A backup is one file with everything your comic needs: story, characters, pages, artwork, lettering, revisions, work orders and your decisions. You can bring it back on this or another computer with "Continue an existing comic".'), go, msg,
     more('Details', el('p', {}, 'Left out, because the Studio makes them again: the cache folder (locks, connections, temporary files) and a few derived files. The comic is only read. Before it says "Backup made", the new file is checked exactly as bringing it back would check it; if something in the comic needs attention first, you get no backup and a message that says what to settle.')));
@@ -445,7 +470,9 @@ async function documentsView(open) {  // versioned documents: read, compare, sav
   let base = null; const edit = el('textarea', {class: 'document-edit', rows: '14', 'aria-label': 'edited text'}), label = el('input', {placeholder: 'label of the new version, for example v0.20', 'aria-label': 'version label'});
   const save = el('button', {onclick: async () => { msg.textContent = ''; try { const r = await human('/human/document-version', {id: d.id, base_version: base && base.version_id, label: label.value, text: edit.value}); msg.textContent = `Saved as ${r.label} (not appointed).`; documentsView(); } catch (e) { msg.textContent = e.message; } }}, 'Save as a new version');
   const versions = d.versions.map(v => el('tr', {'data-version': v.version_id}, el('td', {}, v.label), el('td', {}, v.current ? 'CURRENT' : ''), el('td', {}, v.author), el('td', {}, (v.source || {}).kind || ''), el('td', {}, v.historical_label || ''),
-    el('td', {}, el('button', {onclick: () => readVersion(v)}, 'Read')), el('td', {}, v.current && d.current.by === 'HUMAN_DECISION' ? '' : el('button', {onclick: async () => { msg.textContent = ''; try { const r = await human('/human/document-appoint-request', {id: d.id, version_id: v.version_id}); location.hash = 'decision=' + r.id; show('decisions'); } catch (e) { msg.textContent = e.message; } }}, v.current ? 'Confirm…' : 'Appoint…'))));
+    el('td', {}, el('button', {onclick: () => readVersion(v)}, 'Read')), el('td', {}, v.current && d.current.by === 'HUMAN_DECISION' ? '' : el('div', {class: 'row'},
+      el('button', {class: 'primary doc-appoint', onclick: async () => { msg.textContent = ''; try { await human('/human/decide', {kind: 'DOCUMENT_APPOINT', arguments: {document: d.id, version_id: v.version_id}}); notice(`${v.label} is now the current version of “${d.title}”.`, 'ok'); documentsView(d.id); } catch (e) { tell(msg, e, 'Not appointed: '); } }}, v.current ? 'Confirm as current' : 'Make current'),
+      el('button', {class: 'ghost doc-later', title: 'Put it in the Inbox, to decide later or together with other decisions', onclick: async () => { msg.textContent = ''; try { const r = await human('/human/document-appoint-request', {id: d.id, version_id: v.version_id}); notice('Added to your Inbox. Nothing is decided yet.', 'ok', el('button', {class: 'ghost', onclick: () => { location.hash = 'decision=' + r.id; show('decisions', true); }}, 'Open')); } catch (e) { tell(msg, e); } }}, 'Decide later')))));
   box.append(el('section', {class: 'card', 'data-document-open': d.id}, el('h3', {}, `${d.title} (${d.type})`),
     el('div', {class: 'muted'}, d.current ? `CURRENT: ${(d.versions.find(v => v.current) || {}).label}${d.current.by === 'IMPORTED_LABEL' ? ' — an imported label, not a Studio decision' + (d.current.decision_ref ? ` (${d.current.decision_ref})` : '') : ''}` : 'No version is appointed.'),
     el('table', {}, el('tr', {}, ...['Version', '', 'Author', 'Source', 'Historical label', '', ''].map(h => el('th', {}, h))), ...versions),
@@ -500,11 +527,13 @@ async function historyView() {  // read only: evidence of earlier decisions, nev
 async function masters() {
   const m = await get('/api/masters'), msg = el('p', {id: 'masters-msg', class: 'muted'});
   const KIND = {CHARACTER: 'Character', GROUP: 'Group', LOCATION: 'Location', PROP: 'Prop'};
-  const ask = (x, a, ruling, box) => async () => { const reason = box.value.trim();
-    try { const r = await human('/human/reference-ruling-request', {entity: x.id, sha256: a.sha256, role: a.role || '', ruling, reason}); location.hash = '#decision=' + r.id; show('decisions'); }
-    catch (e) { tell(msg, e, 'Not asked: '); } };
+  const ask = (x, a, ruling, box, later) => async () => { const reason = box.value.trim();
+    try {
+      if (later) { const r = await human('/human/reference-ruling-request', {entity: x.id, sha256: a.sha256, role: a.role || '', ruling, reason}); notice('Added to your Inbox. Nothing is decided yet.', 'ok', el('button', {class: 'ghost', onclick: () => { location.hash = '#decision=' + r.id; show('decisions', true); }}, 'Open')); return; }
+      await human('/human/decide', {kind: 'REFERENCE_RULING', arguments: {entity: x.id, sha256: a.sha256, role: a.role || '', ruling, reason}}); notice('Your ruling is recorded.', 'ok'); masters();
+    } catch (e) { tell(msg, e, later ? 'Not added: ' : 'Not recorded: '); } };
   $('#view-masters').replaceChildren(el('h2', {}, 'Masters — characters, groups, locations, props and their references'), el('div', {class: 'mono muted'}, m.catalog ? `catalog ${m.catalog.path} · sha256 ${short(m.catalog.actual_sha256)}` : (m.note || '')),
-    el('p', {class: 'muted'}, 'You rule on a reference here: approve, select or reject it for its role, or say whether it fits the style. Each ruling is your decision, confirmed under Decisions, and kept. A rejected file is never given to a work order.'), msg,
+    el('p', {class: 'muted'}, 'You rule on a reference here: approve, select or reject it for its role, or say whether it fits the style. Each ruling is your decision: Windows asks you once, and it is kept. Tick "Decide later" to put it in your Inbox instead. A rejected file is never given to a work order.'), msg,
     ...m.masters.map(x => el('div', {class: 'card', 'data-master': x.id}, el('h3', {}, x.name, ' ', el('span', {class: 'state'}, KIND[x.kind] || x.kind)), el('div', {class: 'muted'}, `${x.role} · ${x.id} · ${x.state}`), el('p', {}, x.description),
       x.members ? el('div', {}, 'Members: ', x.members.join(', ')) : '', el('div', {}, 'Assigned to: ', x.assigned_pages.join(', ') || '—'),
       x.roles && x.roles.length ? el('div', {class: 'mono', 'data-roles': x.id}, 'Roles: ' + x.roles.map(r => `${r.role} ${r.status}${r.files > 1 ? ' ×' + r.files : ''}`).join(' · ')) : '',
@@ -516,7 +545,7 @@ async function masters() {
           a.style_ruling ? el('div', {class: 'muted'}, 'style: ' + a.style_ruling.replace('STYLE_', '').toLowerCase()) : '',
           a.provenance ? el('div', {class: 'muted'}, `from ${a.provenance.page} ${a.provenance.panel}${a.provenance.selected_version ? ' (approved version)' : ''}`) : '',
           a.shared_with && a.shared_with.length ? el('div', {class: 'muted'}, 'also for ' + a.shared_with.join(', ')) : '',
-          a.role ? (box => el('div', {class: 'row'}, box, ...[['Approve', 'APPROVE'], ['Select', 'SELECT'], ['Reject', 'REJECT'], ['Fits the style', 'STYLE_COMPATIBLE'], ['Does not fit', 'STYLE_INCOMPATIBLE']].map(([t, r]) => el('button', {class: 'ruling-' + r.toLowerCase(), onclick: ask(x, a, r, box)}, t))))(el('input', {class: 'ruling-reason', size: 18, maxlength: 200, placeholder: 'reason (optional)'})) : '')))))));
+          a.role ? ((box, later) => el('div', {class: 'row'}, box, ...[['Approve', 'APPROVE'], ['Select', 'SELECT'], ['Reject', 'REJECT'], ['Fits the style', 'STYLE_COMPATIBLE'], ['Does not fit', 'STYLE_INCOMPATIBLE']].map(([t, r]) => el('button', {class: 'ruling-' + r.toLowerCase(), onclick: ev => ask(x, a, r, box, later.checked)(ev)}, t)), el('label', {class: 'small muted'}, later, ' Decide later')))(el('input', {class: 'ruling-reason', size: 18, maxlength: 200, placeholder: 'reason (optional)'}), el('input', {type: 'checkbox', class: 'ruling-later'})) : '')))))));
 }
 
 project().then(p => { if (fromLink()) return; show('overview', true); if (p.pages.length) page(p.pages[0].id).catch(() => {}); }).catch(e => { $('#page-detail').textContent = 'Cannot load project: ' + e.message; });
@@ -637,6 +666,26 @@ async function orders() {
         el('div', {class: 'row'}, copy, ...actions), task); }));
 }
 
+// ---- Arrange the book: move pages, look at what changes, then decide it yourself (one window). Pages keep their ids. ----
+function arrangeBook(nb, done) {
+  const order = Object.entries(nb.numbers).sort((a, b) => a[1] - b[1]).map(([p]) => p), slots = order.map(p => nb.numbers[p]), msg = el('div', {role: 'status'});
+  const list = el('ol', {class: 'arrange', id: 'arrange-list'}), reason = el('input', {id: 'arrange-reason', size: 40, maxlength: 300, placeholder: 'why (kept with the numbering)', 'aria-label': 'Why the pages move'});
+  const go = el('button', {class: 'primary', id: 'arrange-apply', disabled: ''}, 'Renumber the book');
+  const moved = () => order.filter((p, k) => nb.numbers[p] !== slots[k]);
+  const draw = (focus) => { list.replaceChildren(...order.map((p, k) => el('li', {'data-page': p, class: nb.numbers[p] !== slots[k] ? 'moved' : ''}, el('span', {class: 'num'}, slots[k]), el('span', {class: 'grow'}, titles[p] ? `${titles[p]} ` : '', el('span', {class: 'mono muted'}, p), nb.numbers[p] !== slots[k] ? el('span', {class: 'muted'}, ` (now ${nb.numbers[p]})`) : ''),
+    el('button', {class: 'ghost icon', 'aria-label': `Move ${p} earlier`, disabled: k ? null : '', onclick: () => { [order[k - 1], order[k]] = [order[k], order[k - 1]]; draw(`${p}-up`); }, 'data-focus': `${p}-up`}, '↑'),
+    el('button', {class: 'ghost icon', 'aria-label': `Move ${p} later`, disabled: k < order.length - 1 ? null : '', onclick: () => { [order[k + 1], order[k]] = [order[k], order[k + 1]]; draw(`${p}-down`); }, 'data-focus': `${p}-down`}, '↓'))));
+    go.disabled = !moved().length; if (focus) { const b = list.querySelector(`[data-focus="${focus}"]`); if (b && !b.disabled) b.focus(); } };
+  go.onclick = async () => { msg.className = 'muted'; msg.textContent = '';
+    try { const p = await task('renumber', 'Renumbering the book', async () => { const p = await post('/human/numbering-proposal', {numbers: order.map((pg, k) => `${pg}=${slots[k]}`).join(','), reason: reason.value.trim() || 'Arranged in the Studio'});
+        await human('/human/decide', {kind: 'PAGE_NUMBERING', arguments: {proposal: p.proposal}}); return p; }, {button: go, stage: 'Waiting for your answer in the decision window'}); if (!p) return;
+      notice(`The book is renumbered: ${p.changes.length} page(s) moved.`, 'ok'); done(); }
+    catch (e) { tell(msg, e, 'Not renumbered: '); } };
+  draw();
+  return el('div', {class: 'card', id: 'arrange-book'}, el('h3', {}, 'Arrange the book'), el('p', {class: 'muted'}, 'Move pages earlier or later. Nothing moves until you renumber; Windows asks you once. Pages keep their ids, and every earlier numbering stays in the record.'),
+    order.length ? list : el('p', {class: 'muted'}, 'There are no book pages yet.'), el('div', {class: 'row'}, reason, go), msg);
+}
+
 // ---- Production: the state of every book page, the batch preflight, the book numbering and the runs (read only, except preparing work orders) ----
 const STAGE_WORDS = {PLANNED: 'Planned', IN_WORK: 'In work', COMPOSITION_APPROVED: 'Composition approved', ART_ACCEPTED: 'Working art accepted', LETTERING: 'Lettering', SELECTED: 'Approved', FINAL: 'Final', UNREADABLE: 'Cannot be read'};
 async function production() {
@@ -675,7 +724,8 @@ async function production() {
     s.pages_without_book_number.length ? el('p', {class: 'muted'}, 'Pages without a book number: ' + s.pages_without_book_number.join(', ')) : '',
     el('div', {class: 'card'}, el('h3', {}, 'Check pages'), el('div', {class: 'row'}, opSel, ' ', pagesIn, ' ', castIn, ' ', limitIn, ' ', noteIn, ' ', el('button', {id: 'pr-check', onclick: check}, 'Check pages')),
       el('p', {class: 'muted'}, 'Checks every page you name for this kind of work order and says, per page, what blocks it. A ready page shows its closure: exactly what its work order will be bound to.'), pfBox),
-    more(`Book numbering (${nb.epochs.length} change${nb.epochs.length === 1 ? '' : 's'} confirmed)`, el('p', {class: 'muted'}, 'A page keeps its id. Only you confirm a new numbering, under Decisions; each confirmed numbering is listed here with what it moved.'),
+    arrangeBook(nb, () => production()),
+    more(`Book numbering (${nb.epochs.length} change${nb.epochs.length === 1 ? '' : 's'} confirmed)`, el('p', {class: 'muted'}, 'A page keeps its id. Only you confirm a new numbering, here or in the Inbox; each confirmed numbering is listed here with what it moved.'),
       ...nb.epochs.map(x => el('div', {class: 'card'}, el('b', {}, `Numbering ${x.n}`), ` · ${x.created_utc} · ${x.reason}`, el('div', {class: 'mono'}, x.changes.map(c => `${c.page} ${c.from ?? 'new'}→${c.to}`).join(', '))))),
     el('div', {class: 'card'}, el('h3', {}, 'Canon check'), el('p', {class: 'muted'}, 'The CANON documents with their CURRENT versions, candidates and superseded versions, the style authority, and who is on each page: speakers the library does not have or the page does not show, and cast without an approved reference. Advice: you decide.'),
       el('button', {id: 'pr-canon', onclick: async ev => { const box = ev.target.parentNode.querySelector('.pr-canon-out') || ev.target.parentNode.appendChild(el('div', {class: 'pr-canon-out'})); try { const [st, sw] = await Promise.all([get('/api/canon/status'), get('/api/canon/sweep')]);
@@ -819,51 +869,135 @@ function fromLink() { const m = /^#page=([A-Z0-9_]+)$/.exec(location.hash); if (
 // A link to a page approval opens the review itself; everything else opens the list of decisions.
 async function openLinked() { const id = linked(); try { const d = (await get('/api/decisions')).find(x => x.request.id === id); if (d && d.state === 'OPEN' && d.request.kind === 'PAGE_SELECT') { history.replaceState(null, '', location.pathname); return look(d.request.facts.page); } } catch (e) { /* the list shows the problem */ } show('decisions'); }
 addEventListener('hashchange', fromLink);
-let inboxTurn = 0;
+// ---- The Inbox (issue #50): what waits for you, grouped, searchable; answer one, or an exact selection with one confirmation ----
+// Each request is still answered on its own: checked again at that moment and recorded with its own outcome. What depends on
+// seeing a result first, or would change a whole chain, is answered on its own; the Studio says why.
+const INBOX_GROUP = {PAGE_SELECT: 'pages', PAGE_WITHDRAW: 'pages', PAGE_FINAL: 'pages', LETTERING_UNLOCK: 'pages', STORY_APPOINT: 'story', DOCUMENT_APPOINT: 'story', PAGE_NUMBERING: 'story', REFERENCE_RULING: 'visuals', WORK_ORDER_AUTHORIZE: 'orders', WORK_ORDER_ACCEPT: 'orders', WORK_ORDER_REJECT: 'orders'};
+const INBOX_FILTERS = [['all', 'All'], ['pages', 'Pages'], ['story', 'Story and library'], ['visuals', 'Visuals'], ['orders', 'Work orders']];
+const RULING_VERB = {APPROVE: 'Approve', SELECT: 'Select', REJECT: 'Reject', STYLE_COMPATIBLE: 'Mark as fitting the style:', STYLE_INCOMPATIBLE: 'Mark as not fitting the style:'};
+const OUTCOME_WORDS = {CONFIRMED: 'Confirmed', DECLINED: 'Declined', SKIPPED: 'Skipped: it changed after you looked, so nothing was decided for it', REFUSED: 'Refused by its own check: nothing was decided for it', UNKNOWN: 'Not certain whether it took effect: look at it before you decide again', RECORDED: 'Already recorded'};
+const pageName = p => titles[p] ? `“${titles[p]}”` : p;
+function askedWhat(r) {  // the question in ordinary words, and what happens if you say yes
+  const f = r.facts;
+  switch (r.kind) {
+    case 'PAGE_SELECT': return [`Approve ${pageName(f.page)}?`, `This exact version (revision ${f.editor_revision}) becomes the approved page. It is not FINAL.`];
+    case 'PAGE_WITHDRAW': return [`Withdraw the approval of ${pageName(f.page)}?`, 'All work and history are kept. The selected copy is marked as work in progress.'];
+    case 'PAGE_FINAL': return [`Make ${pageName(f.page)} final?`, 'It copies the page you approved, unchanged. It does not say that the page is ready for print.'];
+    case 'STORY_APPOINT': return [`Use “${f.title}” as the story of this comic?`, 'Pages show whether their story source changed. Their lettering and decisions are kept.'];
+    case 'DOCUMENT_APPOINT': return [`Make ${f.label} the current version of “${f.title}”?`, f.base_current ? 'It replaces the current version. Earlier versions are kept.' : 'It becomes the first current version of this document.'];
+    case 'PAGE_NUMBERING': return ['Renumber the book pages?', `${f.changes.length} page(s) get another book number. Pages keep their ids.`];
+    case 'REFERENCE_RULING': return [`${RULING_VERB[f.ruling] || f.ruling} this reference of ${f.name}${f.role ? ' for ' + f.role.toLowerCase() : ''}?`, f.ruling === 'REJECT' ? 'A rejected file is never given to a work order. It stays in the library.' : 'Your ruling is recorded with this file and kept.'];
+    case 'WORK_ORDER_AUTHORIZE': return [`Let Codex carry out work order ${f.id}?`, `${(OP_WORDS[f.operation] || f.operation)}${f.page ? ' on ' + pageName(f.page) : ''}. Its result comes back to you to accept or not.`];
+    case 'WORK_ORDER_ACCEPT': return [`Accept the result of work order ${f.id}?`, 'It becomes a candidate. It selects, finalizes and appoints nothing.'];
+    case 'WORK_ORDER_REJECT': return [`Reject work order ${f.id}?`, 'It is closed. Its history is kept.'];
+    case 'LETTERING_UNLOCK': return [`Unlock the ${f.component} of a balloon on ${pageName(f.page)}?`, 'The balloon can be changed again. Close the lettering editor first.'];
+    default: return [`Do you want to ${r.question}?`, ''];
+  }
+}
+let inboxTurn = 0, inboxFilter = 'all', inboxSearch = '';
 async function inbox() {
-  const turn = ++inboxTurn, list = await get('/api/decisions'); badge(list); const box = $('#view-decisions'), want = linked(), open = list.filter(d => d.state === 'OPEN'), rest = list.filter(d => d.state !== 'OPEN').reverse(), cards = [];
-  for (const d of open) { try { cards.push(await decisionCard(d, d.request.id === want)); } catch (e) { cards.push(el('div', {class: 'card bad'}, `A request cannot be shown: ${e.message} (${d.request.id})`)); } }
+  const turn = ++inboxTurn, box = $('#view-decisions'), want = linked(); let data;
+  try { data = await get('/api/decisions/inbox'); } catch (e) { const m = el('div'); tell(m, e, 'The Inbox cannot be read now: '); box.replaceChildren(el('h2', {}, 'Inbox'), m); return; }
+  const list = data.requests; badge(list); const open = list.filter(d => d.state === 'OPEN'), rest = list.filter(d => d.state !== 'OPEN').reverse(), picks = new Map(), cards = [];
+  for (const d of open) { try { cards.push(await decisionCard(d, d.request.id === want, picks)); } catch (e) { cards.push(el('div', {class: 'card bad'}, `A request cannot be shown: ${e.message} (${d.request.id})`)); } }
   if (turn !== inboxTurn) return;  // a newer look replaced this one
   if (want) history.replaceState(null, '', location.pathname);
-  box.replaceChildren(el('h2', {}, 'Decisions'), el('p', {class: 'muted'}, 'Your assistant can ask; only you can answer. Nothing has been decided until you confirm it here.'),
-    open.length ? '' : el('p', {id: 'no-decisions'}, 'Nothing is waiting for you.'));
-  box.append(...cards);
-  if (rest.length) box.append(more(`Earlier (${rest.length})`, el('table', {id: 'decisions-earlier'}, ...rest.map(d => el('tr', {}, el('td', {class: 'mono'}, d.request.id), el('td', {}, d.request.question), el('td', {}, el('span', {class: 'state'}, d.state)), el('td', {class: 'muted'}, d.stale_reason || ''),
-    el('td', {}, d.state === 'STALE' ? el('button', {'data-dismiss': d.request.id, onclick: async () => { try { await human('/human/decision', {id: d.request.id, request_sha256: d.request.request_sha256, answer: 'DECLINE'}); inbox(); } catch (e) { $('#view-decisions').prepend(el('div', {class: 'card bad'}, 'Refused: ' + e.message)); } }}, 'Dismiss') : ''))))));
+  const result = el('div', {id: 'inbox-result', role: 'status', 'aria-live': 'polite'}), count = el('span', {id: 'inbox-selected', class: 'muted'});
+  const chosen = () => [...picks.values()].filter(p => p.box.checked && !p.box.disabled && !p.card.hidden);  // only what is on the screen
+  const all = el('input', {type: 'checkbox', id: 'inbox-select-all', 'aria-label': 'Select every request that can be answered together'});
+  const yes = el('button', {id: 'inbox-confirm', class: 'primary', disabled: ''}, 'Confirm selected'), no = el('button', {id: 'inbox-decline', disabled: ''}, 'Decline selected');
+  const sync = () => { const c = chosen(), ready = [...picks.values()].filter(p => !p.box.disabled && !p.card.hidden); count.textContent = c.length ? `${c.length} selected` : ready.length ? `${ready.length} can be answered together` : '';
+    yes.disabled = no.disabled = !c.length; yes.textContent = c.length ? `Confirm ${c.length} selected` : 'Confirm selected'; no.textContent = c.length ? `Decline ${c.length} selected` : 'Decline selected'; all.checked = !!ready.length && c.length === ready.length; all.disabled = !ready.length; };
+  for (const p of picks.values()) { p.box.addEventListener('change', sync); p.ready = sync; }
+  all.onchange = () => { for (const p of picks.values()) if (!p.box.disabled && !p.card.hidden) p.box.checked = all.checked; sync(); };
+  const send = answer => async () => {
+    const c = chosen(); if (!c.length) return; result.className = 'muted'; result.textContent = '';
+    try {
+      const out = await task('inbox-batch', answer === 'CONFIRM' ? `Confirming ${c.length} decision(s)` : `Declining ${c.length} request(s)`, () => human('/human/decisions', {answer, items: c.map(p => p.item())}), {button: answer === 'CONFIRM' ? yes : no, stage: 'Waiting for your answer in the decision window'});
+      if (!out) return;
+      await inbox(); batchResult($('#inbox-result'), out, list); await project().catch(() => {});
+    } catch (e) { tell(result, e, e.decision === 'NOT_RECORDED' || /NOT_CONFIRMED|BATCH_|LOOK_AT/.test(e.technical || '') ? 'Nothing was decided: ' : '', ''); }
+  };
+  yes.onclick = send('CONFIRM'); no.onclick = send('DECLINE');
+  const counts = Object.fromEntries(INBOX_FILTERS.map(([k]) => [k, open.filter(d => k === 'all' || INBOX_GROUP[d.request.kind] === k).length]));
+  const search = el('input', {type: 'search', id: 'inbox-search', placeholder: 'Search the Inbox', 'aria-label': 'Search the Inbox', value: inboxSearch});
+  const apply = () => { const q = search.value.trim().toLowerCase(); inboxSearch = search.value; for (const c of cards) { const k = c.dataset.group; c.hidden = !((inboxFilter === 'all' || k === inboxFilter) && (!q || c.textContent.toLowerCase().includes(q))); const p = picks.get(c.id); if (c.hidden && p) p.box.checked = false; } sync(); $('#inbox-none-shown').hidden = !open.length || cards.some(c => !c.hidden); };
+  search.oninput = apply;
+  const chips = el('div', {class: 'seg', role: 'group', 'aria-label': 'Show'}, ...INBOX_FILTERS.map(([k, label]) => el('button', {'data-filter': k, 'aria-pressed': k === inboxFilter ? 'true' : 'false', onclick: ev => { inboxFilter = k; chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === ev.currentTarget ? 'true' : 'false')); apply(); }}, label, counts[k] ? el('span', {class: 'count'}, counts[k]) : '')));
+  box.replaceChildren(el('div', {class: 'view-head'}, el('div', {}, el('h2', {}, 'Inbox'), el('p', {class: 'lead'}, 'What waits for your decision. Your assistant can ask; only you can answer, and nothing is decided until you confirm it.'))),
+    open.length ? el('div', {class: 'toolbar'}, chips, search) : '',
+    open.length ? el('div', {class: 'selectbar', id: 'inbox-selectbar'}, el('label', {}, all, ' Select all'), count, el('span', {class: 'grow'}), no, yes) : '',
+    open.length ? el('p', {class: 'muted small'}, 'When you confirm a selection, Windows asks you once for all of it. Each one is checked again before it is recorded; one that changed since you looked is skipped.') : '',
+    result, open.length ? '' : el('div', {class: 'empty-state', id: 'no-decisions'}, el('h3', {}, 'Nothing is waiting for you'), el('p', {class: 'muted'}, 'When your assistant asks you something, or you ask to appoint or rule on something, it appears here.')),
+    el('p', {class: 'muted', id: 'inbox-none-shown', hidden: ''}, 'Nothing here matches what you chose to show.'), el('div', {class: 'inbox-list'}, ...cards));
+  if (rest.length || data.batches.length) box.append(more(`Answered and earlier (${rest.length})`,
+    rest.length ? el('table', {id: 'decisions-earlier'}, el('tr', {}, ...['Request', 'Question', 'State', ''].map(h => el('th', {}, h))), ...rest.map(d => el('tr', {}, el('td', {class: 'mono'}, d.request.id), el('td', {}, d.request.question, d.outcome && d.outcome.via ? el('span', {class: 'muted'}, d.outcome.via.batch ? ` · answered together (${d.outcome.via.batch})` : ' · decided directly') : ''), el('td', {}, el('span', {class: 'state'}, d.state), d.stale_reason ? el('div', {class: 'muted'}, why(d.stale_reason)) : ''),
+      el('td', {}, d.state === 'STALE' ? el('button', {'data-dismiss': d.request.id, onclick: async () => { try { await human('/human/decision', {id: d.request.id, request_sha256: d.request.request_sha256, answer: 'DECLINE'}); inbox(); } catch (e) { tell(result, e, 'Refused: '); } }}, 'Dismiss') : '')))) : '',
+    data.batches.length ? el('div', {id: 'decision-batches'}, el('h3', {}, 'Answered together'), ...data.batches.slice().reverse().map(b => el('div', {class: 'card', 'data-batch': b.id}, b.problem ? el('span', {class: 'bad'}, `${b.id}: ${b.problem}`) : [el('b', {}, `${b.answer === 'CONFIRM' ? 'Confirmed' : 'Declined'} together: ${b.items.length}`), el('span', {class: 'muted'}, ` · ${new Date(b.at * 1000).toLocaleString()} · ${b.id}`),
+      el('ul', {}, ...b.items.map((it, k) => el('li', {}, `${it.question} (${it.id}) — `, b.results && b.results[k] ? (OUTCOME_WORDS[b.results[k].outcome] || b.results[k].outcome) : 'no outcome was filed: look at the request')))]))) : ''));
+  apply(); sync();
   const t = want && document.getElementById(want); if (t) t.scrollIntoView();
 }
-async function decisionCard(d, focused) {
-  const r = d.request, f = r.facts, msg = el('div', {class: 'bad decision-result'}), extra = {}, kids = [];
-  if (r.kind === 'PAGE_SELECT') return el('section', {class: 'card' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind}, el('h3', {}, `“${titles[f.page] || f.page}” is ready for your review`), r.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.note) : '', el('div', {class: 'row'}, el('button', {class: 'primary decision-look', onclick: () => look(f.page)}, 'Look at it'), el('button', {class: 'decision-no', onclick: async () => { try { await human('/human/decision', {id: r.id, request_sha256: r.request_sha256, answer: 'DECLINE'}); inbox(); } catch (e) { tell(msg, e); } }}, 'No, decline')), more('Details', el('div', {class: 'mono'}, `${r.id} · asked by ${r.requested_by} · version ${f.version_id}`)), msg);
-  let looked = el('input', {type: 'checkbox', class: 'decision-looked'}), shown = false;
+function batchResult(box, out, list) {
+  const name = id => { const d = list.find(x => x.request.id === id); return d ? askedWhat(d.request)[0] : id; }, n = k => out.results.filter(x => x.outcome === k).length;
+  const good = out.results.every(x => x.outcome === 'CONFIRMED' || x.outcome === 'DECLINED');
+  box.className = good ? 'card ok' : 'card warn'; box.setAttribute('role', 'status');
+  box.replaceChildren(el('b', {}, [n('CONFIRMED') && `${n('CONFIRMED')} confirmed`, n('DECLINED') && `${n('DECLINED')} declined`, n('SKIPPED') && `${n('SKIPPED')} skipped`, n('REFUSED') && `${n('REFUSED')} refused`, n('UNKNOWN') && `${n('UNKNOWN')} not certain`].filter(Boolean).join(' · ') + '.'),
+    el('ul', {}, ...out.results.map(x => el('li', {'data-outcome': x.outcome}, `${name(x.id)} — ${OUTCOME_WORDS[x.outcome] || x.outcome}`, x.reason ? el('span', {class: 'muted'}, ' (' + why(x.reason) + ')') : ''))), el('p', {class: 'muted small'}, `Recorded as ${out.id}. Each answer is also kept with its own request.`));
+  if (good) notice(box.firstChild.textContent, 'ok');
+}
+async function decisionCard(d, focused, picks) {
+  const r = d.request, f = r.facts, msg = el('div', {class: 'decision-result', role: 'status'}), extra = {}, kids = []; let media = null, shown = false;
+  const [title, impact] = askedWhat(r), group = INBOX_GROUP[r.kind] || 'all';
+  // What the HUMAN looked at is said by the HUMAN: a page approval or FINAL by its picture being shown (as in Review), anything else by
+  // ticking that they looked at it, which is possible only once everything the card shows (also its pictures) is there.
+  const byPicture = r.kind === 'PAGE_SELECT' || r.kind === 'PAGE_FINAL'; let pending = 0, broken = false, built = false;
+  const pick = picks && !d.on_its_own ? el('input', {type: 'checkbox', class: 'decision-pick', disabled: '', 'aria-label': 'Select: ' + title, 'aria-describedby': r.id + '-hint'}) : null;
+  const looked = byPicture ? null : el('input', {type: 'checkbox', class: 'decision-looked', disabled: '', onchange: () => sync()});
+  const hint = el('p', {class: 'muted small', id: r.id + '-hint'}, byPicture ? 'You can confirm or select it once its picture is shown.' : 'Tick that you have looked at it; then you can confirm it or select it.');
+  const watch = img => { pending++; img.addEventListener('load', () => { if (img.naturalWidth > 1) { pending--; if (!pending && !broken) shown = true; sync(); } }); img.addEventListener('error', () => { broken = true; shown = false; msg.className = 'bad'; msg.textContent = 'A picture could not be shown, so this cannot be confirmed here now.'; sync(); }); return img; };
+  const picture = (src, alt) => watch(el('img', {class: 'art decision-art', alt, src, loading: 'lazy'}));
   const field = (k, label) => { const i = el('input', {class: 'decision-' + k, 'aria-label': label, placeholder: label}); extra[k] = i; return i; };
-  if (r.kind === 'PAGE_WITHDRAW' || r.kind === 'PAGE_FINAL') { kids.push(el('img', {class: 'art', alt: 'the selected page', style: 'max-height:560px', src: `/page/${f.page}/version/${f.version_id}/REVIEW.png`, onload: ev => { if (ev.target.naturalWidth > 1) { shown = true; sync(); } }}), el('div', {}, `Page ${f.page}, revision ${f.editor_revision}`), more('Details', el('div', {class: 'mono'}, `version ${f.version_id}`)));
-    if (r.kind === 'PAGE_FINAL') { looked = null; kids.push(el('p', {class: 'muted'}, 'FINAL is a separate decision. It copies the page you approved, unchanged, and does not say that it is ready for print.'), more('Add references (optional)', el('p', {class: 'muted'}, 'They are recorded as you enter them; the product does not check them. What you leave empty is recorded as not given.'), el('div', {class: 'row'}, field('approver', 'Approver name'), field('layout_reference', 'Layout approval reference'), field('final_qa_reference', 'Final QA reference')))); } }
+  if (r.kind === 'PAGE_SELECT') { media = picture(`/page/${f.page}/version/${f.version_id}/REVIEW.png`, `${titles[f.page] || f.page}: the version to approve (opens the review)`); media.addEventListener('click', () => look(f.page)); }
+  else if (r.kind === 'PAGE_WITHDRAW' || r.kind === 'PAGE_FINAL') { media = picture(`/page/${f.page}/version/${f.version_id}/REVIEW.png`, 'the selected page'); kids.push(more('Details', el('div', {class: 'mono'}, `Page ${f.page}, revision ${f.editor_revision} · version ${f.version_id}`)));
+    if (r.kind === 'PAGE_FINAL') kids.push(more('Add references (optional)', el('p', {class: 'muted'}, 'They are recorded as you enter them; the product does not check them. What you leave empty is recorded as not given.'), el('div', {class: 'row'}, field('approver', 'Approver name'), field('layout_reference', 'Layout approval reference'), field('final_qa_reference', 'Final QA reference')))); }
   else if (r.kind === 'STORY_APPOINT') { const s = await get('/api/story'), p = s.versioned && s.versioned.proposals.find(x => x.proposal_id === f.proposal_id);
-    kids.push(el('div', {class: 'mono'}, `${f.title} · draft ${f.draft.join(' v')} · ${f.proposal_id}`), ...(p ? [diffView(p.diff), el('details', {}, el('summary', {}, 'Read the proposed story'), ...storyBody(p.manifest, p.proposal_id))] : []), ...f.consequences.filter(c => c.currentness_after !== 'CURRENT').map(c => el('div', {class: 'bad'}, `${c.page}: would become ${c.currentness_after}. Lettering and decisions are kept.`))); }
+    kids.push(el('div', {class: 'mono'}, `${f.title} · draft ${f.draft.join(' v')} · ${f.proposal_id}`), ...(p ? [diffView(p.diff), el('details', {}, el('summary', {}, 'Read the proposed story'), ...storyBody(p.manifest, p.proposal_id))] : []), ...f.consequences.filter(c => c.currentness_after !== 'CURRENT').map(c => el('div', {class: 'bad'}, `${c.page}: would become ${c.currentness_after}. Lettering and decisions are kept.`))); shown = true; }
   else if (r.kind === 'DOCUMENT_APPOINT') { const dd = await get(`/api/document/diff?id=${encodeURIComponent(f.document)}&from=${f.base_current || f.version_id}&to=${f.version_id}`).catch(() => null);
     const tx = !f.base_current || f.confirms_imported_label ? await get(`/api/document/text?id=${encodeURIComponent(f.document)}&version=${f.version_id}`).catch(() => null) : null;
     const imp = await get(`/api/document/impact?id=${encodeURIComponent(f.document)}&version=${f.version_id}`).catch(() => null);
     if (imp) kids.push(el('div', {class: 'document-impact'}, ...(imp.book_pages_changed && imp.book_pages_changed.length ? [el('p', {class: 'bad'}, `Book pages whose preparation changes: ${imp.book_pages_changed.join(', ')}.`)] : []), ...(imp.open_work_orders_that_would_go_stale.length ? [el('p', {class: 'bad'}, `Open work orders that would go stale: ${imp.open_work_orders_that_would_go_stale.map(o => o.id).join(', ')}.`)] : [])));
-    kids.push(el('div', {class: 'mono'}, `${f.title} (${f.type}) · version ${f.label} · ${f.version_id}`), el('p', {}, f.confirms_imported_label ? 'It confirms the imported label: this version becomes CURRENT by your decision.' : f.base_current ? 'It replaces the CURRENT version. Earlier versions are kept.' : 'No version of this document is appointed yet.'),
-      tx ? el('pre', {class: 'document-text'}, tx.text) : '', dd && dd.truncated ? el('p', {class: 'muted'}, 'The list of changes is shortened; read the whole version under Documents.') : '',
+    kids.push(el('div', {class: 'mono muted'}, `${f.title} (${f.type}) · version ${f.label} · ${f.version_id}`), f.confirms_imported_label ? el('p', {}, 'It confirms the imported label: this version becomes CURRENT by your decision.') : '',
       f.pages_that_would_change.length ? el('p', {class: 'bad'}, `Pages whose dialogue no longer matches this version: ${f.pages_that_would_change.join(', ')}. Their lettering is not changed.`) : '',
-      dd && f.base_current && !f.confirms_imported_label ? el('pre', {class: 'document-diff'}, dd.diff.join('\n')) : '', el('button', {onclick: () => documentsView(f.document).then(() => show('documents'))}, 'Read it under Documents')); }
-  else if (r.kind === 'PAGE_NUMBERING') kids.push(el('p', {}, f.insert_at ? `A new book page ${f.insert_at} is inserted; the pages from it on move one on. Pages keep their ids.` : 'Pages get other book numbers. Pages keep their ids.'), el('p', {class: 'muted'}, 'Reason: ' + f.reason),
+      more(f.base_current && !f.confirms_imported_label ? 'Changes from the current version' : 'Read this version', tx ? el('pre', {class: 'document-text'}, tx.text) : '', dd && dd.truncated ? el('p', {class: 'muted'}, 'The list of changes is shortened; read the whole version in the Library.') : '', dd && f.base_current && !f.confirms_imported_label ? el('pre', {class: 'document-diff'}, dd.diff.join('\n')) : ''),
+      el('button', {class: 'ghost', onclick: () => documentsView(f.document).then(() => show('documents', true))}, 'Open it in the Library')); shown = true; }
+  else if (r.kind === 'PAGE_NUMBERING') { kids.push(el('p', {}, f.insert_at ? `A new book page ${f.insert_at} is inserted; the pages from it on move one on. Pages keep their ids.` : 'Pages get other book numbers. Pages keep their ids.'), el('p', {class: 'muted'}, 'Reason: ' + f.reason),
     el('table', {class: 'numbering-changes'}, el('tr', {}, el('th', {}, 'Page'), el('th', {}, 'Now'), el('th', {}, 'Then')), ...f.changes.map(c => el('tr', {}, el('td', {class: 'mono'}, c.page + (c.page === f.reserved ? ' (reserved for the new page)' : '')), el('td', {}, c.from ?? '—'), el('td', {}, c.to)))),
     f.documents_for_earlier_numbering.length ? el('p', {class: 'bad'}, `Written for the earlier numbering: ${f.documents_for_earlier_numbering.join(', ')}. The pages that move are not prepared from them until you appoint versions for the new numbering.`) : '',
-    f.numbered_documents.length ? el('p', {}, `Your assistant says these are already written for the new numbering: ${f.numbered_documents.join(', ')}. If you confirm, they are used for it as they are.`) : '');
-  else if (r.kind === 'REFERENCE_RULING') kids.push(el('img', {class: 'art', alt: f.name, style: 'max-height:420px', src: '/asset?path=' + encodeURIComponent(f.path)}), el('div', {}, `${f.name} (${f.kind.toLowerCase()}) · ${f.role || 'no role'} · now ${f.status_now || '—'}`),
-    el('p', {}, {APPROVE: 'It becomes APPROVED for its role.', SELECT: 'It becomes SELECTED for its role.', REJECT: 'It is REJECTED for its role: no work order is given it.', STYLE_COMPATIBLE: 'It is recorded as fitting the style.', STYLE_INCOMPATIBLE: 'It is recorded as not fitting the style.'}[f.ruling]), f.note ? el('p', {class: 'muted'}, 'Reason: ' + f.note) : '');
-  else if (r.kind === 'LETTERING_UNLOCK') kids.push(el('div', {}, `Page ${f.page}, balloon ${f.balloon_id}: “${f.text}”. Unlock: ${f.component}. Close the lettering editor first.`));
-  else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []),
-    ...Object.keys(f.result_files || {}).map(n => { const src = `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`; return /\.(png|jpe?g)$/i.test(n) ? el('img', {class: 'art', alt: n, style: 'max-height:420px', src}) : el('button', {onclick: async ev => { const x = await fetch(src); ev.target.replaceWith(el('pre', {}, await x.text())); }}, 'Show ' + n); }));
-    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)')); }
-  const yes = el('button', {class: 'decision-yes', disabled: ''}, 'Yes, ' + r.question), no = el('button', {class: 'decision-no'}, 'No, decline');
-  function sync() { yes.disabled = looked ? !looked.checked : !shown; }
-  if (looked) looked.onchange = sync;
-  const send = answer => async () => { msg.textContent = ''; try { await human('/human/decision', {id: r.id, request_sha256: r.request_sha256, answer, ...(looked ? {looked: looked.checked} : {shown}), ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); await project(); inbox(); } catch (e) { tell(msg, e, '', ' Open Decisions to check the current status.'); } };
+    f.numbered_documents.length ? el('p', {}, `Your assistant says these are already written for the new numbering: ${f.numbered_documents.join(', ')}. If you confirm, they are used for it as they are.`) : ''); shown = true; }
+  else if (r.kind === 'REFERENCE_RULING') { media = picture('/asset?path=' + encodeURIComponent(f.path), f.name); kids.push(el('div', {class: 'muted'}, `${f.name} (${f.kind.toLowerCase()}) · ${f.role || 'no role'} · now ${f.status_now || '—'}`), f.note ? el('p', {class: 'muted'}, 'Reason: ' + f.note) : ''); }
+  else if (r.kind === 'LETTERING_UNLOCK') { kids.push(el('div', {}, `Balloon ${f.balloon_id}: “${f.text}”.`)); shown = true; }
+  else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono muted'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {class: 'muted'}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []));
+    const imgs = Object.keys(f.result_files || {}).filter(n => /\.(png|jpe?g)$/i.test(n)), texts = Object.keys(f.result_files || {}).filter(n => !/\.(png|jpe?g)$/i.test(n)), src = n => `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`;
+    if (imgs.length) kids.push(el('div', {class: 'thumbs'}, ...imgs.map(n => watch(el('img', {class: 'art', alt: n, style: 'max-height:320px', src: src(n)})))));
+    kids.push(...texts.map(n => el('button', {class: 'ghost', onclick: async ev => { const x = await fetch(src(n)); ev.target.replaceWith(el('pre', {}, await x.text())); }}, 'Show ' + n)));
+    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)')); if (!imgs.length) shown = true; }
+  const yes = el('button', {class: 'primary decision-yes', disabled: ''}, r.kind === 'PAGE_SELECT' ? 'Approve' : 'Confirm'), no = el('button', {class: 'decision-no'}, 'Decline');
+  const lookBtn = r.kind === 'PAGE_SELECT' ? el('button', {class: 'decision-look', onclick: () => look(f.page)}, 'Look closely') : '';
+  const isReady = () => shown && !broken && (!looked || looked.checked);
+  function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); hint.hidden = isReady();
+    if (pick) { pick.disabled = !isReady(); if (pick.disabled) pick.checked = false; const p = picks.get(r.id); if (p && p.ready) p.ready(); } }
+  const body = () => ({id: r.id, request_sha256: r.request_sha256, ...(byPicture ? {shown: shown && !broken} : {looked: !!(looked && looked.checked)})});
+  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try { await human('/human/decision', {...body(), answer, ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : 'Declined.', 'ok'); await project().catch(() => {}); inbox(); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
   yes.onclick = send('CONFIRM'); no.onclick = send('DECLINE');
-  return el('section', {class: 'card' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind}, el('h3', {}, `Do you want to ${r.question}?`), r.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.note) : '', ...kids,
-    looked ? el('div', {}, el('label', {}, looked, ' I have looked at exactly what I am deciding')) : '', el('div', {class: 'row'}, yes, no), more('Details', el('div', {class: 'muted mono'}, `${r.id} · asked by ${r.requested_by}`)), msg);
+  const card = el('article', {class: 'card dcard' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind, 'data-group': group},
+    pick ? el('div', {class: 'dcard-pick'}, pick) : el('div', {class: 'dcard-pick'}),
+    media ? el('div', {class: 'dcard-media'}, media) : '',
+    el('div', {class: 'dcard-body'}, el('div', {class: 'dcard-kind'}, {pages: 'Page', story: 'Story and library', visuals: 'Visuals', orders: 'Work order'}[group] || 'Decision', ' · ', r.requested_by === 'HUMAN' ? 'you asked' : 'your assistant asks'),
+      el('h3', {}, title), impact ? el('p', {class: 'impact'}, impact) : '', r.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.note) : '', ...kids,
+      d.on_its_own ? el('p', {class: 'muted small own'}, 'Answered on its own: ' + d.on_its_own) : '',
+      looked ? el('label', {class: 'looked'}, looked, ' I have looked at exactly what I am deciding') : '', hint,
+      el('div', {class: 'row'}, ...(r.kind === 'PAGE_SELECT' && d.on_its_own ? [el('button', {class: 'primary decision-look', onclick: () => look(f.page)}, 'Look at it'), no] : [yes, no, lookBtn])), more('Details', el('div', {class: 'muted mono'}, `${r.id} · asked by ${r.requested_by}`)), msg));
+  if (pick) picks.set(r.id, {box: pick, card, item: () => body()});
+  built = true; sync(); return card;
 }

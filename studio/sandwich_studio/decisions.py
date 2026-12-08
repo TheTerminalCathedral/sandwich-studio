@@ -15,6 +15,26 @@ KINDS = {'PAGE_SELECT': 'approve this exact page version as SELECTED', 'PAGE_WIT
          'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT', 'PAGE_NUMBERING': 'confirm this new book page numbering', 'REFERENCE_RULING': 'record this ruling on a reference file'}
 ATTESTATION = 'CONFIRMED_IN_A_NATIVE_WINDOW_FOR_THIS_EXACT_DECISION; a safeguard, not proof of identity'
 MAX_OPEN = 20
+# A batch: one HUMAN confirmation, in one window, of an exact displayed selection. Every item is answered on its own as
+# before (checked again at that moment, with its own outcome); the batch record says what was selected and what came of it.
+BATCH_SCHEMA = 'SANDWICH_DECISION_BATCH/v1'
+BATCH_ID = re.compile(r'^DB-[0-9]{4}-[0-9A-F]{8}$')
+MAX_BATCH = 20
+ON_ITS_OWN = {'PAGE_FINAL': 'FINAL is a separate decision about one page: confirm it on its own.',
+              'STORY_APPOINT': 'A story source changes what every page is checked against: read its differences and confirm it on its own.',
+              'WORK_ORDER_ACCEPT': 'Accepting a result depends on looking at the result first: confirm it on its own.',
+              'PAGE_NUMBERING': 'A new numbering moves pages: confirm it on its own.',
+              'LETTERING_UNLOCK': 'An unlock is confirmed on its own.'}
+DIRECT = ('DOCUMENT_APPOINT', 'REFERENCE_RULING', 'PAGE_NUMBERING')  # what the HUMAN may decide directly, without a request first
+
+
+def subject(r):
+    """What a decision is about. Two decisions about the same thing depend on each other: never in one batch."""
+    k, f = r['kind'], r['facts']
+    if k in ('PAGE_SELECT', 'PAGE_WITHDRAW', 'PAGE_FINAL', 'LETTERING_UNLOCK'): return 'page:' + str(f.get('page'))
+    if k == 'DOCUMENT_APPOINT': return 'document:' + str(f.get('document'))
+    if k.startswith('WORK_ORDER_'): return 'work-order:' + str(f.get('id'))
+    return k  # rulings, the numbering and the story each form one chain: one at a time
 
 
 def confirmed(root, rid, kind, facts):
@@ -94,10 +114,11 @@ class Decisions:
         need(b is not None, 'BALLOON_NOT_FOUND'); need(b['locks'].get(args.get('component')) is True, 'COMPONENT_IS_NOT_LOCKED')
         return {'page': page, 'balloon_id': b['id'], 'component': args['component'], 'text': b['text'], 'head': h['hash'], 'revision': h['revision']}
 
-    def create(self, kind, args, requested_by, note=None):
+    def create(self, kind, args, requested_by, note=None, direct=False):
+        """direct: the HUMAN decides it now (see direct()): never folded into an agent's open request, never held back by the limit."""
         need(note is None or (isinstance(note, str) and len(note) <= 500 and note.isprintable()), 'DECISION_NOTE_INVALID: one line, up to 500 characters')
         need(isinstance(args, dict) and all(isinstance(v, str) and len(v) <= 200 for v in args.values()), 'DECISION_ARGUMENTS_INVALID'); f = self.facts(kind, args)
-        now = self.list(); need(sum(x['state'] == 'OPEN' for x in now) < MAX_OPEN, 'TOO_MANY_OPEN_REQUESTS: the HUMAN must answer or decline some first')
+        now = [] if direct else self.list(); need(direct or sum(x['state'] == 'OPEN' for x in now) < MAX_OPEN, 'TOO_MANY_OPEN_REQUESTS: the HUMAN must answer or decline some first')
         for x in now:  # the same open question is not asked twice
             if x['state'] == 'OPEN' and x['request']['kind'] == kind and x['request']['facts'] == f: return self.show(x['request']['id'])
         rid = f'DR-{len(self.ids()) + 1:04d}-{secrets.token_hex(4).upper()}'
@@ -140,7 +161,8 @@ class Decisions:
         s = self.show(body.get('id')); r = s['request']; need(body.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD'); ans = body.get('answer'); need(ans in ('CONFIRM', 'DECLINE'), 'DECISION_ANSWER_INVALID')
         need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); need(ans == 'DECLINE' or seen(r, body), 'LOOK_AT_IT_FIRST'); need(body.get('reason') is None or (isinstance(body['reason'], str) and len(body['reason']) <= 200 and body['reason'].isprintable()), 'REASON_INVALID: one line, up to 200 characters'); return r
 
-    def answer(self, body, unlock=None):
+    def answer(self, body, unlock=None, via=None):
+        """`via` is set by the Studio itself, never by the browser: {'batch': id} or {'direct': True}."""
         rid = body.get('id'); s = self.show(rid); r, f = s['request'], s['request']['facts']; need(body.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD'); ans = body.get('answer'); need(ans in ('CONFIRM', 'DECLINE'), 'DECISION_ANSWER_INVALID')
         need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); result = None
         if ans == 'CONFIRM':
@@ -154,12 +176,98 @@ class Decisions:
                     with contextlib.suppress(OSError): intent.unlink()
                 raise
         o = {'schema': 'SANDWICH_DECISION_OUTCOME/v1', 'request_sha256': r['request_sha256'], 'answer': 'CONFIRMED' if ans == 'CONFIRM' else 'DECLINED', 'decided_by': 'HUMAN_BROWSER_CHANNEL', 'attestation': ATTESTATION, 'requested_by': r['requested_by'],
-             'decided_utc': time.time(), 'result': result}
+             'decided_utc': time.time(), 'result': result, **({'via': via} if via else {})}
         try: ap.atomic(self.w.within(self.dir(rid) / 'OUTCOME.json', 'decision outcome'), ws.canonical(json.loads(json.dumps(o, default=str))))
         except (OSError, ValueError) as ex:
             if ans == 'DECLINE': raise ap.NotRecorded('DECISION_NOT_RECORDED: your answer was not recorded and nothing was decided. ' + problems.explain(ex)) from None
             return dict(self.show(rid), result=json.loads(json.dumps(result, default=str)), decision_state='RECORDED', answer_record='NOT_WRITTEN', answer_note='Your decision is recorded. Only the answer of this request could not be filed. ' + problems.explain(ex))
         return self.show(rid)
+
+    # ---- several answers with one HUMAN confirmation (an exact selection the HUMAN saw) ----
+    def on_its_own(self, s):
+        """Why this request cannot be confirmed in a batch, or None."""
+        r = s['request']
+        if s['state'] != 'OPEN': return f"It is {s['state'].lower()} now."
+        if r['kind'] in ON_ITS_OWN: return ON_ITS_OWN[r['kind']]
+        if r['kind'] == 'PAGE_SELECT':
+            from . import review
+            try:
+                if review.split(review.advisory(self.A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'])['warnings'])[0]: return 'This page has findings that you accept or not: look at it and answer it on its own.'
+            except (OSError, ValueError, KeyError, TypeError): return 'Its review version cannot be read now.'
+        return None
+
+    def selection(self, body, now=True):
+        """Check an exact selection before the HUMAN is asked: every item open as shown, none needing its own answer, none
+        depending on another. Refused as a whole otherwise; nothing is asked and nothing is decided. With now=False (after
+        the window) only what the HUMAN confirmed is checked: each item's state is checked again when it is answered."""
+        items, ans = body.get('items'), body.get('answer')
+        need(ans in ('CONFIRM', 'DECLINE'), 'DECISION_ANSWER_INVALID'); need(isinstance(items, list) and 1 <= len(items) <= MAX_BATCH and all(isinstance(i, dict) for i in items), f'BATCH_SELECTION_INVALID: 1 to {MAX_BATCH} requests')
+        need(len({i.get('id') for i in items}) == len(items), 'BATCH_SELECTION_INVALID: a request is listed twice')
+        out, about = [], {}
+        for i in items:
+            r = self.request(i.get('id')) if not now else None
+            if now: s = self.show(i.get('id')); r = s['request']
+            need(i.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD')
+            if ans == 'CONFIRM':
+                need(seen(r, i), f"LOOK_AT_IT_FIRST: {r['id']}"); k = subject(r); need(k not in about, f"BATCH_ITEMS_DEPEND_ON_EACH_OTHER: {about.get(k)} and {r['id']} are about the same thing; answer one first"); about[k] = r['id']
+                if now: why = self.on_its_own(s); need(why is None, f"BATCH_ITEM_ON_ITS_OWN: {r['id']}: {why}")
+                else: need(r['kind'] not in ON_ITS_OWN, f"BATCH_ITEM_ON_ITS_OWN: {r['id']}")
+            elif now: need(s['state'] in ('OPEN', 'STALE'), f"DECISION_IS_{s['state']}: {r['id']}")
+            out.append(r)
+        return out
+
+    def batch_ids(self):
+        b = self.w.root / 'reviews' / 'decision-batches'
+        return sorted(p.name for p in b.iterdir() if BATCH_ID.match(p.name)) if b.is_dir() else []
+
+    def batch(self, body, asked, unlock=None, lock=contextlib.nullcontext):
+        """After the HUMAN confirmed the selection in one window: each item answered on its own, checked again now.
+        CONFIRMED / DECLINED, SKIPPED (it changed since it was shown: nothing decided), REFUSED (its own check refused it:
+        nothing decided), or UNKNOWN (it cannot be said now whether it took effect: look at it)."""
+        with lock():
+            reqs = self.selection(body, now=False); bid = f'DB-{len(self.batch_ids()) + 1:04d}-{secrets.token_hex(4).upper()}'
+            d = self.w.within(self.w.root / 'reviews' / 'decision-batches' / bid, 'decision batch'); ans = body['answer']
+            sel = {'schema': BATCH_SCHEMA, 'id': bid, 'project_id': self.w.config['project_id'], 'answer': ans, 'decided_by': 'HUMAN_BROWSER_CHANNEL', 'attestation': ATTESTATION,
+                   'window_sha256': hashlib.sha256(asked.encode('utf-8')).hexdigest(), 'items': [{'id': r['id'], 'request_sha256': r['request_sha256'], 'kind': r['kind'], 'question': r['question']} for r in reqs], 'created_utc': time.time()}
+            sel['selection_sha256'] = ws.digest(sel)
+            try: ap.atomic(d / 'SELECTION.json', ws.canonical(sel))
+            except OSError as ex: raise ap.NotRecorded('DECISION_NOT_RECORDED: nothing was decided. ' + problems.explain(ex)) from None
+        results = []
+        for i, r in zip(body['items'], reqs):
+            b = {'id': r['id'], 'request_sha256': r['request_sha256'], 'answer': ans, 'looked': i.get('looked') is True, 'shown': i.get('shown') is True}
+            try:
+                with lock(): s = self.answer(b, unlock, via={'batch': bid})
+                done = s['state'] in ('CONFIRMED', 'DECLINED') and not s.get('answer_note')  # otherwise decided, but its answer could not be filed
+                results.append({'id': r['id'], 'outcome': s['state'] if done else 'RECORDED', **({} if done else {'note': s.get('answer_note') or 'The decision is recorded; only the answer of this request could not be filed.'})})
+            except Exception as ex:
+                c = said(ex).split(':')[0]; st = getattr(ex, 'decision_state', 'NOT_RECORDED' if isinstance(ex, ValueError) else 'UNKNOWN')
+                try:
+                    with lock():
+                        if self.show(r['id'])['state'] == 'INTERRUPTED': st = 'UNKNOWN'  # its step may have taken effect: look at it
+                except Exception: st = 'UNKNOWN'
+                results.append({'id': r['id'], 'outcome': 'UNKNOWN' if st == 'UNKNOWN' else 'RECORDED' if st == 'RECORDED' else 'SKIPPED' if c.startswith('DECISION_IS_') or c == 'DECISION_RELOAD' else 'REFUSED', 'reason': said(ex)[:300]})
+        out = {'schema': BATCH_SCHEMA, 'id': bid, 'selection_sha256': sel['selection_sha256'], 'results': results, 'finished_utc': time.time()}
+        try:
+            with lock(): ap.atomic(d / 'OUTCOMES.json', ws.canonical(out))
+        except OSError as ex: out['note'] = 'Every answer is recorded with its request; only the summary of this batch could not be filed. ' + problems.explain(ex)
+        return out
+
+    def batches(self):
+        out = []
+        for bid in self.batch_ids():
+            d = self.w.root / 'reviews' / 'decision-batches' / bid
+            try:
+                s = ws.read_json(d / 'SELECTION.json'); need(ws.digest({k: v for k, v in s.items() if k != 'selection_sha256'}) == s['selection_sha256'], 'DECISION_BATCH_CORRUPT')
+                o = ws.read_json(d / 'OUTCOMES.json') if (d / 'OUTCOMES.json').is_file() else None
+                out.append({'id': bid, 'answer': s['answer'], 'at': s['created_utc'], 'items': s['items'], 'results': o and o['results'], 'complete': bool(o and o.get('selection_sha256') == s['selection_sha256'])})
+            except (OSError, ValueError, KeyError, TypeError) as ex: out.append({'id': bid, 'problem': said(ex)[:200]})
+        return out
+
+    # ---- a decision the HUMAN makes directly (no request first): shown, asked once, then filed and answered together ----
+    def direct(self, kind, args, shown_facts, unlock=None):
+        need(kind in DIRECT, 'DIRECT_DECISION_NOT_AVAILABLE: ' + kind); need(self.facts(kind, args) == shown_facts, 'DECISION_CHANGED_WHILE_ASKED: nothing was decided; look again')
+        s = self.create(kind, args, 'HUMAN', direct=True); r = s['request']; need(r['facts'] == shown_facts, 'DECISION_CHANGED_WHILE_ASKED: nothing was decided; look again')
+        return self.answer({'id': r['id'], 'request_sha256': r['request_sha256'], 'answer': 'CONFIRM', 'looked': True}, unlock, via={'direct': True})
 
     def took_effect(self, k, f):
         """After an error: may the story or the work order have moved all the same? (Pages say it themselves.)"""

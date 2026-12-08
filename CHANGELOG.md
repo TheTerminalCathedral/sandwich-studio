@@ -23,6 +23,20 @@ Not released and not installable as a release. The comic format is unchanged.
 
   An empty comic gets start-anywhere choices instead.
 - **Themes.** A shared visual system with a dark theme by default and a light theme. The choice is kept in the browser.
+- **The Inbox** (issue #50), formerly Decisions.
+  - Requests are grouped, can be filtered and searched, and each says in plain words what happens if you say yes.
+  - Select several and confirm them with one window on your desktop. Each is still checked again and recorded on its
+    own; one that changed since you looked is skipped, and nothing is decided for it. A batch record keeps the exact
+    selection and every outcome (`reviews/decision-batches/`).
+  - What depends on seeing a result first, or would change a whole chain (FINAL, a story source, accepting a work
+    order result, a new numbering, an unlock), is answered on its own, and the Inbox says why.
+- **Decide directly.** Appointing a document version, ruling on a reference and renumbering the book are decided where
+  you look at them, with one window and no round trip through the Inbox. "Decide later" still puts them in the Inbox.
+  The record is the same as for any other decision.
+- **Arrange the book** in Production: move pages earlier or later, then renumber with one decision. Pages keep their
+  ids.
+- **Work in progress** (issue #52, first part). A backup acknowledges at once, shows its step and how long it has been
+  running, is never started twice, and ends with a clear result or failure.
 - **Nothing removed.** Every earlier view and control is still reachable, as a compatibility view under its new
   destination:
   - Connect Codex, Start Layer 1 and new AI chats are in the AI workspace;
