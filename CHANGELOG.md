@@ -45,6 +45,16 @@ Not released and not installable as a release. The comic format is unchanged.
     are kept.
 - **A new page from your own artwork**, without an assistant: choose the image, name the page and tick the lines of
   the story that belong on it. It is a draft; nothing is approved.
+- **Write the story yourself.** Title, premise, synopsis, characters, and scenes with their text and lines, in reading
+  order. Each save is a new version beside the current one, with every difference shown. You appoint it with one
+  decision, without typing a phrase. Lines keep their ids when you edit them, so pages keep them.
+- **Library.** Documents with a kind filter and search, and a reader with every version. Write a new version, make
+  one current directly, or decide later in the Inbox. New documents, including CANON, can be written here.
+- **Visuals.** Characters, groups, places and props as a gallery with a filter and search.
+  - Each one has its pictures, with their roles, statuses and your rulings.
+  - Add your own designs, sketches and references; each starts as a candidate.
+  - Make new characters, places, props and groups here.
+  - Prepare a creative experiment for Codex from here; preparing it authorizes nothing.
 - **Work in progress** (issue #52, first part). A backup acknowledges at once, shows its step and how long it has been
   running, is never started twice, and ends with a clear result or failure.
 - **Nothing removed.** Every earlier view and control is still reachable, as a compatibility view under its new
