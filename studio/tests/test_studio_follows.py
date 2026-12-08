@@ -19,6 +19,8 @@ class Shown(unittest.TestCase):
         follow = part('async function followChanges()', "setInterval(() => { if (!closed && document.visibilityState")
         self.assertIn("get('/api/changes')", follow); self.assertIn('viewDirty || typing', follow, 'never redrawn under your hands'); self.assertIn('RUNNING.size', follow, 'nor while something you started is running')
         self.assertNotIn('placeholder = \'type: \' + d.phrases', JS, 'work orders: the window on the desktop confirms; no typed phrase')
+        for name in ('async function storyEditor(', 'async function newDocument(', 'async function newEntity(', 'function creativeExperiment('): body = JS[JS.index(name):JS.index(name) + 900]; self.assertIn('viewDirty = true', body, name + ': an open editor or form holds its view, also when edited with buttons only')
+        self.assertIn("const n = $('#changed-note'); if (n) n.remove();", JS, 'the note goes with its view')
         for x in ("task('work-order-'", "'Lettering'", "id: 'lettering-frame'", "'Open in its own tab'", "'Ask Codex…'", "id: 'reader-full'", "class: 'arch-grid'"): self.assertIn(x, JS)
 
 
@@ -33,7 +35,7 @@ class Served(unittest.TestCase):
         st = self.st; t1 = st.http.get('/api/changes')[1]['token']; time.sleep(.05); self.assertEqual(st.http.get('/api/changes')[1]['token'], t1, 'looking changes nothing')
         st.http.get('/api/project'); st.http.get('/api/decisions/inbox'); self.assertEqual(st.http.get('/api/changes')[1]['token'], t1)
         c, d = st.nav('/human/document-new', {'id': 'NOTES', 'type': 'NOTE', 'title': 'Notes', 'text': 'one\n'}); self.assertEqual(c, 200, d)
-        self.assertNotEqual(st.http.get('/api/changes')[1]['token'], t1, 'a new document is a change')
+        time.sleep(2.2); self.assertNotEqual(st.http.get('/api/changes')[1]['token'], t1, 'a new document is a change (seen within a few seconds)')
 
     def test_only_the_studio_that_started_the_editor_may_show_it(self):
         st = self.st; c, r = st.nav('/human/open-lettering', {'page': 'PAGE_001'}); self.assertEqual(c, 200, r)

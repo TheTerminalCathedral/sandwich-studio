@@ -95,7 +95,7 @@ let viewNow = null;
 const turns = {}, turn = v => (turns[v] = (turns[v] || 0) + 1);
 function show(view, focus) {
   for (const v of ['overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings', 'lettering']) $('#view-' + v).hidden = v !== view;
-  if (view !== viewNow) viewDirty = false;
+  if (view !== viewNow) { viewDirty = false; const n = $('#changed-note'); if (n) n.remove(); }
   const dest = HOME[view] || view; viewNow = view;
   document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.view === dest || b.dataset.view === view; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const parent = PARENT[view];
@@ -549,7 +549,7 @@ async function review(pageId, hash) {
 
 async function story() {
   const t = turn('story'), s = await get('/api/story'), box = $('#view-story'), v = s.versioned, cur = v && v.current;
-  const glance = await storyGlance(); if (t !== turns.story) return;
+  const glance = await storyGlance(); if (t !== turns.story) return; viewDirty = false;
   const head = el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'ov-label'}, 'Story'), el('h2', {}, cur ? cur.manifest.project_title : s.title || 'Your story'),
       cur && cur.manifest.premise ? el('p', {class: 'lead'}, cur.manifest.premise) : el('p', {class: 'lead'}, cur ? '' : 'Write the story yourself here, or import one your planning chat made. Either way you appoint it.')),
     el('div', {class: 'actions'}, el('button', {class: 'primary', id: 'story-write', onclick: () => storyEditor(cur).catch(e => notice('The story cannot be opened for editing now. ' + e.message, 'bad'))}, cur ? 'Edit the story' : 'Write the story')));
@@ -566,7 +566,7 @@ async function story() {
 // ---- Write or edit the story yourself. Saving makes a new version to look at; you appoint it with one decision. ----
 const idOf = (t, taken, stem) => { let b = (String(t || '').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase() || stem).slice(0, 40); if (!/^[A-Z0-9]/.test(b)) b = stem + '_' + b; let x = b, n = 2; while (taken.has(x)) x = `${b}_${n++}`; taken.add(x); return x; };
 async function storyEditor(cur, from) {  // from: one of your saved versions to continue from (a proposal); otherwise the appointed story
-  if (viewNow !== 'story') show('story', true); turn('story'); const box = $('#view-story'), m = from ? from.manifest : cur ? cur.manifest : {project_title: '', characters: [], scenes: []}, msg = el('div', {role: 'status'}), src = from ? from.id : cur && cur.version_id;
+  if (viewNow !== 'story') show('story', true); turn('story'); viewDirty = true; const box = $('#view-story'), m = from ? from.manifest : cur ? cur.manifest : {project_title: '', characters: [], scenes: []}, msg = el('div', {role: 'status'}), src = from ? from.id : cur && cur.version_id;
   const fileText = async rel => { if (!rel || !src) return ''; const res = await fetch(`/api/story/file?source=${encodeURIComponent(src)}&path=${encodeURIComponent(rel)}`); if (!res.ok) throw problem((await res.json().catch(() => ({}))).error || res.status); return res.text(); };
   // every id the story has ever used stays with what it meant: a new line never gets the id of a removed one
   const ever = new Set(); try { const all = await get('/api/story'); for (const mm of [cur && cur.manifest, m, ...(((all.versioned || {}).proposals) || []).map(x => x.manifest)].filter(Boolean)) { mm.characters.forEach(c => ever.add(c.id)); mm.scenes.forEach(x => { ever.add(x.id); (x.dialogue || []).forEach(d => ever.add(d.id)); }); } } catch (e) { /* the ids in the editor are still kept */ }
@@ -615,7 +615,7 @@ let docOpen = null, docType = '', docSearch = '';
 const DOC_TYPES = {SCENE_SCRIPT: 'Scene script', STORY_BIBLE: 'Story bible', OUTLINE: 'Outline', SCENE_MAP: 'Scene map', PAGE_MAP: 'Page map', PAGE_DIRECTION: 'Page direction', PROJECT_DOCUMENT: 'Project document', NOTE: 'Note', CANON: 'Canon'};
 async function documentsView(open) {  // the Library: every document and every version of it; read, compare, write a new version, make one current
   if (open !== undefined) docOpen = open;
-  const t = turn('documents'), box = $('#view-documents'); let list; try { list = await get('/api/documents'); if (t !== turns.documents) return; } catch (e) { const m = el('div'); tell(m, e, 'The Library cannot be read now: '); box.replaceChildren(el('h2', {}, 'Library'), m); return; }
+  const t = turn('documents'), box = $('#view-documents'); let list; try { list = await get('/api/documents'); if (t !== turns.documents) return; viewDirty = false; } catch (e) { const m = el('div'); tell(m, e, 'The Library cannot be read now: '); box.replaceChildren(el('h2', {}, 'Library'), m); return; }
   const listBox = el('div', {class: 'lib-list', id: 'documents'}), readBox = el('div', {class: 'lib-read'});
   const drawList = () => { const q = docSearch.trim().toLowerCase(), shown = list.filter(d => (!docType || d.type === docType) && (!q || `${d.id} ${d.title || ''} ${d.type || ''}`.toLowerCase().includes(q)));
     listBox.replaceChildren(...(list.length ? [] : [el('div', {class: 'empty-state small'}, el('p', {}, 'No documents yet: scripts, the story bible, outlines, page maps and notes live here.'), el('button', {class: 'primary', onclick: () => newDocument()}, 'Write the first one'))]),
@@ -648,7 +648,7 @@ async function documentsView(open) {  // the Library: every document and every v
   const show1 = d.versions.find(v => v.current) || d.versions[d.versions.length - 1]; if (show1) await readVersion(show1); else { edit.value = ''; which.textContent = 'This document has no version yet. Write the first one below.'; }
 }
 async function newDocument() {
-  if (viewNow !== 'documents') show('documents', true); turn('documents'); const box = $('#view-documents'), msg = el('div', {role: 'status'});
+  if (viewNow !== 'documents') show('documents', true); turn('documents'); viewDirty = true; const box = $('#view-documents'), msg = el('div', {role: 'status'});
   const title = el('input', {id: 'doc-new-title', size: 44, maxlength: 160, placeholder: 'Title', 'aria-label': 'Title'}), id = el('input', {id: 'doc-new-id', size: 24, placeholder: 'ID (from the title)', 'aria-label': 'Document id (capital letters, digits and _; it never changes)'});
   const type = el('select', {id: 'doc-new-type', 'aria-label': 'Kind of document'}, ...Object.entries(DOC_TYPES).map(([k, t]) => el('option', {value: k, selected: k === 'NOTE'}, t)));
   const cat = el('select', {id: 'doc-new-category', 'aria-label': 'CANON area', hidden: ''}, ...['STORY', 'CHARACTERS', 'SYSTEMS', 'WORLD', 'VISUAL'].map(c => el('option', {value: c}, c.charAt(0) + c.slice(1).toLowerCase())));
@@ -713,7 +713,7 @@ const REF_ROLES = [['IDENTITY', 'Identity (who it is)'], ['DESIGN', 'Design'], [
 const cover = x => { const a = x.assets.filter(a => a.current !== false); return a.find(a => /SELECTED|APPROVED/.test(a.effective_status || '')) || a[0] || null; };
 const assetSrc = a => a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path);
 async function masters() {
-  const t = turn('masters'), box = $('#view-masters'); let m; try { m = await get('/api/masters'); if (t !== turns.masters) return; } catch (e) { const t = el('div'); tell(t, e, 'Visuals cannot be read now: '); box.replaceChildren(el('h2', {}, 'Visuals'), t); return; }
+  const t = turn('masters'), box = $('#view-masters'); let m; try { m = await get('/api/masters'); if (t !== turns.masters) return; viewDirty = false; } catch (e) { const t = el('div'); tell(t, e, 'Visuals cannot be read now: '); box.replaceChildren(el('h2', {}, 'Visuals'), t); return; }
   const msg = el('p', {id: 'masters-msg', class: 'muted', role: 'status'}), grid = el('div', {class: 'vis-grid'}), detail = el('div', {id: 'vis-detail'});
   const ask = (x, a, ruling, box, later) => async () => { const reason = box.value.trim();
     try {
@@ -754,7 +754,7 @@ async function masters() {
   if (!visOpen && m.masters.length) visOpen = m.masters[0].id; drawGrid(); drawDetail();
 }
 async function newEntity(kind) {
-  if (viewNow !== 'masters') show('masters', true); await masters();  // drawn now; an earlier drawing of the view stops
+  if (viewNow !== 'masters') show('masters', true); await masters(); viewDirty = true;  // drawn now; an earlier drawing of the view stops; the form holds the view
   const box = $('#vis-detail') || $('#view-masters'), msg = el('div', {role: 'status'});
   const k = el('select', {'aria-label': 'What it is'}, ...Object.entries(KIND_WORDS).map(([v, t]) => el('option', {value: v, selected: v === kind}, t)));
   const name = el('input', {size: 30, maxlength: 120, placeholder: 'Name', 'aria-label': 'Name'}), id = el('input', {size: 20, placeholder: 'ID (from the name)', 'aria-label': 'ID (capital letters, digits and _; it never changes)'}), role = el('input', {size: 20, placeholder: 'Role in the story (optional)', 'aria-label': 'Role in the story (optional)', hidden: kind === 'CHARACTER' ? null : ''});
@@ -766,7 +766,7 @@ async function newEntity(kind) {
   name.focus();
 }
 function creativeExperiment(m) {  // prepare an image work order for Codex: designs, styles, concept art. Preparing authorizes nothing.
-  const box = $('#vis-detail'), msg = el('div', {role: 'status'});
+  viewDirty = true; const box = $('#vis-detail'), msg = el('div', {role: 'status'});
   const purpose = el('select', {'aria-label': 'What the images are for'}, ...[['CONCEPT', 'Concept art'], ['STYLE', 'A style'], ['CHARACTER', 'A character'], ['IDENTITY_MASTER', 'A character identity'], ['LOCATION', 'A place'], ['PROP', 'A prop'], ['OTHER', 'Something else']].map(([v, t]) => el('option', {value: v}, t)));
   const subject = el('select', {'aria-label': 'About (optional)'}, el('option', {value: ''}, 'About nothing in particular'), ...m.masters.map(x => el('option', {value: x.id, selected: x.id === visOpen}, x.name)));
   const brief = el('textarea', {rows: 4, maxlength: 2000, placeholder: 'The brief, in your words: what to try, what to avoid', 'aria-label': 'The brief'});
@@ -866,7 +866,7 @@ async function orders() {
     el('div', {class: 'card row'}, 'Panel borders: ', panelsIn, ' ', styleIn, ' ', intensityIn, ' ', el('label', {}, fitIn, ' size-only fit')),
     el('div', {class: 'card row'}, 'Book page for COMPOSITION_PROPOSAL and PAGE_ARTWORK_FROM_DIRECTION: ', bookIn, ' ', el('button', {id: 'wo-check-preparation', onclick: showPrep}, 'Check preparation'), prepBox),
     ...(d.unreadable || []).map(x => el('div', {class: 'card bad'}, `${x.id} cannot be read: ${x.problem}`)),
-    ...d.work_orders.slice().reverse().map(w => { const o = w.order; const ph = el('input', {class: 'wo-phrase', size: 34}); const reason = el('input', {class: 'wo-reason', placeholder: 'reason (optional)', size: 24});
+    ...d.work_orders.slice().reverse().map(w => { const o = w.order; const reason = el('input', {class: 'wo-reason', placeholder: 'reason (optional)', size: 24});
       const b = (label, operation, extra = {}) => el('button', {class: 'wo-' + operation.toLowerCase(), onclick: () => act({operation, id: o.id, order_sha256: o.order_sha256, ...extra})}, label);
       const actions = [];
       if (w.state === 'PREPARED') actions.push(b('Mark reviewed', 'REVIEW'));
@@ -1021,20 +1021,21 @@ async function lettering(id) {
   if (!p.pages.length) { box.replaceChildren(el('div', {class: 'empty-state'}, el('h3', {}, 'No pages to letter yet'), el('p', {class: 'muted'}, 'Make a page from your artwork first; then its lines are placed here.'), el('button', {class: 'primary', onclick: () => newPage()}, 'New page'))); return; }
   const sel = el('select', {id: 'lettering-page', 'aria-label': 'Page to letter', onchange: () => lettering(sel.value)}, ...p.pages.map(x => el('option', {value: x.id, selected: x.id === pageId}, `${x.order}. ${x.title}`)));
   const ready = e.state === 'EDITOR_READY' && e.page === pageId && e.url;
-  const frame = ready ? el('iframe', {id: 'lettering-frame', class: 'lettering-frame', src: e.url, title: `Lettering editor: ${titles[pageId] || pageId}`}) : null;
+  const old = $('#lettering-frame'), frame = ready ? (old && old.dataset.page === pageId && old.getAttribute('src') === e.url ? old : el('iframe', {id: 'lettering-frame', class: 'lettering-frame', src: e.url, 'data-page': pageId, title: `Lettering editor: ${titles[pageId] || pageId}`})) : null;
   const go = el('button', {class: 'primary', id: 'lettering-open', onclick: async () => { msg.className = 'muted'; msg.textContent = 'Starting the lettering editor…';
     try { const r = await task('editor', 'Starting the lettering editor', () => human(e.state === 'EDITOR_FAILED' && e.restart_page === pageId ? '/human/restart-lettering' : '/human/open-lettering', {page: pageId}), {button: go, stage: 'Opening the page'}); if (!r) return; editorUrl = r.url; await project().catch(() => {}); lettering(pageId); } catch (x) { tell(msg, x, 'The editor did not start: '); } }},
     e.page && e.page !== pageId ? `Letter this page instead of ${e.page}` : 'Letter this page');
   box.replaceChildren(el('div', {class: 'lettering-bar'}, el('div', {class: 'ov-label'}, 'Lettering'), sel, ready ? el('span', {class: 'st draft'}, 'Editor open · every edit is saved as you make it') : '', el('span', {class: 'grow'}),
       ready ? el('a', {href: e.url, target: 'sandwich-lettering', class: 'ghost-link', id: 'editor-link'}, 'Open in its own tab') : go,
-      el('button', {class: 'ghost', onclick: () => { show('pages', true); page(pageId); }}, 'Back to the page'), ready ? el('button', {class: 'ghost', id: 'lettering-close', onclick: async () => { await human('/human/close-lettering', {}); await project(); lettering(pageId); }}, 'Close editor') : ''),
+      el('button', {class: 'ghost', onclick: () => { show('pages', true); page(pageId); }}, 'Back to the page'), ready ? el('button', {class: 'ghost', id: 'lettering-close', onclick: async () => { try { await task('editor', 'Closing the lettering editor', () => human('/human/close-lettering', {})); await project(); lettering(pageId); } catch (x) { tell(msg, x, 'The editor did not close: '); } }}, 'Close editor') : ''),
     msg, frame || el('div', {class: 'empty-state'}, el('h3', {}, titles[pageId] || pageId), el('p', {class: 'muted'}, e.state === 'EDITOR_FAILED' ? 'The lettering editor stopped. Your saved work is not affected.' : 'The complete lettering editor opens here, inside the Studio. When you are done, press “Save checkpoint + preview” in it, then review the page.'), go));
 }
 
 // ---- Ask Codex, from where you are: a message with exactly what you are looking at. Copying it decides nothing. ----
 function askCodex(context, label) {
   const dlg = el('div', {class: 'ask', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ask Codex'}), area = el('textarea', {rows: 5, 'aria-label': 'What should Codex do?', placeholder: 'In your own words: what should Codex do? For example: draw a second version of panel 3 with the fox closer.'}), out = el('p', {role: 'status'});
-  const close = () => { dlg.remove(); document.removeEventListener('keydown', esc); }, esc = ev => { if (ev.key === 'Escape') close(); };
+  const back = document.activeElement, close = () => { dlg.remove(); document.removeEventListener('keydown', esc); if (back && back.focus) back.focus(); };
+  const esc = ev => { if (ev.key === 'Escape') close(); if (ev.key === 'Tab') { const f = [...dlg.querySelectorAll('button,textarea,input,a[href]')].filter(x => !x.disabled); if (!f.length) return; const first = f[0], last = f[f.length - 1]; if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); } else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); } } };
   const text = () => `${context}\n\nWhat I would like: ${area.value.trim()}\n\nPrepare what is needed and ask me in the Studio before anything is decided.`;
   const copy = el('button', {class: 'primary', onclick: () => { if (!area.value.trim()) { out.className = 'muted'; out.textContent = 'Write what Codex should do first.'; return; } const pre = dlg.querySelector('.copy-text') || el('textarea', {class: 'copy-text', readonly: '', rows: 6, 'aria-label': 'Message for Codex'}); pre.value = text(); if (!pre.parentNode) dlg.querySelector('.ask-body').append(pre); clip(pre.value, pre, out, 'Copied. Paste it into your Codex conversation. Nothing has been decided.'); }}, 'Copy for Codex');
   dlg.append(el('div', {class: 'ask-body card'}, el('h3', {}, 'Ask Codex about ' + label), el('p', {class: 'muted small'}, 'Codex works on this comic only, and only what you authorize. Not connected yet? ', el('button', {class: 'ghost', onclick: () => { close(); connect(); }}, 'Connect Codex')),
@@ -1194,6 +1195,7 @@ async function inbox() {
   const list = data.requests; badge(list); const open = list.filter(d => d.state === 'OPEN'), rest = list.filter(d => d.state !== 'OPEN').reverse(), picks = new Map(), cards = [];
   for (const d of open) { try { cards.push(await decisionCard(d, d.request.id === want, picks)); } catch (e) { cards.push(el('div', {class: 'card bad'}, `A request cannot be shown: ${e.message} (${d.request.id})`)); } }
   if (turn !== inboxTurn) return;  // a newer look replaced this one
+  viewDirty = false;
   if (want) history.replaceState(null, '', location.pathname);
   const result = el('div', {id: 'inbox-result', role: 'status', 'aria-live': 'polite'}), count = el('span', {id: 'inbox-selected', class: 'muted'});
   const chosen = () => [...picks.values()].filter(p => p.box.checked && !p.box.disabled && !p.card.hidden);  // only what is on the screen

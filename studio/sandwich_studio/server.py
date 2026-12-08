@@ -232,14 +232,18 @@ def require_no_editor():
 def change_token():
     """A short digest of the names, sizes and times of the comic's files (not the cache): it changes when an assistant, another
     window or the HUMAN changed something, so the open views can be drawn again. It reads no file content."""
-    h = hashlib.sha256(); root = str(W.root)
-    for d, dirs, files in os.walk(root):
-        if d == root: dirs[:] = [x for x in dirs if x != 'cache']
-        dirs.sort()
-        for f in sorted(files):
-            try: s = os.stat(os.path.join(d, f), follow_symlinks=False); h.update(f'{d[len(root):]}/{f}:{s.st_size}:{s.st_mtime_ns};'.encode('utf-8', 'replace'))
-            except OSError: h.update(f'{d}/{f}:?;'.encode('utf-8', 'replace'))
-    return h.hexdigest()[:24]
+    with CHANGES['lock']:  # several tabs ask every few seconds: one walk serves them all for two seconds
+        if time.monotonic() - CHANGES['at'] < 2 and CHANGES['token']: return CHANGES['token']
+        h = hashlib.sha256(); root = str(W.root)
+        for d, dirs, files in os.walk(root):
+            dirs[:] = sorted(x for x in dirs if not (d == root and x == 'cache') and not os.path.islink(os.path.join(d, x)) and not os.path.isjunction(os.path.join(d, x)))  # never outside the comic
+            for f in sorted(files):
+                try: s = os.stat(os.path.join(d, f), follow_symlinks=False); h.update(f'{d[len(root):]}/{f}:{s.st_size}:{s.st_mtime_ns};'.encode('utf-8', 'replace'))
+                except OSError: h.update(f'{d[len(root):]}/{f}:?;'.encode('utf-8', 'replace'))
+        CHANGES.update(token=h.hexdigest()[:24], at=time.monotonic()); return CHANGES['token']
+
+
+CHANGES = {'lock': threading.Lock(), 'at': 0.0, 'token': None}
 
 
 def reload_workspace():
