@@ -169,7 +169,7 @@ def _open_editor(page_id):
 
 DOCS = {n: n for n in ('README.md', 'HUMAN-SANDWICH.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'AGENTS.md', 'AGENT-ACTIONS.md', 'WORKFLOW.md', 'STORY-HANDOFF.md',
                        'PROJECTS.md', 'OPERATIONS.md', 'UPGRADE.md', 'RELEASING.md', 'SECURITY.md', 'PRIVACY.md', 'THIRD_PARTY_NOTICES.md',
-                       'LICENSE_POLICY.md', 'ATTRIBUTION.md')}
+                       'LICENSE_POLICY.md', 'ATTRIBUTION.md')} | {'WORKSPACE.md': 'docs/WORKSPACE.md'}  # the Creative Workspace: where everything is
 CREATOR = 'Dan Almer Jensen / TheTerminalCathedral'
 UPSTREAM = {'name': 'AI Madpakken', 'url': 'https://github.com/TheTerminalCathedral/AI-Madpakken', 'creator': 'Dan Almer Jensen',
             'licence': 'CC BY 4.0', 'licence_url': 'https://creativecommons.org/licenses/by/4.0/', 'commit': 'ce47ae2e2dc3907702eba595c0553c120c25179b'}
@@ -188,7 +188,7 @@ def start_info():
     steps = [
         {'step': 'Project created', 'done': True, 'help': 'PROJECTS.md'},
         {'step': 'Story source confirmed by you', 'done': bool(sv and sv.get('current')) or bool(PROV), 'pending_proposals': sum(p['state'] == 'PROPOSED_NOT_APPOINTED' for p in (sv or {}).get('proposals', [])),
-         'next': 'Get a story handoff package from your Layer 1 assistant; ask Codex to import it; then confirm it here under Story or Decisions.', 'help': 'STORY-HANDOFF.md'},
+         'next': 'Get a story handoff package from your Layer 1 assistant; ask Codex to import it; then confirm it here under Story or in the Inbox. Or write the story yourself under Story.', 'help': 'STORY-HANDOFF.md'},
         {'step': 'Characters added', 'done': masters > 0, 'count': masters, 'next': 'Ask Codex: "Add the characters from my story".', 'help': 'WORKFLOW.md'},
         {'step': 'First page created from your artwork', 'done': bool(pages), 'count': len(pages), 'next': 'Ask Codex: "Make PAGE_001 from the story plan using my image page1.png".', 'help': 'WORKFLOW.md'},
         {'step': 'A revision saved with a preview', 'done': any(pg['saved'] for pg in pages), 'next': 'Pages: open the page in the lettering editor, arrange the balloons, press "Save checkpoint + preview".', 'help': 'WORKFLOW.md'},

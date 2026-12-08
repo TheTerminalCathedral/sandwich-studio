@@ -11,7 +11,7 @@ below; they run the same checks and write the same revisions as the buttons. App
    only: anywhere else it is told `WRONG_PROJECT` before anything is changed.
 2. Ask, for example: *"Fix the lettering on page 2."* Codex edits, saves a draft and prepares the review. The Studio may be open or closed. An open lettering editor shows Codex's edits after *Reload*.
 3. The Studio says when a page is ready: you see it before and after, with what changed, and choose *Approve this page*, *Change
-   something* or *Not now*. Other questions are under **Decisions**. Every
+   something* or *Not now*. Other questions are in the **Inbox** (earlier: Decisions). Every
    decision is then confirmed in a small window that the Studio opens on your desktop and that names exactly what you
    decide. If a window appears that you did not ask for, press Cancel.
 
@@ -257,29 +257,29 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Pages | Prepare review version | `page.prepare_review`, `page.versions` | both |
 | Pages | Review this page: before, after, what changed | `revision.compare`, `page.preview`, `page.prepare_review` | both |
 | Pages | Approve this page, Withdraw, make it FINAL | `decision.request` | HUMAN decides; agent asks |
-| header | Connect Codex, End all connections, Close Studio | - | HUMAN only |
+| AI workspace, Settings | Connect Codex, End all connections, Close Studio | - | HUMAN only |
 | Story | read, differences, scene text, history | `story.show`, `story.read_file`, `story.validate` | both |
 | Story | Appoint this proposal | `decision.request` | HUMAN decides; agent asks |
-| Masters | look | `masters.list` | both |
-| Masters | import characters and their files with roles; add a reference as a CANDIDATE for a role | `master.import_check`, `master.import`, `reference.add` | agent; SELECTED and APPROVED come only from an import, as imported labels |
-| Masters | add a group, location or prop; a continuity crop of an earlier page (`docs/MASTERS.md`) | `master.add`, `reference.from_page` | agent; files come in as CANDIDATE |
-| Masters | Approve, Select, Reject, Fits the style, Does not fit | `decision.request` kind=REFERENCE_RULING | HUMAN decides; agent asks |
+| Visuals | look | `masters.list` | both |
+| Visuals | import characters and their files with roles; add a reference as a CANDIDATE for a role | `master.import_check`, `master.import`, `reference.add` | agent; SELECTED and APPROVED come only from an import, as imported labels |
+| Visuals | add a group, location or prop; a continuity crop of an earlier page (`docs/MASTERS.md`) | `master.add`, `reference.from_page` | agent; files come in as CANDIDATE |
+| Visuals | Approve, Select, Reject, Fits the style, Does not fit | `decision.request` kind=REFERENCE_RULING | HUMAN decides; agent asks |
 | Production | Check canon: CANON versions, the style authority, who is on each page (`docs/CANON.md`); the visible cast of a page | `canon.status`, `canon.sweep` (both), `page.set_cast` (agent) | checks are advice |
-| Masters | related sources: a section of a document version linked to an entry | `master.link_source` | agent |
+| Visuals | related sources: a section of a document version linked to an entry | `master.link_source` | agent |
 | Story | Story at a glance, Continue editing; working ideas, Add idea (`docs/CREATOR-TOOLS.md`) | `story.dashboard`, `ideas.show`, `ideas.add` | both |
-| Decisions | what a document appointment would change | `document.impact` | both (read only) |
+| Inbox | what a document appointment would change | `document.impact` | both (read only) |
 | Production | Sources of truth | `project.index` | both (read only) |
 | Pages | History and checkpoints, Record checkpoint | `page.timeline`, `page.checkpoint` | both; a checkpoint approves nothing |
 | Reader | Previous, Next, Fit / full width | `book.reader` | both (read only) |
-| Documents | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
-| Documents | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
-| Documents | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |
+| Library | list, read a version, compare, page map, what an appointment would change | `document.list`, `document.show`, `document.read`, `document.diff`, `document.page_map`, `document.consequences` | both (read only) |
+| Library | save an edit as a new version | `document.add_version` (from a file) | both; appointing is a HUMAN decision |
+| Library | Appoint… a version | `decision.request` kind=DOCUMENT_APPOINT | HUMAN decides; agent asks |
 | Pages | link a page to the script version its dialogue came from | `document.link_page` | agent |
 | Pages | records of added lines, a revised dialogue or a successor artwork, from a document the HUMAN appointed (`docs/SUCCESSORS.md`) | `extension.create`, `successor.create_dialogue`, `successor.create_artwork`, `authority.list` | agent; the authority is the HUMAN's appointed document; no page appoints a record |
 | Pages | production runs: the tries at a page with their art, receipts, work orders, QA and reviews (`docs/RUNS.md`); keep earlier runs as read-only history | `run.list`, `run.show`, `run.create`, `run.add_attempt`, `run.import_check`, `run.import` | agent (read only for both); an imported HUMAN approval is evidence, not a decision |
 | Pages | the next page: what Codex draws a book page from (appointed page map row, appointed page direction section, previous page, approved composition), a composition proposal and an image work order for it, and the page made from the accepted working art (`docs/PAGE-PREPARATION.md`) | `page.prepare_next`, `direction.list`, `workorder.prepare operation=COMPOSITION_PROPOSAL`, `workorder.prepare operation=PAGE_ARTWORK_FROM_DIRECTION`, `page.add work_order=` | both; only the HUMAN appoints the map and the direction, and authorizes and accepts the work orders (accepting a composition approves it; accepting the image accepts the working art) |
-| History | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
-| History | Creative Archive: the significant creative history by category and collection, with its pictures; keep, note, collect (`docs/CREATIVE-DEVELOPMENT.md`) | `archive.list`, `archive.keep`, `archive.note`, `archive.collect` | both; only the HUMAN excludes or includes entries and switches automatic archiving, and an agent adds nothing while it is off |
+| Archive | look: earlier history by subject, verified again (Historical, not a Studio decision) | `history.show` | both (read only) |
+| Archive | Creative Archive: the significant creative history by category and collection, with its pictures; keep, note, collect (`docs/CREATIVE-DEVELOPMENT.md`) | `archive.list`, `archive.keep`, `archive.note`, `archive.collect` | both; only the HUMAN excludes or includes entries and switches automatic archiving, and an agent adds nothing while it is off |
 | Work orders | creative images without a page: style experiments, character designs, identity master candidates, concept art (`CREATIVE_IMAGE`, `docs/CREATIVE-DEVELOPMENT.md`); an accepted image into the library as a CANDIDATE | `workorder.prepare operation=CREATIVE_IMAGE`, `reference.add work_order=` | both; only the HUMAN authorizes and accepts, and rules on the reference |
 | Work orders | Prepare, with result language; for image work orders the cast, the reference limit, a repair region and its repair source (`docs/IMAGE-METHOD.md`) | `workorder.prepare` | both |
 | Production | the state of every book page; Check pages (the batch preflight, with each ready page's closure); Prepare work orders for the ready pages (`docs/PRODUCTION-STATE.md`) | `production.state`, `production.preflight`, `workorder.prepare_batch` | both; each work order still needs the HUMAN's authorization |
@@ -288,8 +288,16 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Work orders | region proposals for a page (`PAGE_REGION_PROPOSAL`): the regions the HUMAN accepted go into the lettering as a new draft revision | `workorder.prepare operation=PAGE_REGION_PROPOSAL`, `regions.apply` | agent applies after the HUMAN accepted |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
 | Work orders | Mark reviewed, Authorize, Accept, Reject | `decision.request` | HUMAN decides; agent asks |
-| Decisions | look | `decision.list`, `decision.show`, `decision.kinds` | both |
-| Decisions | answer, dismiss, the window on the desktop | - | HUMAN only |
+| Inbox | look | `decision.list`, `decision.show`, `decision.kinds` | both |
+| Inbox | answer, dismiss, the window on the desktop | - | HUMAN only |
+| Inbox | Confirm selected, Decline selected: several with one window, each checked and recorded on its own | - | HUMAN only |
+| Library, Visuals, Production | Make current, the rulings, Renumber the book: decided where you look at it, one window; Decide later puts it in the Inbox | `decision.request` (an agent asks) | HUMAN decides; agent asks |
+| Story | Write the story, Edit the story, Edit this version: each save is a new proposal | `story.import` | both; appointing is a HUMAN decision |
+| Visuals | New character; New place, prop or group; Add a picture… | `character.add`, `master.add`, `reference.add` | both; a picture is a CANDIDATE |
+| Pages | New page from your own artwork and lines of the story | `page.add` | both; a draft |
+| Library | New document, with its first version | `document.create`, `document.add_version` | both; appointing is a HUMAN decision |
+| Pages, Visuals, AI workspace | Ask Codex… (copy a message with what you are looking at) | - | HUMAN only; copying decides nothing |
+| Lettering | the lettering editor of a page, inside the Studio | `editor.open`, `editor.status` | both; the editor's own actions are listed under Editor |
 | Editor | drag, arrow keys | `lettering.move` | both |
 | Editor | width | `lettering.resize` | both |
 | Editor | body size | `lettering.body_scale` | both |

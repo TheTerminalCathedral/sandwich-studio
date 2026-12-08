@@ -121,7 +121,7 @@ def from_page(root, eid, page, panel, role='CONTINUITY', label=None):
     e = masters_mod.entry(r['path'], r['sha256'], role, label or f'{page} {panel}')
     e['provenance'] = {'page': page, 'panel': panel, 'box': [x, y, bw, bh], 'artwork': {'path': src['path'], 'sha256': src['sha256']}, **({'selected_version': approved} if approved else {}), 'kind': 'CONTINUITY_CROP'}
     added = masters_mod.add(m, eid, e); authoring._save(w, m)
-    return {'entity': eid, 'asset': e, 'added': added, 'note': 'A CANDIDATE reference: a crop of the page as it is; the HUMAN rules on it under Masters.'}
+    return {'entity': eid, 'asset': e, 'added': added, 'note': 'A CANDIDATE reference: a crop of the page as it is; the HUMAN rules on it in Visuals.'}
 
 
 # ---- related sources: a library entry linked to a bounded section of a document version (CAN-009) ----------------------

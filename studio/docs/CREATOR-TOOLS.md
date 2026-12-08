@@ -22,7 +22,7 @@ Archive under **History** (`CREATIVE-DEVELOPMENT.md`).
 
 ## What an appointment would change
 
-`document.impact document=… version_id=…`, also shown in the Decisions card of a document appointment, says what
+`document.impact document=… version_id=…`, also shown in the Inbox card of a document appointment, says what
 appointing that version would change:
 - **a script:** the linked pages whose dialogue would no longer match;
 - **a page map:** the book pages whose row changes;

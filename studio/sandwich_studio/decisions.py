@@ -1,7 +1,7 @@
 """Decision requests: an agent asks, the HUMAN answers in the Studio browser.
 
 An agent prepares everything and files a request bound to the exact thing to decide (project, page, version, hashes,
-story proposal, work order). Filing it decides nothing. The HUMAN sees exactly that thing under "Decisions" and answers
+story proposal, work order). Filing it decides nothing. The HUMAN sees exactly that thing in the Inbox and answers
 with one confirmation; the same validators as the normal buttons run again at that moment, so anything that changed
 since makes the request STALE. The outcome records how it was decided. No command can answer a request."""
 import contextlib, hashlib, json, os, re, secrets, time

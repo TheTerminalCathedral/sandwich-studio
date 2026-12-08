@@ -57,11 +57,13 @@ Read `HUMAN-SANDWICH.md` (one page: the roles and what you control). `WORKFLOW.m
 2. **Start the Studio**: double-click `Start-Sandwich-Studio.cmd` in the program folder (at the end of the installation
    Codex starts it once for you). With no comic yet, the browser shows two choices: **Create a new comic** and **Continue an
    existing comic** (a comic folder or a backup `.zip`).
-3. **Connect Codex**: press it in the Studio and paste the message into your Codex conversation. Installing gives Codex no
-   access to a comic; only this button does, for one comic.
-4. **Start Layer 1**: press it and paste the text into a new conversation in your chat AI. Bring your story back from it
-   (`STORY-HANDOFF.md`) and confirm it in the Studio.
-5. **Prepare your first page** from your own artwork, and letter it in the editor.
+3. **Make it yourself, or with help.** Write the story under **Story**, add characters and pictures under **Visuals**,
+   and make a page from your own artwork under **Pages** (*New page*); letter it under **Lettering**. Where everything
+   is: `docs/WORKSPACE.md`.
+4. **Optional AI help** (the **AI workspace**): press *Connect Codex* and paste the message into your Codex
+   conversation. Installing gives Codex no access to a comic; only this button does, for one comic. *Start Layer 1*
+   opens a planning chat: bring your story back from it (`STORY-HANDOFF.md`) and appoint it in the Studio.
+5. **Decide**: approve pages in their review, or answer several in the **Inbox** at once. Only you decide.
 
 The same by hand, from the program folder:
 
