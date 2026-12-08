@@ -72,7 +72,7 @@ characters work safely.
 
    ```powershell
    Set-Location -LiteralPath ".\sandwich-studio-0.6.0-beta.3"
-   py -3.12 -B -m sandwich_studio upgrade verify-package --package . --expect-identity 62aa22ea62fd8a9b80aa1c3deab1c30f95aca99f808c5bc82637876e7e7670c0
+   py -3.12 -B -m sandwich_studio upgrade verify-package --package . --expect-identity b7c59450bb055b7684e2a2061aff3056fdcdc78a4d4c7ea5c78c16bc3e16c331
    ```
 
    It must report `"verified": true`.
