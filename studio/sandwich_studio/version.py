@@ -5,7 +5,7 @@ with the one you were given by a source you trust. A changed copy cannot be trus
 import hashlib, importlib.util, json, marshal, re, sys
 from pathlib import Path
 
-VERSION = '0.6.0-beta.3'
+VERSION = '0.7.0-beta.1'
 MANIFEST = 'DISTRIBUTION_MANIFEST.json'
 GENERATED = frozenset({'.venv', 'node_modules'})
 REL = re.compile(r'^[A-Za-z0-9_.@+-]+(/[A-Za-z0-9_.@+-]+)*$')

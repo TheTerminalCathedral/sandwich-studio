@@ -43,7 +43,7 @@ a new revision of the project; the answer gives the cast before.
 ## Related sources
 
 `master.link_source entity=… document=… version_id=… heading=…` links a library entry to a section of a document
-version: the text under that heading, to the next heading of the same level, at most 16 KB. The Masters view shows it
+version: the text under that heading, to the next heading of the same level, at most 16 KB. Visuals shows it
 with the entry. It is checked by hash, and it says when the version is no longer the document's CURRENT one.
 
 ## Limits

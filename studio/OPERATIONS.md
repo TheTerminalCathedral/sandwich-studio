@@ -116,12 +116,13 @@ itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
 - One Studio per project (`SINGLE_WORKSPACE_WRITER_ALREADY_RUNNING`), ports bound exclusively (`PORT_IN_USE`).
 - `Start-Sandwich-Studio.cmd` starts it by double-click (with no comic yet: the first page); *Close Studio* and Ctrl+C finish what is being saved, also in the lettering editor, and end both (at most a few minutes; an open decision window is waited for). When its window is closed, Windows allows only a few seconds (saved work is on disk).
 - The lettering editor runs as a child process on the next port and cannot outlive the Studio.
-- The header has *Connect Codex*, *Start Layer 1*, *Continue with new AI chats*, *Back up* and *Other comic*.
+- The workspace and where everything is: `docs/WORKSPACE.md`. The **AI workspace** has *Connect Codex*, *Start Layer 1*,
+  *Continue with new AI chats* and *Ask Codex*; **Settings** has *Back up*, *Other comic* and *Close Studio*.
   *Continue with new AI chats* shows a first message for a new Codex chat with the comic's current connection code
   (the same one *Connect Codex* gives) and makes a handoff package and a Layer 1 prompt; nothing ends. *Back up* writes a
   backup into `Sandwich backups` beside the comic. *Other comic* opens the first page in a new window; this comic stays
   open. *End all connections* (under *Connect Codex*) ends every connection code of this comic.
-- The header shows whether everything is saved, and the observed editor state: open (`EDITOR_READY`: it answered just now), starting (`EDITOR_STARTING`), closed (`EDITOR_STOPPED`)
+- The top bar shows what is running (each task with its step and seconds, never started twice), whether everything is saved, and the observed editor state: open (`EDITOR_READY`: it answered just now), starting (`EDITOR_STARTING`), closed (`EDITOR_STOPPED`)
   (closed or not opened) or stopped (`EDITOR_FAILED`: it ended by itself, does not answer, or could not start), and whether a
   saved revision is available. *Details* on a page holds the technical record. *Restart editor* stops only the editor this Studio started and opens the same page at
   its current saved revision. Reload an editor tab that was open before the restart.
@@ -129,8 +130,12 @@ itself keeps the record and event journal in `reviews/work-orders/<ID>/`.
   existing lettering, and a typed confirmation create one new draft revision (agents: `artwork.replace`). Nothing is approved; earlier artwork and
   revisions stay, and Undo in the editor returns to them. Close the editor first. Refused when the page has data bound
   to its current artwork (for example a panel border layer).
-- **Decisions** lists what an agent asked you to decide. Every decision, here or with the
-  other buttons, is confirmed in a small window that the Studio opens on your desktop. An agent can ask, not answer.
+- The **Inbox** (earlier: Decisions) lists what an agent asked you to decide, and what you put there with *Decide later*.
+  Every decision, there or where you look at it, is confirmed in a small window that the Studio opens on your desktop;
+  several selected in the Inbox are confirmed in one window, and each is still checked and recorded on its own
+  (`reviews/decision-batches/`). An agent can ask, not answer.
+- The lettering editor opens inside the Studio (**Lettering**); only the Studio that started it may show it in a frame.
+  *Open in its own tab* still works.
 - *COPY CODEX TASK* (Work orders) copies a task text for an AUTHORIZED, current work order. Copying changes nothing
   and authorizes nothing.
 - Every drag in the editor is saved as a revision; *Save checkpoint + preview* makes a **saved revision**: a

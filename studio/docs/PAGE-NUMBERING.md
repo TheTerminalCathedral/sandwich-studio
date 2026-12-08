@@ -12,7 +12,7 @@ until the HUMAN decides otherwise, the number at the end of its id (`PAGE_007` i
   - `pages.renumber numbers=PAGE_009=8,PAGE_008=9 reason=...` proposes other numbers for named pages.
   - Either one checks that no two pages would have one number, keeps the proposal content-addressed under
     `sources/numbering/proposals/`, and files the decision `PAGE_NUMBERING`. Nothing is renumbered until the HUMAN
-    confirms it under **Decisions**, where the Studio shows every page that moves, from and to.
+    confirms it in the **Inbox**, or arranges the book directly in Production (*Arrange the book*); the Studio shows every page that moves, from and to.
 - **Epochs.** A confirmed numbering is an epoch, `sources/numbering/epochs/<NNNN>.json`. It is written once, names the
   previous epoch by hash, and lists every number it changed. The epochs are the crosswalk between numberings
   (**Production → Book numbering**, `pages.numbering`). A damaged chain is refused, never guessed around.

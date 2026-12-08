@@ -55,7 +55,7 @@ the HUMAN accepted (`CREATIVE-DEVELOPMENT.md`) into the library.
 - A character that exists keeps its name and description; only new file entries are added, and a package that gives the
   same id another name is refused before anything is stored. Importing again adds nothing, also when the manifest of
   the same registry was written again (another `import_id`).
-- The Masters view warns about a `SELECTED` or `APPROVED` entry without an imported label (one written by hand), and
+- Visuals (earlier: Masters) warns about a `SELECTED` or `APPROVED` entry without an imported label (one written by hand), and
   about a status it does not know.
 - `import_id` and `package_source` say which import brought a label in; they do not say who made the package. A label
   from a package an agent made looks the same in the catalog as one from an older tool's registry.
@@ -74,7 +74,7 @@ group) adds an entry, never overwritten; its files are added with `reference.add
 ## Rulings: approve, select, reject, style
 
 Only the HUMAN rules on a reference, in the Studio (**Masters**: *Approve*, *Select*, *Reject*, *Fits the style*,
-*Does not fit*), confirmed under **Decisions** (decision `REFERENCE_RULING`; an agent can only ask, with
+*Does not fit*), confirmed in one window where you look at it in **Visuals**, or later in the **Inbox** (decision `REFERENCE_RULING`; an agent can only ask, with
 `decision.request kind=REFERENCE_RULING entity=… sha256=… role=… ruling=… reason=…`).
 
 - **Kept.** Each ruling is written once (`sources/masters/rulings/<NNNN>.json`), names the one before by hash, and is
@@ -82,7 +82,7 @@ Only the HUMAN rules on a reference, in the Studio (**Masters**: *Approve*, *Sel
 - **What counts.** A file's status for its role is the HUMAN's latest status ruling, else the imported label, else
   `CANDIDATE`. A style ruling is recorded beside it.
 - **Rejected is never used.** A `REJECTED` file is never given to a work order.
-- **The latest choice.** The Masters view marks, per role, the file the HUMAN selected or approved last, else the one
+- **The latest choice.** Visuals marks, per role, the file the HUMAN selected or approved last, else the one
   an import labelled. A work order is given every SELECTED or APPROVED identity file of a character, not only the
   latest.
 - **Each ruling rests on its decision.** A ruling file that names no confirmed HUMAN decision of its kind with the same

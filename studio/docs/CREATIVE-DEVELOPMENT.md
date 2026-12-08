@@ -176,7 +176,7 @@ collection=… show_excluded=true`. The Studio shows the same, with the pictures
 The archive is the source for supplementary material such as a making-of, character evolution, visual development,
 concept art collections, alternative artwork, changed scenes, behind-the-panels notes or creator commentary.
 
-1. Collect the entries in a collection: the HUMAN in History, or an agent proposing with `archive.collect`.
+1. Collect the entries in a collection: the HUMAN in the Archive, or an agent proposing with `archive.collect`.
 2. Hand it to Layer 1 for editorial curation, in a context handoff that includes the collection: **Start Layer 1** in the
    Studio, or `handoff create --archive MAKING_OF`.
    - `archive/<COLLECTION>/ARCHIVE.md` and `ARCHIVE.json` carry each entry with its history, its labels (the HUMAN's

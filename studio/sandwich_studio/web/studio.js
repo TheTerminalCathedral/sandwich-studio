@@ -91,11 +91,12 @@ const HOME = {review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats
 const PLACE = {overview: 'Overview', decisions: 'Inbox', story: 'Story', masters: 'Visuals', pages: 'Pages', production: 'Production', documents: 'Library', history: 'Archive', ai: 'AI workspace', orders: 'Work orders', lettering: 'Lettering', reader: 'Reader', settings: 'Settings', start: 'Guide',
   review: 'Saved revision', look: 'Review', connect: 'Connect Codex', layer1: 'Start Layer 1', chats: 'New AI chats', backup: 'Backup'};
 const PARENT = {lettering: 'pages', production: 'pages', orders: 'ai', review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
-let viewNow = null;
+let viewNow = null, viewTyped = false;  // viewTyped: text or an edit that is not saved yet in the open view
 const turns = {}, turn = v => (turns[v] = (turns[v] || 0) + 1);
-function show(view, focus) {
+function show(view, focus, leave) {
+  if (viewTyped && view !== viewNow && !leave && viewNow) { const go = view, f = focus; notice('You have something here that is not saved yet. Save it first, or leave it.', 'warn', el('button', {onclick: ev => { ev.currentTarget.closest('.toast').remove(); viewTyped = false; viewDirty = false; show(go, f, true); }}, 'Leave without saving')); return; }
   for (const v of ['overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings', 'lettering']) $('#view-' + v).hidden = v !== view;
-  if (view !== viewNow) { viewDirty = false; const n = $('#changed-note'); if (n) n.remove(); }
+  if (view !== viewNow) { viewDirty = false; viewTyped = false; const n = $('#changed-note'); if (n) n.remove(); }
   const dest = HOME[view] || view; viewNow = view;
   document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.view === dest || b.dataset.view === view; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const parent = PARENT[view];
@@ -549,7 +550,7 @@ async function review(pageId, hash) {
 
 async function story() {
   const t = turn('story'), s = await get('/api/story'), box = $('#view-story'), v = s.versioned, cur = v && v.current;
-  const glance = await storyGlance(); if (t !== turns.story) return; viewDirty = false;
+  const glance = await storyGlance(); if (t !== turns.story) return; viewDirty = false; viewTyped = false;
   const head = el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'ov-label'}, 'Story'), el('h2', {}, cur ? cur.manifest.project_title : s.title || 'Your story'),
       cur && cur.manifest.premise ? el('p', {class: 'lead'}, cur.manifest.premise) : el('p', {class: 'lead'}, cur ? '' : 'Write the story yourself here, or import one your planning chat made. Either way you appoint it.')),
     el('div', {class: 'actions'}, el('button', {class: 'primary', id: 'story-write', onclick: () => storyEditor(cur).catch(e => notice('The story cannot be opened for editing now. ' + e.message, 'bad'))}, cur ? 'Edit the story' : 'Write the story')));
@@ -581,18 +582,18 @@ async function storyEditor(cur, from) {  // from: one of your saved versions to 
       field('Name', c.name, {size: 18, maxlength: 120, oninput: ev => { c.name = ev.target.value; }, onchange: ev => { if (!c.id && c.name.trim()) { c.id = idOf(c.name, new Set(chars.map(x => x.id).filter(Boolean)), 'C'); ev.target.parentNode.querySelector('.mono').textContent = c.id; } drawScenes(); }}),
       field('Role (optional)', c.role, {size: 16, oninput: ev => { c.role = ev.target.value; }}), field('Description (optional)', c.description, {size: 34, oninput: ev => { c.description = ev.target.value; }}),
       el('span', {class: 'mono muted small'}, c.id || 'new'),
-      el('button', {class: 'ghost icon', 'aria-label': 'Remove ' + (c.name || 'this character'), onclick: () => { if (c.id && scs.some(sc => sc.dialogue.some(d => d.speaker === c.id))) { notice(`${c.name} speaks lines in the story, so they stay. Give those lines to someone else first.`, 'warn'); return; } chars.splice(k, 1); drawPeople(); drawScenes(); }}, '×'))),
+      el('button', {class: 'ghost icon', 'aria-label': 'Remove ' + (c.name || 'this character'), onclick: () => { if (c.id && scs.some(sc => sc.dialogue.some(d => d.speaker === c.id))) { notice(`${c.name} speaks lines in the story, so they stay. Give those lines to someone else first.`, 'warn'); return; } chars.splice(k, 1); drawPeople(); viewTyped = true; drawScenes(); }}, '×'))),
     el('button', {class: 'ghost', onclick: () => { chars.push({id: '', name: ''}); drawPeople(); people.querySelector('.ed-row:last-of-type input').focus(); }}, '+ Add a character'));
   const lineIds = () => new Set(scs.flatMap(sc => sc.dialogue.map(d => d.id)).filter(Boolean));
   const drawScenes = () => scenes.replaceChildren(...scs.map((sc, k) => el('section', {class: 'card ed-scene', 'data-scene': sc.id || ''},
       el('div', {class: 'row'}, el('b', {class: 'mono'}, `${k + 1}.`), field('Scene title', sc.title, {size: 40, maxlength: 200, oninput: ev => { sc.title = ev.target.value; }}), el('span', {class: 'mono muted small'}, sc.id || 'new'), el('span', {class: 'grow'}),
-        el('button', {class: 'ghost icon', 'aria-label': 'Move this scene earlier', disabled: k ? null : '', onclick: () => { [scs[k - 1], scs[k]] = [scs[k], scs[k - 1]]; drawScenes(); }}, '↑'), el('button', {class: 'ghost icon', 'aria-label': 'Move this scene later', disabled: k < scs.length - 1 ? null : '', onclick: () => { [scs[k + 1], scs[k]] = [scs[k], scs[k + 1]]; drawScenes(); }}, '↓'),
-        el('button', {class: 'ghost icon', 'aria-label': 'Remove this scene', onclick: () => { if (planned.has(sc.id) || sc.dialogue.some(d => planned.has(d.id))) { notice('This scene is in the page plan of the story, so it stays here. Its pages are planned from it.', 'warn'); return; } scs.splice(k, 1); drawScenes(); }}, '×')),
+        el('button', {class: 'ghost icon', 'aria-label': 'Move this scene earlier', disabled: k ? null : '', onclick: () => { [scs[k - 1], scs[k]] = [scs[k], scs[k - 1]]; viewTyped = true; drawScenes(); }}, '↑'), el('button', {class: 'ghost icon', 'aria-label': 'Move this scene later', disabled: k < scs.length - 1 ? null : '', onclick: () => { [scs[k + 1], scs[k]] = [scs[k], scs[k + 1]]; viewTyped = true; drawScenes(); }}, '↓'),
+        el('button', {class: 'ghost icon', 'aria-label': 'Remove this scene', onclick: () => { if (planned.has(sc.id) || sc.dialogue.some(d => planned.has(d.id))) { notice('This scene is in the page plan of the story, so it stays here. Its pages are planned from it.', 'warn'); return; } scs.splice(k, 1); viewTyped = true; drawScenes(); }}, '×')),
       field('What happens (optional)', sc.text, {rows: 4, oninput: ev => { sc.text = ev.target.value; }}),
       el('div', {class: 'ed-lines'}, ...sc.dialogue.map((d, j) => el('div', {class: 'ed-row', 'data-line': d.id || ''},
         el('select', {'aria-label': 'Who says it', onchange: ev => { d.speaker = ev.target.value; }}, el('option', {value: ''}, 'Who says it?'), ...speakers().map(c => el('option', {value: c.id, selected: c.id === d.speaker}, c.name))),
         field('What they say', d.text, {size: 60, maxlength: 2000, oninput: ev => { d.text = ev.target.value; }}), el('span', {class: 'mono muted small'}, d.id || 'new'),
-        el('button', {class: 'ghost icon', 'aria-label': 'Remove this line', onclick: () => { if (planned.has(d.id)) { notice('This line is in the page plan of the story, so it stays. You can change its words.', 'warn'); return; } sc.dialogue.splice(j, 1); drawScenes(); }}, '×'))),
+        el('button', {class: 'ghost icon', 'aria-label': 'Remove this line', onclick: () => { if (planned.has(d.id)) { notice('This line is in the page plan of the story, so it stays. You can change its words.', 'warn'); return; } sc.dialogue.splice(j, 1); viewTyped = true; drawScenes(); }}, '×'))),
         el('button', {class: 'ghost', disabled: speakers().length ? null : '', title: speakers().length ? '' : 'Add a character first', onclick: () => { sc.dialogue.push({id: '', speaker: (speakers()[0] || {}).id || '', text: ''}); drawScenes(); }}, '+ Add a line')))),
     el('button', {class: 'ghost', onclick: () => { scs.push({id: '', title: '', text: '', dialogue: []}); drawScenes(); }}, '+ Add a scene'));
   drawPeople(); drawScenes();
@@ -615,7 +616,7 @@ let docOpen = null, docType = '', docSearch = '';
 const DOC_TYPES = {SCENE_SCRIPT: 'Scene script', STORY_BIBLE: 'Story bible', OUTLINE: 'Outline', SCENE_MAP: 'Scene map', PAGE_MAP: 'Page map', PAGE_DIRECTION: 'Page direction', PROJECT_DOCUMENT: 'Project document', NOTE: 'Note', CANON: 'Canon'};
 async function documentsView(open) {  // the Library: every document and every version of it; read, compare, write a new version, make one current
   if (open !== undefined) docOpen = open;
-  const t = turn('documents'), box = $('#view-documents'); let list; try { list = await get('/api/documents'); if (t !== turns.documents) return; viewDirty = false; } catch (e) { const m = el('div'); tell(m, e, 'The Library cannot be read now: '); box.replaceChildren(el('h2', {}, 'Library'), m); return; }
+  const t = turn('documents'), box = $('#view-documents'); let list; try { list = await get('/api/documents'); if (t !== turns.documents) return; viewDirty = false; viewTyped = false; } catch (e) { const m = el('div'); tell(m, e, 'The Library cannot be read now: '); box.replaceChildren(el('h2', {}, 'Library'), m); return; }
   const listBox = el('div', {class: 'lib-list', id: 'documents'}), readBox = el('div', {class: 'lib-read'});
   const drawList = () => { const q = docSearch.trim().toLowerCase(), shown = list.filter(d => (!docType || d.type === docType) && (!q || `${d.id} ${d.title || ''} ${d.type || ''}`.toLowerCase().includes(q)));
     listBox.replaceChildren(...(list.length ? [] : [el('div', {class: 'empty-state small'}, el('p', {}, 'No documents yet: scripts, the story bible, outlines, page maps and notes live here.'), el('button', {class: 'primary', onclick: () => newDocument()}, 'Write the first one'))]),
@@ -713,7 +714,7 @@ const REF_ROLES = [['IDENTITY', 'Identity (who it is)'], ['DESIGN', 'Design'], [
 const cover = x => { const a = x.assets.filter(a => a.current !== false); return a.find(a => /SELECTED|APPROVED/.test(a.effective_status || '')) || a[0] || null; };
 const assetSrc = a => a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path);
 async function masters() {
-  const t = turn('masters'), box = $('#view-masters'); let m; try { m = await get('/api/masters'); if (t !== turns.masters) return; viewDirty = false; } catch (e) { const t = el('div'); tell(t, e, 'Visuals cannot be read now: '); box.replaceChildren(el('h2', {}, 'Visuals'), t); return; }
+  const t = turn('masters'), box = $('#view-masters'); let m; try { m = await get('/api/masters'); if (t !== turns.masters) return; viewDirty = false; viewTyped = false; } catch (e) { const t = el('div'); tell(t, e, 'Visuals cannot be read now: '); box.replaceChildren(el('h2', {}, 'Visuals'), t); return; }
   const msg = el('p', {id: 'masters-msg', class: 'muted', role: 'status'}), grid = el('div', {class: 'vis-grid'}), detail = el('div', {id: 'vis-detail'});
   const ask = (x, a, ruling, box, later) => async () => { const reason = box.value.trim();
     try {
@@ -728,7 +729,7 @@ async function masters() {
   const drawDetail = () => { const x = m.masters.find(y => y.id === visOpen); if (!x) { detail.replaceChildren(); return; }
     const role = el('select', {'aria-label': 'What the picture is for'}, ...REF_ROLES.map(([k, t]) => el('option', {value: k}, t))), label = el('input', {size: 22, maxlength: 120, placeholder: 'name of the picture (optional)', 'aria-label': 'name of the picture'});
     const file = el('input', {type: 'file', hidden: '', accept: 'image/png,image/jpeg', onchange: async () => { const f = file.files[0]; if (!f) return;
-      try { const r = await task('reference-upload', 'Adding the picture', async () => { const q = new URLSearchParams({entity: x.id, role: role.value, name: f.name.replace(/[^A-Za-z0-9 ._-]/g, '_').slice(0, 80) || 'picture.png', ...(label.value.trim() ? {label: label.value.trim()} : {})});
+      try { const r = await task('reference-upload', 'Adding the picture', async () => { const q = new URLSearchParams({entity: x.id, role: role.value, name: ((nm, ext) => ('picture ' + nm.slice(0, nm.length - ext.length)).slice(0, 70) + ext)(f.name.replace(/[^A-Za-z0-9 ._-]/g, '_'), (f.name.match(/\.[A-Za-z]{3,4}$/) || [''])[0].toLowerCase()), ...(label.value.trim() ? {label: label.value.trim()} : {})});
           const res = await fetch('/human/reference-upload?' + q, {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Session': window.STUDIO_SESSION}, body: f}); const j = await res.json(); if (!res.ok) throw problem(j.error || res.status); return j; }); if (!r) return;
         notice(`The picture is added to ${x.name} as a candidate. Rule on it when you are ready.`, 'ok'); masters(); } catch (e) { tell(msg, e, 'Not added: '); } }});
     detail.replaceChildren(el('section', {class: 'card vis-detail', 'data-master': x.id}, el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'dcard-kind'}, KIND_WORDS[x.kind] || x.kind, x.role ? ' · ' + x.role : ''), el('h3', {class: 'vis-name'}, x.name), x.description ? el('p', {}, x.description) : ''),
@@ -904,13 +905,13 @@ function arrangeBook(nb, done) {
   const go = el('button', {class: 'primary', id: 'arrange-apply', disabled: ''}, 'Renumber the book');
   const moved = () => order.filter((p, k) => nb.numbers[p] !== slots[k]);
   const draw = (focus) => { list.replaceChildren(...order.map((p, k) => el('li', {'data-page': p, class: nb.numbers[p] !== slots[k] ? 'moved' : ''}, el('span', {class: 'num'}, slots[k]), el('span', {class: 'grow'}, titles[p] ? `${titles[p]} ` : '', el('span', {class: 'mono muted'}, p), nb.numbers[p] !== slots[k] ? el('span', {class: 'muted'}, ` (now ${nb.numbers[p]})`) : ''),
-    el('button', {class: 'ghost icon', 'aria-label': `Move ${p} earlier`, disabled: k ? null : '', onclick: () => { [order[k - 1], order[k]] = [order[k], order[k - 1]]; draw(`${p}-up`); }, 'data-focus': `${p}-up`}, '↑'),
-    el('button', {class: 'ghost icon', 'aria-label': `Move ${p} later`, disabled: k < order.length - 1 ? null : '', onclick: () => { [order[k + 1], order[k]] = [order[k], order[k + 1]]; draw(`${p}-down`); }, 'data-focus': `${p}-down`}, '↓'))));
+    el('button', {class: 'ghost icon', 'aria-label': `Move ${p} earlier`, disabled: k ? null : '', onclick: () => { [order[k - 1], order[k]] = [order[k], order[k - 1]]; viewDirty = viewTyped = true; draw(`${p}-up`); }, 'data-focus': `${p}-up`}, '↑'),
+    el('button', {class: 'ghost icon', 'aria-label': `Move ${p} later`, disabled: k < order.length - 1 ? null : '', onclick: () => { [order[k + 1], order[k]] = [order[k], order[k + 1]]; viewDirty = viewTyped = true; draw(`${p}-down`); }, 'data-focus': `${p}-down`}, '↓'))));
     go.disabled = !moved().length; if (focus) { const b = list.querySelector(`[data-focus="${focus}"]`); if (b && !b.disabled) b.focus(); } };
   go.onclick = async () => { msg.className = 'muted'; msg.textContent = '';
     try { const p = await task('renumber', 'Renumbering the book', async () => { const p = await post('/human/numbering-proposal', {numbers: order.map((pg, k) => `${pg}=${slots[k]}`).join(','), reason: reason.value.trim() || 'Arranged in the Studio'});
         await human('/human/decide', {kind: 'PAGE_NUMBERING', arguments: {proposal: p.proposal}}); return p; }, {button: go, stage: 'Waiting for your answer in the decision window'}); if (!p) return;
-      notice(`The book is renumbered: ${p.changes.length} page(s) moved.`, 'ok'); done(); }
+      viewDirty = viewTyped = false; notice(`The book is renumbered: ${p.changes.length} page(s) moved.`, 'ok'); done(); }
     catch (e) { tell(msg, e, 'Not renumbered: '); } };
   draw();
   return el('div', {class: 'card', id: 'arrange-book'}, el('h3', {}, 'Arrange the book'), el('p', {class: 'muted'}, 'Move pages earlier or later. Nothing moves until you renumber; Windows asks you once. Pages keep their ids, and every earlier numbering stays in the record.'),
@@ -1046,7 +1047,7 @@ function askCodex(context, label) {
 // ---- The open view follows the comic (WP08): when an assistant, another window or you changed something, the view is
 // drawn again; never while you are typing in it or have unsaved changes there (then it says so, and you choose). ----
 let changeToken = null, viewDirty = false;
-document.addEventListener('input', ev => { if (ev.target.closest && ev.target.closest('main') && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) && ev.target.type !== 'search' && !ev.target.closest('.toolbar,.strip-tools')) viewDirty = true; }, true);
+document.addEventListener('input', ev => { if (ev.target.closest && ev.target.closest('main') && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) && ev.target.type !== 'search' && !ev.target.closest('.toolbar,.strip-tools')) { viewDirty = true; if (ev.target.tagName === 'TEXTAREA' || (ev.target.tagName === 'INPUT' && !/^(checkbox|radio|range|file)$/.test(ev.target.type))) viewTyped = true; } }, true);
 const REDRAW = {overview: () => overview(), decisions: () => inbox(), story: () => story(), documents: () => documentsView(), masters: () => masters(), history: () => historyView(), orders: () => orders(), production: () => production(), reader: () => reader(), pages: () => project(), ai: () => aiHub()};
 async function followChanges() {
   let t; try { t = (await get('/api/changes')).token; } catch (e) { return; }
@@ -1195,7 +1196,7 @@ async function inbox() {
   const list = data.requests; badge(list); const open = list.filter(d => d.state === 'OPEN'), rest = list.filter(d => d.state !== 'OPEN').reverse(), picks = new Map(), cards = [];
   for (const d of open) { try { cards.push(await decisionCard(d, d.request.id === want, picks)); } catch (e) { cards.push(el('div', {class: 'card bad'}, `A request cannot be shown: ${e.message} (${d.request.id})`)); } }
   if (turn !== inboxTurn) return;  // a newer look replaced this one
-  viewDirty = false;
+  viewDirty = false; viewTyped = false;
   if (want) history.replaceState(null, '', location.pathname);
   const result = el('div', {id: 'inbox-result', role: 'status', 'aria-live': 'polite'}), count = el('span', {id: 'inbox-selected', class: 'muted'});
   const chosen = () => [...picks.values()].filter(p => p.box.checked && !p.box.disabled && !p.card.hidden);  // only what is on the screen

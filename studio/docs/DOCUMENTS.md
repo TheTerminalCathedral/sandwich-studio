@@ -8,7 +8,7 @@ the differences, and lets **only the HUMAN** appoint the version that counts.
 
 - **A version is never changed.** Editing makes a new version from a base version. Earlier versions stay, byte for byte.
 - **Adding a version is not an appointment.** An agent may import or add versions; the HUMAN appoints one as CURRENT in
-  the Studio (decision `DOCUMENT_APPOINT`, under Decisions).
+  the Studio (decision `DOCUMENT_APPOINT`: *Make current* in the Library, or in the Inbox).
 - **An imported label is not a decision.** When existing versions are imported, a CURRENT label from the older tool
   (for example its manifest) is recorded as an *imported label*, with the HUMAN decision it rests on as text when there is
   one, and only on a document that the same import creates. It is never a new Studio decision, it is never put on a
@@ -48,7 +48,7 @@ document in another category is refused.
 - read any version, and see what changed from the CURRENT one;
 - edit the text and **Save as a new version** (it appoints nothing; it keeps the base version's file type and line ends);
 - **Appoint…** a version (or **Confirm…** an imported label): this files a decision request. You answer it under
-  **Decisions**, where you see the text or the changes and the pages whose dialogue would no longer match.
+  **Inbox** (or with *Make current* in the Library), where you see the text or the changes and the pages whose dialogue would no longer match.
 
 ## For agents
 

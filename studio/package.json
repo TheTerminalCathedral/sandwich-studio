@@ -1,6 +1,6 @@
 {
   "name": "sandwich-studio-core-raster",
-  "version": "0.6.0-beta.3",
+  "version": "0.7.0-beta.1",
   "private": true,
   "description": "Preview raster renderer and vector path union for the Sandwich Studio lettering core",
   "license": "Apache-2.0",

@@ -157,6 +157,17 @@ After renewing with a new version, the old version asks for its own renewal if y
 **What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
 and changes guides, nothing inside a comic. Going back is a program switch only.
 
+**What 0.6.0-beta.3 can read after 0.7.0-beta.1.** The same comic format.
+- **Added records.** 0.7.0-beta.1 adds records that 0.6.0-beta.3 does not use: decisions confirmed together
+  (`reviews/decision-batches/`), and a `via` field on a decision's answer that says whether it was decided directly or
+  in a batch.
+- **The same kinds of records.** A story you wrote in the Studio, and characters, places, pictures and documents you
+  added, are the same kinds of records an import or an assistant makes.
+- **Going back.** 0.6.0-beta.3 opens the comic, its doctor finds nothing in the comic itself, and it makes a checked
+  backup. It shows every decision as answered, the appointed story, the library, the documents, the work orders, the
+  archive and the book. It does not show the batches. This was checked with the 0.6.0-beta.3 build on a synthetic comic
+  made with this version. Going back is a program switch only.
+
 **What 0.6.0-beta.2 can read after 0.6.0-beta.3.** The same comic format. 0.6.0-beta.3 adds records that 0.6.0-beta.2
 does not use: creative image work orders, the Creative Archive (`sources/archive/`), images in `assets/creative/`, and
 the origin of a library file taken from a creative image. If you go back, 0.6.0-beta.2 opens the comic, lists every

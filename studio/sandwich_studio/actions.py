@@ -923,7 +923,7 @@ def _numbering_request(c, note, **k):
     from . import numbering
     r = numbering.propose(c.w, actor='AGENT', **k); s = dec(c).create('PAGE_NUMBERING', {'proposal': r['proposal_sha256']}, 'AGENT', note); q = s['request']
     return {'proposal': r['proposal_sha256'], 'changes': r['changes'], 'reserved': r['reserved'], 'decision': q['id'], 'state': s['state'], 'link': c.studio.url() + '#decision=' + q['id'] if c.studio else None,
-            'tell_the_human': 'Open the link (or the Studio) and answer under "Decisions". Only you can confirm a new numbering; nothing is renumbered until then. Pages keep their ids.'}
+            'tell_the_human': 'Open the link (or the Studio) and answer in the Inbox. Only you can confirm a new numbering; nothing is renumbered until then. Pages keep their ids.'}
 
 
 def _docs_list(v): return [x.strip() for x in v.split(',') if x.strip()] if v else None
@@ -952,7 +952,7 @@ def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['pa
 def _dr(c, kind, note=None, **args):
     s = dec(c).create(kind, args, 'AGENT', note); r = s['request']
     return {'id': r['id'], 'state': s['state'], 'question': r['question'], 'about': r['facts'], 'link': c.studio.url() + '#decision=' + r['id'] if c.studio else None,
-            'tell_the_human': ('Open the link' if c.studio else 'Open the Studio (studio.open tells how)') + (' to see the page before and after' if kind == 'PAGE_SELECT' else ' and answer under "Decisions"') + '. Only you can decide; I cannot answer it for you.'}
+            'tell_the_human': ('Open the link' if c.studio else 'Open the Studio (studio.open tells how)') + (' to see the page before and after' if kind == 'PAGE_SELECT' else ' and answer it in the Inbox') + '. Only you can decide; I cannot answer it for you.'}
 
 
 @op('decision.list', READ, 'Decision requests and their answers.', ['Decisions'])
