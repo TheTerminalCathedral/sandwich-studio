@@ -56,7 +56,9 @@ LICENCE_FILES = {
 
 # Frozen builds: identity, SHA-256 of the manifest. Never change an entry; add a new one after its review (docs/MAINTENANCE.md).
 FROZEN = {'0.4.0-beta.1': ('6c5a3e3279c998cee1d0f921e6d71c1a4eb6a53cf327bc6e5b8c8a4c99989718',
-                           '37566f76484d89a535c7859913388ff3f6b48509b4647dda9d280c3ab0ebe1af')}
+                           '37566f76484d89a535c7859913388ff3f6b48509b4647dda9d280c3ab0ebe1af'),
+          '0.7.0-beta.1': ('beb413eb2c449f790333e2a1bf39f20e240b0caaa551ecf3e4eb7ee18dc2ec1d',
+                           'e478b3b314278cbfda62dd1dc2ff3302ad541c0345230cf39a5c0618bf30ef72')}
 
 
 def sha(b): return hashlib.sha256(b).hexdigest()

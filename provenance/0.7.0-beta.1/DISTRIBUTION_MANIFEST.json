@@ -1,0 +1,1922 @@
+{
+ "schema": "SANDWICH_DISTRIBUTION_MANIFEST/v2",
+ "status": "APACHE_2_0_SOURCE_PUBLIC_PRE_RELEASE",
+ "candidate_identity": {
+  "algorithm": "sha256 over sorted lines \"path<TAB>bytes<TAB>sha256<LF>\" of the files below (this manifest excluded)",
+  "value": "beb413eb2c449f790333e2a1bf39f20e240b0caaa551ecf3e4eb7ee18dc2ec1d",
+  "file_count": 374,
+  "total_bytes": 4133618
+ },
+ "distribution_model": "source package; Python and npm dependencies are installed from PyPI and the npm registry by scripts/install-windows.ps1 (hash- and integrity-locked); no bundled binaries except the Comic Neue fonts",
+ "license": {
+  "product": "Apache-2.0",
+  "files": {
+   "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "NOTICE": "69bd0f95107453dfdc57cf5e0a06ae0d4d4fb237c79e321bb50071b57342e76e",
+   "ATTRIBUTION.md": "add0a8a97d45e9d6c833e209d722ee581c562a17490fdbc19c89ce70dc5a0c8e",
+   "LICENSE_POLICY.md": "618abc2b9e64af6554f46d6f6f8a764c685f286557a69a9d978426e96187c169",
+   "THIRD_PARTY_NOTICES.md": "4261a35494d7ebdbc2ac02173792ec54e7af909463e377cfbecca06f43807ae7"
+  },
+  "not_under_apache": [
+   "CC BY 4.0: adapted and quoted parts of HUMAN-SANDWICH.md (AI Madpakken)",
+   "SIL OFL 1.1: Comic Neue fonts",
+   "third-party licence texts under LICENSES/",
+   "dependencies installed at setup"
+  ]
+ },
+ "lockfiles": {
+  "requirements.txt": "d719a2e3f64793617ba82f4db60d78ada54a8b3ae97b4a03757a0cc9f52ebd3b",
+  "package-lock.json": "ab23654f1cc24719116fed4722776a1c04d1a393ec51f3d50166205cb15b8ad2",
+  "package.json": "e25e71c21d8a66ad36d9f143eb0663f9afffef90da2151d3ffeadfda2de05daa"
+ },
+ "install": [
+  "Windows 11 x64, Python 3.12, Node.js 20.9+",
+  "powershell -ExecutionPolicy Bypass -File scripts\\install-windows.ps1",
+  ".venv\\Scripts\\python -m unittest discover -s tests -v",
+  "details: INSTALL-HUMAN.md, INSTALL-CODEX.md"
+ ],
+ "test_evidence": "kept privately by the maintainer (fresh installs, full regression suite, first-user journey); not part of this distribution",
+ "known_limitations": [
+  "public pre-release; experimental beta",
+  "the redesigned Creative Workspace (navigation, Inbox and batch confirmation, direct creation, the page viewer, lettering inside the Studio) was tested with simulated people and a scripted browser on synthetic comics, not yet evaluated by a real person",
+  "creative image work orders and the Creative Archive were tested with simulated people and stand-in pictures; making creative images with a real Codex is to be validated in practical beta use",
+  "Codex submits product feedback with the creator's one-time permission and own GitHub sign-in; the Studio stays local and only checks a draft",
+  "Windows x64 is the qualified platform",
+  "the first-time setup, backup and restore, Layer 1 prompts and Continue with new AI chats were tested with simulated people and a deterministic stand-in for Codex, not with a real person or real Codex",
+  "moving a comic to another PC was tested only between separate folders on one PC",
+  "no image generation; bring your own artwork",
+  "one page format"
+ ],
+ "files": [
+  {
+   "path": ".gitattributes",
+   "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
+   "bytes": 8
+  },
+  {
+   "path": ".gitignore",
+   "sha256": "8d29cb3457ff021d782d2e9308231281f4d228002ec4dce1b05f965a08b584fa",
+   "bytes": 40
+  },
+  {
+   "path": "AGENT-ACTIONS.md",
+   "sha256": "dde8f0d2f3382d2bee94efd41495f4bd0b4cc6962d9617a5c6a1554ecbf1732f",
+   "bytes": 43410
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "9cc233897352564c1a9f78899ab210acd2d6f7f103b267e29730ca144a37696b",
+   "bytes": 14140
+  },
+  {
+   "path": "ATTRIBUTION.md",
+   "sha256": "add0a8a97d45e9d6c833e209d722ee581c562a17490fdbc19c89ce70dc5a0c8e",
+   "bytes": 2199
+  },
+  {
+   "path": "HUMAN-SANDWICH.md",
+   "sha256": "45392db74d4ffdf7c98b51ab20d0f46bcb64742effe4b68441c0a6bebc20f6b6",
+   "bytes": 10449
+  },
+  {
+   "path": "INSTALL-CODEX.md",
+   "sha256": "e76adb098f427b56175e1dbad6ad5517ddd697e381474907bb47349219156225",
+   "bytes": 8936
+  },
+  {
+   "path": "INSTALL-HUMAN.md",
+   "sha256": "33a3aad2b4bd23dbce2e309a3e61f5802562a77a6cc22a03ff855e4323d875da",
+   "bytes": 11397
+  },
+  {
+   "path": "LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "bytes": 11358
+  },
+  {
+   "path": "LICENSES/SHA256SUMS.txt",
+   "sha256": "c16687d4dc4ae1c92f2b9336c3b3319c1851d2123fcfe639399425cd06911768",
+   "bytes": 15107
+  },
+  {
+   "path": "LICENSES/mimalloc/LICENSE",
+   "sha256": "82ade5d7d9b029044b5fbbc326207fc47c2d44ee4dd71e8a559c36d728217de9",
+   "bytes": 1096
+  },
+  {
+   "path": "LICENSES/native-avif/libaom-third_party/SVT-AV1/LICENSE.md",
+   "sha256": "0acc2fcb27472bdc9aaf8b71f37055bbdac4f54671b7d922f241bd7fcd0dd3e6",
+   "bytes": 1709
+  },
+  {
+   "path": "LICENSES/native-avif/libaom-third_party/SVT-AV1/PATENTS.md",
+   "sha256": "20678ab10402659106dc4c147c97b2a6e94b5c0695415e15a8f195ebc3547922",
+   "bytes": 5767
+  },
+  {
+   "path": "LICENSES/native-avif/libaom-third_party/fastfeat/LICENSE",
+   "sha256": "043dcfd059386f9facd376351b2bd79325778744aa442177390cdfcca54babed",
+   "bytes": 1506
+  },
+  {
+   "path": "LICENSES/native-avif/libaom-third_party/vector/LICENSE",
+   "sha256": "ff6c857ce2708e87701323078aef115c1872a1f80a9649f86dc899b48083bc60",
+   "bytes": 1084
+  },
+  {
+   "path": "LICENSES/native-avif/libaom-third_party/x86inc/LICENSE",
+   "sha256": "719d8fa235f2068e0ae6d6a7dceb0a7720d7840f0f0ebed29957989e6ded3cd8",
+   "bytes": 936
+  },
+  {
+   "path": "LICENSES/native-avif/libaom/LICENSE",
+   "sha256": "4764a286d8b2faeaf42f4418e7d7a28d58fc8fd4d00a3d0a7f44b0a4099de7f2",
+   "bytes": 1316
+  },
+  {
+   "path": "LICENSES/native-avif/libaom/PATENTS",
+   "sha256": "661fb8e504744e95587b556b94a58343448300606a41bea8c7a9b97125696e61",
+   "bytes": 5701
+  },
+  {
+   "path": "LICENSES/native-avif/libavif/LICENSE",
+   "sha256": "10952217a6d404de8bf8a997fbea9b88f682df1fe98cb9b9f467ade641525639",
+   "bytes": 18799
+  },
+  {
+   "path": "LICENSES/native-canvas/brotli/LICENSE",
+   "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+   "bytes": 1084
+  },
+  {
+   "path": "LICENSES/native-canvas/expat/COPYING",
+   "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+   "bytes": 1144
+  },
+  {
+   "path": "LICENSES/native-canvas/freetype/FTL.TXT",
+   "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+   "bytes": 6743
+  },
+  {
+   "path": "LICENSES/native-canvas/freetype/GPLv2.TXT",
+   "sha256": "c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18",
+   "bytes": 17994
+  },
+  {
+   "path": "LICENSES/native-canvas/freetype/LICENSE.TXT",
+   "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+   "bytes": 2149
+  },
+  {
+   "path": "LICENSES/native-canvas/harfbuzz/COPYING",
+   "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+   "bytes": 1971
+  },
+  {
+   "path": "LICENSES/native-canvas/highway/LICENSE",
+   "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+   "bytes": 11356
+  },
+  {
+   "path": "LICENSES/native-canvas/icu/LICENSE",
+   "sha256": "17510cf7a58b4879b887ec05a45d72cf1b73544dd9ec7e72f20110ed104229ee",
+   "bytes": 25185
+  },
+  {
+   "path": "LICENSES/native-canvas/libjpeg-turbo/LICENSE.md",
+   "sha256": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430",
+   "bytes": 5620
+  },
+  {
+   "path": "LICENSES/native-canvas/libjpeg-turbo/README.ijg",
+   "sha256": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6",
+   "bytes": 12799
+  },
+  {
+   "path": "LICENSES/native-canvas/libjxl/LICENSE",
+   "sha256": "8405932022a556380c2d8c272eff154a923feb197233f348ce5f7334fb0a5ede",
+   "bytes": 1508
+  },
+  {
+   "path": "LICENSES/native-canvas/libjxl/PATENTS",
+   "sha256": "91915f8ae056a68a3c5bdf05d9f6f78bb6903e27a8ca3a8434c9e4ac87300575",
+   "bytes": 1333
+  },
+  {
+   "path": "LICENSES/native-canvas/libpng/LICENSE",
+   "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+   "bytes": 5345
+  },
+  {
+   "path": "LICENSES/native-canvas/libwebp/COPYING",
+   "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+   "bytes": 1496
+  },
+  {
+   "path": "LICENSES/native-canvas/libwebp/PATENTS",
+   "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+   "bytes": 1436
+  },
+  {
+   "path": "LICENSES/native-canvas/napi-rs-canvas/LICENSE",
+   "sha256": "8802fecf9da4367bc23bcf20b21cc143785fc6c92b152f3fa7fbe6ce08d344d6",
+   "bytes": 1075
+  },
+  {
+   "path": "LICENSES/native-canvas/skia/LICENSE",
+   "sha256": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
+   "bytes": 1507
+  },
+  {
+   "path": "LICENSES/native-canvas/wuffs/LICENSE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "bytes": 11358
+  },
+  {
+   "path": "LICENSES/native-canvas/zlib/CHROMIUM_LICENSE",
+   "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b",
+   "bytes": 1536
+  },
+  {
+   "path": "LICENSES/native-canvas/zlib/LICENSE",
+   "sha256": "e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c",
+   "bytes": 910
+  },
+  {
+   "path": "LICENSES/rust-crates/aho-corasick-1.1.4/COPYING",
+   "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+   "bytes": 126
+  },
+  {
+   "path": "LICENSES/rust-crates/aho-corasick-1.1.4/LICENSE-MIT",
+   "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+   "bytes": 1081
+  },
+  {
+   "path": "LICENSES/rust-crates/aho-corasick-1.1.4/UNLICENSE",
+   "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+   "bytes": 1211
+  },
+  {
+   "path": "LICENSES/rust-crates/anyhow-1.0.102/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-crates/anyhow-1.0.102/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-crates/base64-simd-0.8.0/LICENSE",
+   "sha256": "71674605ec4c087fe9eb534e3e4f9e26eb2e4aabcd76a29fd156c6a844d44b3d",
+   "bytes": 1062
+  },
+  {
+   "path": "LICENSES/rust-crates/bitflags-2.11.1/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/bitflags-2.11.1/LICENSE-MIT",
+   "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+   "bytes": 1071
+  },
+  {
+   "path": "LICENSES/rust-crates/bytemuck-1.25.0/LICENSE-APACHE",
+   "sha256": "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb",
+   "bytes": 10398
+  },
+  {
+   "path": "LICENSES/rust-crates/bytemuck-1.25.0/LICENSE-MIT",
+   "sha256": "9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2",
+   "bytes": 1110
+  },
+  {
+   "path": "LICENSES/rust-crates/bytemuck-1.25.0/LICENSE-ZLIB",
+   "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151",
+   "bytes": 851
+  },
+  {
+   "path": "LICENSES/rust-crates/byteorder-1.5.0/COPYING",
+   "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+   "bytes": 126
+  },
+  {
+   "path": "LICENSES/rust-crates/byteorder-1.5.0/LICENSE-MIT",
+   "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+   "bytes": 1081
+  },
+  {
+   "path": "LICENSES/rust-crates/byteorder-1.5.0/UNLICENSE",
+   "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+   "bytes": 1211
+  },
+  {
+   "path": "LICENSES/rust-crates/cfb-0.7.3/LICENSE",
+   "sha256": "ebaac853b53fec0ed475796f533ce676912a4df9ad9d8a621fa76d5060591e10",
+   "bytes": 1074
+  },
+  {
+   "path": "LICENSES/rust-crates/cfg-if-1.0.4/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/cfg-if-1.0.4/LICENSE-MIT",
+   "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+   "bytes": 1057
+  },
+  {
+   "path": "LICENSES/rust-crates/color_quant-1.1.0/LICENSE",
+   "sha256": "592dc80f1a865d20d61a2006a2d29ce34a2bc28cd7e868ab300fdeed6da154ca",
+   "bytes": 1083
+  },
+  {
+   "path": "LICENSES/rust-crates/compiler_builtins-0.1.160/LICENSE.txt",
+   "sha256": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b",
+   "bytes": 15078
+  },
+  {
+   "path": "LICENSES/rust-crates/cssparser-0.37.0/LICENSE",
+   "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+   "bytes": 16726
+  },
+  {
+   "path": "LICENSES/rust-crates/cssparser-color-0.5.0/LICENSE",
+   "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+   "bytes": 16726
+  },
+  {
+   "path": "LICENSES/rust-crates/ctor-0.10.1/LICENSE-APACHE",
+   "sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
+   "bytes": 11324
+  },
+  {
+   "path": "LICENSES/rust-crates/ctor-0.10.1/LICENSE-MIT",
+   "sha256": "bccaa8b6c09f94e81f06696e179dbe058464bbdfbc823b6d49cada1d71e84ac3",
+   "bytes": 1022
+  },
+  {
+   "path": "LICENSES/rust-crates/dtoa-1.0.11/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-crates/dtoa-1.0.11/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-crates/dtoa-short-0.3.5/LICENSE",
+   "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+   "bytes": 16725
+  },
+  {
+   "path": "LICENSES/rust-crates/dtor-0.8.1/LICENSE-APACHE",
+   "sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
+   "bytes": 11324
+  },
+  {
+   "path": "LICENSES/rust-crates/dtor-0.8.1/LICENSE-MIT",
+   "sha256": "bccaa8b6c09f94e81f06696e179dbe058464bbdfbc823b6d49cada1d71e84ac3",
+   "bytes": 1022
+  },
+  {
+   "path": "LICENSES/rust-crates/fnv-1.0.7/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/fnv-1.0.7/LICENSE-MIT",
+   "sha256": "65fdb6c76cd61612070c066eec9ecdb30ee74fb27859d0d9af58b9f499fd0c3e",
+   "bytes": 1056
+  },
+  {
+   "path": "LICENSES/rust-crates/foldhash-0.2.0/LICENSE",
+   "sha256": "b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744",
+   "bytes": 856
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-0.3.32/LICENSE-APACHE",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "bytes": 10874
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-0.3.32/LICENSE-MIT",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "bytes": 1094
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-channel-0.3.32/LICENSE-APACHE",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "bytes": 10874
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-channel-0.3.32/LICENSE-MIT",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "bytes": 1094
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-core-0.3.32/LICENSE-APACHE",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "bytes": 10874
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-core-0.3.32/LICENSE-MIT",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "bytes": 1094
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-executor-0.3.32/LICENSE-APACHE",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "bytes": 10874
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-executor-0.3.32/LICENSE-MIT",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "bytes": 1094
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-io-0.3.32/LICENSE-APACHE",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "bytes": 10874
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-io-0.3.32/LICENSE-MIT",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "bytes": 1094
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-sink-0.3.32/LICENSE-APACHE",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "bytes": 10874
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-sink-0.3.32/LICENSE-MIT",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "bytes": 1094
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-task-0.3.32/LICENSE-APACHE",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "bytes": 10874
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-task-0.3.32/LICENSE-MIT",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "bytes": 1094
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-util-0.3.32/LICENSE-APACHE",
+   "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+   "bytes": 10874
+  },
+  {
+   "path": "LICENSES/rust-crates/futures-util-0.3.32/LICENSE-MIT",
+   "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+   "bytes": 1094
+  },
+  {
+   "path": "LICENSES/rust-crates/gif-0.14.2/LICENSE-APACHE",
+   "sha256": "769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb",
+   "bytes": 10846
+  },
+  {
+   "path": "LICENSES/rust-crates/gif-0.14.2/LICENSE-MIT",
+   "sha256": "77257f3d2181236b1aee78920238062ae64efe13c5d858b2db126e79c9e1b14f",
+   "bytes": 1071
+  },
+  {
+   "path": "LICENSES/rust-crates/hashbrown-0.16.1/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/hashbrown-0.16.1/LICENSE-MIT",
+   "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2",
+   "bytes": 1060
+  },
+  {
+   "path": "LICENSES/rust-crates/imagesize-0.14.0/LICENSE",
+   "sha256": "436637bd4909fde7e14c899e9ff2cdd440b5968df12d431f1651f11db19bc2ef",
+   "bytes": 1085
+  },
+  {
+   "path": "LICENSES/rust-crates/infer-0.19.0/LICENSE",
+   "sha256": "270b0d81891aa44c7e8726cf9432dade9556a01c848bacd2f3ef839c9c1a1859",
+   "bytes": 1062
+  },
+  {
+   "path": "LICENSES/rust-crates/itoa-1.0.18/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-crates/itoa-1.0.18/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-crates/libaom-sys-0.17.2+libaom.3.11.0/LICENSE",
+   "sha256": "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057",
+   "bytes": 1317
+  },
+  {
+   "path": "LICENSES/rust-crates/libavif-0.14.0/LICENSE",
+   "sha256": "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057",
+   "bytes": 1317
+  },
+  {
+   "path": "LICENSES/rust-crates/libavif-sys-0.17.0+libavif.1.0.4/LICENSE",
+   "sha256": "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057",
+   "bytes": 1317
+  },
+  {
+   "path": "LICENSES/rust-crates/libc-0.2.186/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-crates/libc-0.2.186/LICENSE-MIT",
+   "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+   "bytes": 1066
+  },
+  {
+   "path": "LICENSES/rust-crates/libloading-0.9.0/LICENSE",
+   "sha256": "b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f",
+   "bytes": 736
+  },
+  {
+   "path": "LICENSES/rust-crates/libmimalloc-sys2-0.1.54/LICENSE.txt",
+   "sha256": "a08554fab028af3af047e8588d32d019662c1b1bf07959a195a2f75fe340726b",
+   "bytes": 1055
+  },
+  {
+   "path": "LICENSES/rust-crates/memchr-2.8.0/COPYING",
+   "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+   "bytes": 126
+  },
+  {
+   "path": "LICENSES/rust-crates/memchr-2.8.0/LICENSE-MIT",
+   "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+   "bytes": 1081
+  },
+  {
+   "path": "LICENSES/rust-crates/memchr-2.8.0/UNLICENSE",
+   "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+   "bytes": 1211
+  },
+  {
+   "path": "LICENSES/rust-crates/mimalloc-safe-0.1.58/LICENSE.txt",
+   "sha256": "a08554fab028af3af047e8588d32d019662c1b1bf07959a195a2f75fe340726b",
+   "bytes": 1055
+  },
+  {
+   "path": "LICENSES/rust-crates/napi-3.8.5/LICENSE",
+   "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+   "bytes": 2138
+  },
+  {
+   "path": "LICENSES/rust-crates/napi-sys-3.2.1/LICENSE",
+   "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+   "bytes": 2138
+  },
+  {
+   "path": "LICENSES/rust-crates/nohash-hasher-0.2.0/LICENSE-APACHE",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "bytes": 11358
+  },
+  {
+   "path": "LICENSES/rust-crates/nohash-hasher-0.2.0/LICENSE-MIT",
+   "sha256": "ec353d4fecf7963b4c054384557e5dbc3c7a717997eb4a3815b315721a6aa75a",
+   "bytes": 1069
+  },
+  {
+   "path": "LICENSES/rust-crates/nom-8.0.0/LICENSE",
+   "sha256": "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0",
+   "bytes": 1065
+  },
+  {
+   "path": "LICENSES/rust-crates/num_cpus-1.17.0/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/num_cpus-1.17.0/LICENSE-MIT",
+   "sha256": "391a5396cec6230bfabd4ef4eb2350eb895bc5efce377a2218f5702ed020d3e3",
+   "bytes": 1063
+  },
+  {
+   "path": "LICENSES/rust-crates/outref-0.5.2/LICENSE",
+   "sha256": "a00511478c83ebb464ef19d840f061c7444adc4636bb561900e75c5808cfc6cc",
+   "bytes": 1062
+  },
+  {
+   "path": "LICENSES/rust-crates/phf-0.13.1/LICENSE",
+   "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38",
+   "bytes": 1099
+  },
+  {
+   "path": "LICENSES/rust-crates/phf_shared-0.13.1/LICENSE",
+   "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38",
+   "bytes": 1099
+  },
+  {
+   "path": "LICENSES/rust-crates/pin-project-lite-0.2.17/LICENSE-APACHE",
+   "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+   "bytes": 10174
+  },
+  {
+   "path": "LICENSES/rust-crates/pin-project-lite-0.2.17/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-crates/regex-1.12.3/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/regex-1.12.3/LICENSE-MIT",
+   "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+   "bytes": 1071
+  },
+  {
+   "path": "LICENSES/rust-crates/regex-automata-0.4.14/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/regex-automata-0.4.14/LICENSE-MIT",
+   "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+   "bytes": 1071
+  },
+  {
+   "path": "LICENSES/rust-crates/regex-syntax-0.8.10/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/regex-syntax-0.8.10/LICENSE-MIT",
+   "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+   "bytes": 1071
+  },
+  {
+   "path": "LICENSES/rust-crates/rgb-0.8.53/LICENSE",
+   "sha256": "457b464bc0fba8a3d67d2458569104f5611869f0c1563a1a12d9c51a0bca9261",
+   "bytes": 1063
+  },
+  {
+   "path": "LICENSES/rust-crates/rustc-demangle-0.1.26/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/rustc-demangle-0.1.26/LICENSE-MIT",
+   "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+   "bytes": 1057
+  },
+  {
+   "path": "LICENSES/rust-crates/rustc-hash-2.1.2/LICENSE-APACHE",
+   "sha256": "95bd3988beee069fa2848f648dab43cc6e0b2add2ad6bcb17360caf749802bcc",
+   "bytes": 9722
+  },
+  {
+   "path": "LICENSES/rust-crates/rustc-hash-2.1.2/LICENSE-MIT",
+   "sha256": "30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652",
+   "bytes": 1022
+  },
+  {
+   "path": "LICENSES/rust-crates/serde-1.0.228/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-crates/serde-1.0.228/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-crates/serde_core-1.0.228/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-crates/serde_core-1.0.228/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-crates/serde_json-1.0.149/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-crates/serde_json-1.0.149/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-crates/siphasher-1.0.2/COPYING",
+   "sha256": "c962ee4d1d05ddc138b202b2540219ebc57893fcf97b364852094a9a94ce1365",
+   "bytes": 281
+  },
+  {
+   "path": "LICENSES/rust-crates/siphasher-1.0.2/LICENSE-APACHE-2.0.from-apache.org.txt",
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "bytes": 11358
+  },
+  {
+   "path": "LICENSES/rust-crates/slab-0.4.12/LICENSE",
+   "sha256": "8ce0830173fdac609dfb4ea603fdc002c2f4af0dc9b1a005653f5da9cf534b18",
+   "bytes": 1055
+  },
+  {
+   "path": "LICENSES/rust-crates/smallvec-1.15.1/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/smallvec-1.15.1/LICENSE-MIT",
+   "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9",
+   "bytes": 1072
+  },
+  {
+   "path": "LICENSES/rust-crates/thiserror-2.0.18/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-crates/thiserror-2.0.18/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-crates/tokio-1.52.1/LICENSE",
+   "sha256": "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552",
+   "bytes": 1070
+  },
+  {
+   "path": "LICENSES/rust-crates/tokio-stream-0.1.18/LICENSE",
+   "sha256": "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552",
+   "bytes": 1070
+  },
+  {
+   "path": "LICENSES/rust-crates/uuid-1.23.1/LICENSE-APACHE",
+   "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+   "bytes": 10847
+  },
+  {
+   "path": "LICENSES/rust-crates/uuid-1.23.1/LICENSE-MIT",
+   "sha256": "436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d",
+   "bytes": 1157
+  },
+  {
+   "path": "LICENSES/rust-crates/vsimd-0.8.0/LICENSE",
+   "sha256": "71674605ec4c087fe9eb534e3e4f9e26eb2e4aabcd76a29fd156c6a844d44b3d",
+   "bytes": 1062
+  },
+  {
+   "path": "LICENSES/rust-crates/weezl-0.1.12/LICENSE-APACHE",
+   "sha256": "769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb",
+   "bytes": 10846
+  },
+  {
+   "path": "LICENSES/rust-crates/weezl-0.1.12/LICENSE-MIT",
+   "sha256": "573f5227db835cd30bbdd3aed3f82615f80119a4d5c82b4daf642dbfe2b6afde",
+   "bytes": 1080
+  },
+  {
+   "path": "LICENSES/rust-crates/windows-link-0.2.1/license-apache-2.0",
+   "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+   "bytes": 11351
+  },
+  {
+   "path": "LICENSES/rust-crates/windows-link-0.2.1/license-mit",
+   "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+   "bytes": 1141
+  },
+  {
+   "path": "LICENSES/rust-crates/zmij-1.0.21/LICENSE-MIT",
+   "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+   "bytes": 1023
+  },
+  {
+   "path": "LICENSES/rust-std/COPYRIGHT",
+   "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af",
+   "bytes": 1571
+  },
+  {
+   "path": "LICENSES/rust-std/LICENSE-APACHE",
+   "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+   "bytes": 9723
+  },
+  {
+   "path": "LICENSES/rust-std/LICENSE-MIT",
+   "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+   "bytes": 1068
+  },
+  {
+   "path": "LICENSE_POLICY.md",
+   "sha256": "618abc2b9e64af6554f46d6f6f8a764c685f286557a69a9d978426e96187c169",
+   "bytes": 3250
+  },
+  {
+   "path": "NOTICE",
+   "sha256": "69bd0f95107453dfdc57cf5e0a06ae0d4d4fb237c79e321bb50071b57342e76e",
+   "bytes": 1182
+  },
+  {
+   "path": "OPERATIONS.md",
+   "sha256": "16c169b868a7a228f92be149c47a342085dde8f4f334bdde4a043c95f8f1bdb0",
+   "bytes": 22837
+  },
+  {
+   "path": "PRIVACY.md",
+   "sha256": "8a47fe3b24bdde052a8c5ebaffbebe01ef9f354bc21b5a371c2c9772382567d5",
+   "bytes": 4205
+  },
+  {
+   "path": "PROJECTS.md",
+   "sha256": "2427cdf626207495fe4a3fe255b35ab0b042cd6763b6c3fd65f8b00d7066a6d8",
+   "bytes": 9260
+  },
+  {
+   "path": "README.md",
+   "sha256": "3340442ff6dd75934ddcd9a0443b7fcda03de67618205a3fec73323bb248ea9e",
+   "bytes": 8689
+  },
+  {
+   "path": "RELEASING.md",
+   "sha256": "1164d8fae42136ac5c4c7c83b5f0a918fe1a34864a07dabcfa4b7e2b13d4e349",
+   "bytes": 3389
+  },
+  {
+   "path": "SECURITY.md",
+   "sha256": "701da415983a4ca25c5b82626e13319a2cfcfe6807e0f4c62bc96e6bc76eab50",
+   "bytes": 11235
+  },
+  {
+   "path": "STORY-HANDOFF.md",
+   "sha256": "ffd4275e9858db92def84b3af1ac6fc60fcf7eede09aea8cad0952c25b42ce68",
+   "bytes": 4457
+  },
+  {
+   "path": "Start-Sandwich-Studio.cmd",
+   "sha256": "45e37d22d5dc7a4586203b67c5e47b1ef20c768666f22082b5cd3fa817c02945",
+   "bytes": 405
+  },
+  {
+   "path": "THIRD_PARTY_NOTICES.md",
+   "sha256": "4261a35494d7ebdbc2ac02173792ec54e7af909463e377cfbecca06f43807ae7",
+   "bytes": 22992
+  },
+  {
+   "path": "UPGRADE.md",
+   "sha256": "eb37d714399a5fb1d29d7e2cc5a6e7f1487b9793919c676d62247e7436f07f5b",
+   "bytes": 20154
+  },
+  {
+   "path": "WORKFLOW.md",
+   "sha256": "a7dd3bbb0d85b2dc97aaeb1a1e520a3692d1d8ecc1526abbbf1506c3742815d3",
+   "bytes": 5107
+  },
+  {
+   "path": "docs/CANON.md",
+   "sha256": "ac52b76db408abeb76ec729f93980e39c304baa732923163ed251f99da48291a",
+   "bytes": 3185
+  },
+  {
+   "path": "docs/CREATIVE-DEVELOPMENT.md",
+   "sha256": "8e0a1f0dd6a1d36379f92e2eef94574d79e465a2ef7e1d876e6d8a3a52336666",
+   "bytes": 14292
+  },
+  {
+   "path": "docs/CREATOR-TOOLS.md",
+   "sha256": "c9bc0c06d09237decd7295bf69cb3b872cdf800393c6a717209bbe07e7db1d05",
+   "bytes": 3625
+  },
+  {
+   "path": "docs/DOCUMENTS.md",
+   "sha256": "8a71b6e63fc931d39277f42486b6de6bb4feacfb473101fbe50670bbdd5f2726",
+   "bytes": 8630
+  },
+  {
+   "path": "docs/FINDING-REVIEW.md",
+   "sha256": "a86b79e56fdd5f21209ca1e6173cdf192d6806b42c2649e78464d74fe8fd5fb5",
+   "bytes": 4136
+  },
+  {
+   "path": "docs/HISTORY-STORE.md",
+   "sha256": "a094ba36d77d8a967e1983704e5bb879a0f17320e6dfe9c38ff9af46fb030600",
+   "bytes": 10668
+  },
+  {
+   "path": "docs/IMAGE-METHOD.md",
+   "sha256": "c0c29819cc772f3cc3041462abb4db3499b35c5160c2806477547b8010e8abd8",
+   "bytes": 11845
+  },
+  {
+   "path": "docs/IMPORT-CONTRACT.md",
+   "sha256": "7196f6af2e5b46acee982548bf77b96741537b3f29c24714d454bd0ce093adf9",
+   "bytes": 14987
+  },
+  {
+   "path": "docs/LETTERING-EDITING.md",
+   "sha256": "7b684f24f0fbce4a7f96a94bd7f9a8920f61bcb52f7fa2264119dcf43f14fcca",
+   "bytes": 4881
+  },
+  {
+   "path": "docs/MASTERS.md",
+   "sha256": "6995dd39d29f53a77475bf0dbc00966f408dadea7a2c06582d02d37663875a06",
+   "bytes": 6337
+  },
+  {
+   "path": "docs/PAGE-NUMBERING.md",
+   "sha256": "b15de05306eca33e843dec3b80d3b73bd36a53acac24c1b08b46410798ae3ace",
+   "bytes": 3010
+  },
+  {
+   "path": "docs/PAGE-PREPARATION.md",
+   "sha256": "c42497c274c1bbca5daf6e168e5dd7f431056eb11911a56688edd12b069dd24a",
+   "bytes": 10464
+  },
+  {
+   "path": "docs/PANEL-BORDERS.md",
+   "sha256": "0b1e7ef1d76520663a2e0ba681a77c36a0ca34b571af806ecfdc9a9209566c17",
+   "bytes": 4409
+  },
+  {
+   "path": "docs/PHASE_NOTES.md",
+   "sha256": "edd11fb1992bfd4e641a789623260cee0a405bf87a594bdfc87c205dbd2731d4",
+   "bytes": 16708
+  },
+  {
+   "path": "docs/PRODUCTION-STATE.md",
+   "sha256": "b76e966db44b923c20051c2ad1456b188089fd1c428b8bdb60b24cb03d219794",
+   "bytes": 3597
+  },
+  {
+   "path": "docs/PRODUCTION-WORK-ORDERS.md",
+   "sha256": "1da387b225795042a32c3ee3eeb5b4979daa48a25cbdf1d60e1f913d73fd6d5e",
+   "bytes": 6990
+  },
+  {
+   "path": "docs/RUNS.md",
+   "sha256": "314bef17d8f3e8bf071c0023897dd8666b9f69d1e82513e48681b564e6337419",
+   "bytes": 3657
+  },
+  {
+   "path": "docs/SUCCESSORS.md",
+   "sha256": "13698c009d41ce13bbfd238edb489e7b5fe7bf63336c0dc7211e765854c8e4f0",
+   "bytes": 6019
+  },
+  {
+   "path": "docs/WORKSPACE.md",
+   "sha256": "6e786785e89ddc2934d16ae9d95e7edb46d27ca934c5a73487dc18fc791488b7",
+   "bytes": 6433
+  },
+  {
+   "path": "examples/story-handoff-kettle-lighthouse/scenes/SC01.md",
+   "sha256": "b2bb6112ccaadd16679e00fa48decfc2cd6beef216c64764d1c2e707735b5e2d",
+   "bytes": 145
+  },
+  {
+   "path": "examples/story-handoff-kettle-lighthouse/scenes/SC02.md",
+   "sha256": "d6241ea20257a74b0c06fc6ac2aa951061903c1e7c5d94de8f72331c1b7f963f",
+   "bytes": 159
+  },
+  {
+   "path": "examples/story-handoff-kettle-lighthouse/story-handoff.json",
+   "sha256": "69c9890ae0454e4784a478a35649a8bcb5ab8542aa2575d007cb7652823e30f7",
+   "bytes": 1758
+  },
+  {
+   "path": "examples/story-handoff-kettle-lighthouse/synopsis.md",
+   "sha256": "628fca637d22f59cbbaf4445bbf1f353bbcd09460ee14de042a7d2656cca256d",
+   "bytes": 291
+  },
+  {
+   "path": "examples/story-handoff-kettle-lighthouse/visual-notes.md",
+   "sha256": "6df879a7abd6629333b404e52a62787b4d65adb5f45fded79fefc21feb7cb3a9",
+   "bytes": 110
+  },
+  {
+   "path": "examples/synthetic-connected-project/art/PAGE_001_ART.png",
+   "sha256": "29c35b0edecae08f485d7973960c332cc927f694df84053176f858f61d4aac85",
+   "bytes": 7857
+  },
+  {
+   "path": "examples/synthetic-connected-project/fonts/FONT_TEST_QUALIFICATION.json",
+   "sha256": "5948a023322a51401799cf619937916e8994c0c55526e29f59e93af6476be309",
+   "bytes": 281
+  },
+  {
+   "path": "examples/synthetic-connected-project/fonts/comic-neue/ComicNeue-Bold.ttf",
+   "sha256": "3e7e5fccfd7e0788f317b43312151c1bd5cf058c9697a8d83eac3939050bd61e",
+   "bytes": 55716
+  },
+  {
+   "path": "examples/synthetic-connected-project/fonts/comic-neue/ComicNeue-BoldItalic.ttf",
+   "sha256": "5c312c2a2fa64eee82f3b87fcfab8f3b12a5e59b043124401d322eb323cfbf16",
+   "bytes": 55928
+  },
+  {
+   "path": "examples/synthetic-connected-project/fonts/comic-neue/ComicNeue-Italic.ttf",
+   "sha256": "e06bfd1552f5c9464c5665733ffd69239b0593885dbb9e059688a5900f78cf98",
+   "bytes": 54392
+  },
+  {
+   "path": "examples/synthetic-connected-project/fonts/comic-neue/ComicNeue-Regular.ttf",
+   "sha256": "a0ee5a37c8b27c4db0700137d928598b1e23b0089e1546a8961909176b779360",
+   "bytes": 57248
+  },
+  {
+   "path": "examples/synthetic-connected-project/fonts/comic-neue/OFL.txt",
+   "sha256": "7c38a22e5878e60fe423360553e63dd7be23d29f1f60336034935dbfc96e8320",
+   "bytes": 4390
+  },
+  {
+   "path": "examples/synthetic-connected-project/fonts/comic-neue/PROVENANCE.json",
+   "sha256": "381684e1440987c86be6f566087ebb84c9185cce05c1a7a75be92288f880645d",
+   "bytes": 1445
+  },
+  {
+   "path": "examples/synthetic-connected-project/lettering/LETTERING_STYLE.json",
+   "sha256": "61ce5728063ff664a1d4e4dad543101d7896b300096bed5a6ab6ce326dba5e21",
+   "bytes": 136
+  },
+  {
+   "path": "examples/synthetic-connected-project/pages/PAGE_001/BOLD_FACE_QUALIFICATION.json",
+   "sha256": "0ab29f5346e61af6916c91a51d5d3a7661440d1ba7314f1d217f280e6c0e61d5",
+   "bytes": 4721
+  },
+  {
+   "path": "examples/synthetic-connected-project/pages/PAGE_001/DIALOGUE_BINDING.json",
+   "sha256": "bcdb1a49df402cfcaf3e98afe805327171ab52da115dce3fe6c6a71db053e3b8",
+   "bytes": 554
+  },
+  {
+   "path": "examples/synthetic-connected-project/pages/PAGE_001/FONT_SOURCE_BINDING.json",
+   "sha256": "ee7cba2675ba994e77ddc2a584cbdf6db616deab53a35101ad552f53c724bb3d",
+   "bytes": 269
+  },
+  {
+   "path": "examples/synthetic-connected-project/pages/PAGE_001/INITIAL_STATE.json",
+   "sha256": "6a270e01254bedfee2feab610b56e0d33b0d293bef7d88ff9b74cf291f637d34",
+   "bytes": 4969
+  },
+  {
+   "path": "examples/synthetic-connected-project/sandwich-project.json",
+   "sha256": "b41efb28776c9888232af77da84d9d1065a4670a614fc3aa67c1af07de3d1b92",
+   "bytes": 541
+  },
+  {
+   "path": "examples/synthetic-project/art/PAGE_001_ART.png",
+   "sha256": "29c35b0edecae08f485d7973960c332cc927f694df84053176f858f61d4aac85",
+   "bytes": 7857
+  },
+  {
+   "path": "examples/synthetic-project/fonts/FONT_TEST_QUALIFICATION.json",
+   "sha256": "bc5a2b0f27de27a4338f5ef787aef5ea242c82424cbd70120d9d6a4c71cc996c",
+   "bytes": 281
+  },
+  {
+   "path": "examples/synthetic-project/fonts/comic-neue/ComicNeue-Regular.ttf",
+   "sha256": "a0ee5a37c8b27c4db0700137d928598b1e23b0089e1546a8961909176b779360",
+   "bytes": 57248
+  },
+  {
+   "path": "examples/synthetic-project/fonts/comic-neue/OFL.txt",
+   "sha256": "7c38a22e5878e60fe423360553e63dd7be23d29f1f60336034935dbfc96e8320",
+   "bytes": 4390
+  },
+  {
+   "path": "examples/synthetic-project/fonts/comic-neue/PROVENANCE.json",
+   "sha256": "c6fc4182deb214451f1ec0e2ba288ec5ccc8e3ed8ffe3e3046adbc472b3a9bdc",
+   "bytes": 541
+  },
+  {
+   "path": "examples/synthetic-project/lettering/LETTERING_STYLE.json",
+   "sha256": "61ce5728063ff664a1d4e4dad543101d7896b300096bed5a6ab6ce326dba5e21",
+   "bytes": 136
+  },
+  {
+   "path": "examples/synthetic-project/pages/PAGE_001/DIALOGUE_BINDING.json",
+   "sha256": "c1defaf89995891850a3165442c64bf3573504ea23ef054e7a4796baccde02e3",
+   "bytes": 255
+  },
+  {
+   "path": "examples/synthetic-project/pages/PAGE_001/FONT_SOURCE_BINDING.json",
+   "sha256": "23c0148a7a2b1539ca49ea78b17e4565f16571d905515b813a29505a195a68e6",
+   "bytes": 269
+  },
+  {
+   "path": "examples/synthetic-project/pages/PAGE_001/INITIAL_STATE.json",
+   "sha256": "4fc9b9d3c270ade1903731f2e822fa9215740d06e2f967fe42a52c11f548258a",
+   "bytes": 3071
+  },
+  {
+   "path": "examples/synthetic-project/sandwich-project.json",
+   "sha256": "fce18cd4dbd197581eaf8cda82e4af6c46ac7ea46b4c94e4b2b38f6ff6c9454a",
+   "bytes": 529
+  },
+  {
+   "path": "package-lock.json",
+   "sha256": "ab23654f1cc24719116fed4722776a1c04d1a393ec51f3d50166205cb15b8ad2",
+   "bytes": 28284
+  },
+  {
+   "path": "package.json",
+   "sha256": "e25e71c21d8a66ad36d9f143eb0663f9afffef90da2151d3ffeadfda2de05daa",
+   "bytes": 360
+  },
+  {
+   "path": "requirements.txt",
+   "sha256": "d719a2e3f64793617ba82f4db60d78ada54a8b3ae97b4a03757a0cc9f52ebd3b",
+   "bytes": 15507
+  },
+  {
+   "path": "sandwich_lettering/__init__.py",
+   "sha256": "61a66a0a436078fc3fc099e9df669ebf0c632efaa2ec220f37ffcfabcc80d833",
+   "bytes": 1018
+  },
+  {
+   "path": "sandwich_lettering/__main__.py",
+   "sha256": "41698764d2afc67c8fa4e17243e6e9d5cbfee1b6bc3042eac3a7b798402c89c5",
+   "bytes": 85
+  },
+  {
+   "path": "sandwich_lettering/agent_ops.py",
+   "sha256": "1d63559c5a6ca6464466990c426ac76d780d377324aa157ba2961b9da1cfc798",
+   "bytes": 5010
+  },
+  {
+   "path": "sandwich_lettering/border_layer.py",
+   "sha256": "502d1cf84bf3c1e45b4ba0609338604142bb7ffee1692affd7327eacf36c43f5",
+   "bytes": 4602
+  },
+  {
+   "path": "sandwich_lettering/bounded_reflow.py",
+   "sha256": "43d9f53e7520065651a742145dc5c2e2c33b11145b21ead4ddf79b55770d65b2",
+   "bytes": 4701
+  },
+  {
+   "path": "sandwich_lettering/bubble_features.py",
+   "sha256": "c8e45df559af20689271c35892b5aa759306ad78b658a9977b78423e28cf4b42",
+   "bytes": 9319
+  },
+  {
+   "path": "sandwich_lettering/compact_balloon.py",
+   "sha256": "9bd1ffe8d8d46170360c0227eb76ef6eeeb45e97f060df72c93c77cf6f156815",
+   "bytes": 3196
+  },
+  {
+   "path": "sandwich_lettering/compact_envelope.py",
+   "sha256": "0117399b862a1b2731cd11a1f4cc37c56dc52fa96d6b28bdc97370eb40c5198d",
+   "bytes": 5151
+  },
+  {
+   "path": "sandwich_lettering/compact_layout.py",
+   "sha256": "3b946478bd201db15e044ffaeca78b01a89e9dba22c576e371c8579fa5bb86fb",
+   "bytes": 10246
+  },
+  {
+   "path": "sandwich_lettering/dialogue_extensions.py",
+   "sha256": "683db7456332da7be5077d816209028eb320f5e3ac40c8bb8dd43d5ca35a17da",
+   "bytes": 8594
+  },
+  {
+   "path": "sandwich_lettering/draft_store.py",
+   "sha256": "e671edfcc52327ddb62abe1a9deb998299b1abc503cc9c09d10a8d8b1f32e616",
+   "bytes": 13488
+  },
+  {
+   "path": "sandwich_lettering/editing.py",
+   "sha256": "f33e338d7cdc898fb58dde9b79d89041e74cce36e02c209d71ee05cbc4f18f7c",
+   "bytes": 13161
+  },
+  {
+   "path": "sandwich_lettering/engine.py",
+   "sha256": "6edb6069badcc55746edeb89713c9860e06470ca722237c5df6c407c7b06dd2b",
+   "bytes": 17830
+  },
+  {
+   "path": "sandwich_lettering/english.py",
+   "sha256": "388884f7f0c096b26c980a62982803e1c6cb43de0a5e924921378a8428320985",
+   "bytes": 3791
+  },
+  {
+   "path": "sandwich_lettering/export_store.py",
+   "sha256": "bb8b8e2520a0d7239204004347ad0bc3f81466a97b34ee27e43bdadee3fd6b02",
+   "bytes": 9490
+  },
+  {
+   "path": "sandwich_lettering/expressive.py",
+   "sha256": "9cb57af82800c01f220da9378622fac622bf8d390bc4c457a8c47f17b6109c41",
+   "bytes": 20253
+  },
+  {
+   "path": "sandwich_lettering/finding_review.py",
+   "sha256": "e4d151d5d16d98b9f8547372de1addc1f682c7becaa165f0828425225e25982d",
+   "bytes": 6638
+  },
+  {
+   "path": "sandwich_lettering/import_check.py",
+   "sha256": "6b4d1cff0a33f42e4ea7e875c34bb9bdc337a4a327cc7c4f3ce08a3c80007029",
+   "bytes": 2735
+  },
+  {
+   "path": "sandwich_lettering/inherited/__init__.py",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "bytes": 0
+  },
+  {
+   "path": "sandwich_lettering/inherited/body_contour.py",
+   "sha256": "2bc17e5047b37560f10e5840b2a707fb5fa845ffa42a058af25af2e1c3d141b4",
+   "bytes": 2914
+  },
+  {
+   "path": "sandwich_lettering/inherited/fit_worker.py",
+   "sha256": "f0baa76d7ca436675d09a6210de7a1dc954712ee4ae576fcc51390cb6a3710f9",
+   "bytes": 7352
+  },
+  {
+   "path": "sandwich_lettering/inherited/tail_b3.py",
+   "sha256": "434c3b6737b6c2ccbf7210149a4f2780d152d4668666e4bdb55dfb05d2af0726",
+   "bytes": 1652
+  },
+  {
+   "path": "sandwich_lettering/native.py",
+   "sha256": "6662f9c66e6215c800dda3c89266ef151bd715af043a7f24a38c0d4bd788599e",
+   "bytes": 3605
+  },
+  {
+   "path": "sandwich_lettering/panel_borders.py",
+   "sha256": "2a1cbcf38cf51523210c81e09f6a5a5ff1bfab42f493454c0a025e994c4f3217",
+   "bytes": 5618
+  },
+  {
+   "path": "sandwich_lettering/project.py",
+   "sha256": "53fff972eddc018b385c8b2c75355d2de681ff05183170e725bd4d0e3b7cb5a0",
+   "bytes": 3762
+  },
+  {
+   "path": "sandwich_lettering/qualify_faces.py",
+   "sha256": "c74409cf3a95304dce774edd856dd9e88a82a64e253d4cace0dd5803713208a7",
+   "bytes": 5227
+  },
+  {
+   "path": "sandwich_lettering/raster.cjs",
+   "sha256": "5a73dbae321b23c7938d976853d050e1cc199fd1a06e1221bb3d64a899c1841c",
+   "bytes": 2575
+  },
+  {
+   "path": "sandwich_lettering/raster_errors.py",
+   "sha256": "a78e5363dbef7d9d2a45a6ebaeb6d08046cf5e8b39c6294128f7c277090ffec3",
+   "bytes": 1048
+  },
+  {
+   "path": "sandwich_lettering/replace_art.py",
+   "sha256": "597f1db4f81892527f663a46adb7c65bd42414864765049eb7e330c565bdd454",
+   "bytes": 4894
+  },
+  {
+   "path": "sandwich_lettering/safe_files.py",
+   "sha256": "eb5d1589bd43ef27aeddc09cb2337b0070f884c9c3f1b87f2254fc3294672a1d",
+   "bytes": 7082
+  },
+  {
+   "path": "sandwich_lettering/server.py",
+   "sha256": "a30d72faa6f286e58ee8ff5eed313547ff3f102051777c537ca5557df6518f59",
+   "bytes": 36783
+  },
+  {
+   "path": "sandwich_lettering/union.cjs",
+   "sha256": "b24a2cca8fae6bb7dbc68002792f3e49998facc8414b21562c0c0d5b2330875c",
+   "bytes": 1437
+  },
+  {
+   "path": "sandwich_lettering/web/app.js",
+   "sha256": "4ae92387229714d4b7db7147a8c2c91db04b335471fa40a20f1863d6f3ec6ff9",
+   "bytes": 14138
+  },
+  {
+   "path": "sandwich_lettering/web/compact_ui.js",
+   "sha256": "ab2c6fc7e43438bbe2517dd59a7b21f66853eada3934ea9ea66b7f4cb6355100",
+   "bytes": 6203
+  },
+  {
+   "path": "sandwich_lettering/web/editing_ui.js",
+   "sha256": "ccc486f3b8918fef2f0bafc29d9e490c7b8b2c6ee640688226c835586b30fafa",
+   "bytes": 5723
+  },
+  {
+   "path": "sandwich_lettering/web/index.html",
+   "sha256": "fa9d3055c987c2ce165dc55399ca2523c819da8d08a0089f46e93033bf1ba679",
+   "bytes": 3012
+  },
+  {
+   "path": "sandwich_lettering/web/manual_editor.js",
+   "sha256": "a1ac84a5bed121a876332bbb3ca34f4665c6904e4c0242ab4436ff85e6207793",
+   "bytes": 9084
+  },
+  {
+   "path": "sandwich_lettering/web/panels_ui.js",
+   "sha256": "0ab2ce3b92eb52ee691c27fa8b6f8b963651333c978130b487658d76c81f2d9b",
+   "bytes": 1507
+  },
+  {
+   "path": "sandwich_lettering/wrap_search.py",
+   "sha256": "59b3fda7053dbfbcb721270acd452b77e7ac03a08d5f74de0d88f147290933e9",
+   "bytes": 3901
+  },
+  {
+   "path": "sandwich_studio/__init__.py",
+   "sha256": "a2de8f77795ca2fc0cfa23bbfbe3f8409d8a2264bb3a485007114798b4329aee",
+   "bytes": 77
+  },
+  {
+   "path": "sandwich_studio/__main__.py",
+   "sha256": "bc9375da005423819cb00a34c3520936998c78cbf8e44dced51ebc51dcfcc351",
+   "bytes": 85
+  },
+  {
+   "path": "sandwich_studio/actions.py",
+   "sha256": "3114b3dc91af48c70cd80d5359f371d3735625a6f496c02fd82dd17a4b3b744d",
+   "bytes": 82514
+  },
+  {
+   "path": "sandwich_studio/approvals.py",
+   "sha256": "d256d45def38a2b48eab5fef1c7cf9a5cfe12bb9130ae071b46aa3591c16613a",
+   "bytes": 42060
+  },
+  {
+   "path": "sandwich_studio/archive.py",
+   "sha256": "7b70cd0bc878313b487418a5c8ac84d84c85b2a82fd2c41459ff38ecfd65616c",
+   "bytes": 28277
+  },
+  {
+   "path": "sandwich_studio/artwork.py",
+   "sha256": "03264ff817e8fd4c9953002bf85ace16e6aaff10fba49c30ceab8ef862ca9b6e",
+   "bytes": 8482
+  },
+  {
+   "path": "sandwich_studio/authoring.py",
+   "sha256": "83bbe604f013cbd749e56b069124cbbc0254be77ff41f8c2bb4b5e9f8febfbf7",
+   "bytes": 26782
+  },
+  {
+   "path": "sandwich_studio/backup.py",
+   "sha256": "78a926714b7e79488e576dfaa74a05eaae061781ba1df0bf6f8d63c4e0a9cf8e",
+   "bytes": 40577
+  },
+  {
+   "path": "sandwich_studio/borders.py",
+   "sha256": "1b9466cf453c4f38169bc2a2e5d464922dc922e64bf670120a4cd6528724bc69",
+   "bytes": 16374
+  },
+  {
+   "path": "sandwich_studio/canon.py",
+   "sha256": "506d69abe363ec6df89c5220c1c6de87c865db419b7d9febb30b083c1ed37941",
+   "bytes": 9797
+  },
+  {
+   "path": "sandwich_studio/cli.py",
+   "sha256": "8027d30a72fdd321b4c33482fc34d85e7cf1c0f3a1a2a194dca9d06baf91bbf1",
+   "bytes": 21964
+  },
+  {
+   "path": "sandwich_studio/codex_task.py",
+   "sha256": "09a9c289e9daeba24b16d99cb63b859157d4786cb5ebc6d97c678fce238c5347",
+   "bytes": 7701
+  },
+  {
+   "path": "sandwich_studio/connection.py",
+   "sha256": "1db12dbb77b3d6750fb3f665ae1fe42b46534911c12c7fa60d8b23c56805d68c",
+   "bytes": 8701
+  },
+  {
+   "path": "sandwich_studio/consistency.py",
+   "sha256": "6fbe0f2664cee54fb2943e751c81606de8eac7eb9c8bff36c5f9dc4b8113ae38",
+   "bytes": 4371
+  },
+  {
+   "path": "sandwich_studio/creation.py",
+   "sha256": "72dda0b9ad79c5af9a4cb06f90e76b94272f1b082908b1b0194485de429f4681",
+   "bytes": 7262
+  },
+  {
+   "path": "sandwich_studio/creator.py",
+   "sha256": "313c63d17716d55206bc6bcd965bd275a5b0aea285f9f0c840c9c9a5f0f35c30",
+   "bytes": 16581
+  },
+  {
+   "path": "sandwich_studio/decisions.py",
+   "sha256": "190f4c350580f2d69bf708cfec0604cc940b6886663dc747fb8fd2fb538897d6",
+   "bytes": 29261
+  },
+  {
+   "path": "sandwich_studio/doctor.py",
+   "sha256": "749aeec6e5ecd093939323da504b5ea654e09391c713c635016225de99a7d688",
+   "bytes": 12057
+  },
+  {
+   "path": "sandwich_studio/documents.py",
+   "sha256": "7a44cfb0d838c6867965c58ee8d7dc89b91cba828dca78f7b9b70eb0797ea4db",
+   "bytes": 32073
+  },
+  {
+   "path": "sandwich_studio/feedback.py",
+   "sha256": "d7da3bfc6c7c88214088888a78cfe6d7c56112395212c925a261851ccb2650e4",
+   "bytes": 43750
+  },
+  {
+   "path": "sandwich_studio/handoff.py",
+   "sha256": "7b609440381cbd761355a5238f64e7a170289250b4baa08397563f715b15c397",
+   "bytes": 62731
+  },
+  {
+   "path": "sandwich_studio/history.py",
+   "sha256": "ec640202c6b5ed755a252ce27f06e27d3ab8cda6c3bebb9d517f52290c172d4d",
+   "bytes": 26986
+  },
+  {
+   "path": "sandwich_studio/import_contract.py",
+   "sha256": "f223dba77934385ff170efc98b1806fa789055018c6ec16f3683864e839b8cbc",
+   "bytes": 43463
+  },
+  {
+   "path": "sandwich_studio/launch.py",
+   "sha256": "12d0ca4c1e1d2eccfb37921cf3614344ac56c82b8c076fd200901c016860963c",
+   "bytes": 7610
+  },
+  {
+   "path": "sandwich_studio/layer1.py",
+   "sha256": "f234139fff57d0977ab0bdedaefb04c606f5a20b410ced0bad6d4baca79008e0",
+   "bytes": 5237
+  },
+  {
+   "path": "sandwich_studio/library.py",
+   "sha256": "6e6b230d2546da0052510f69d60bd86cfe91e48d6defe1985e2459d6704d8179",
+   "bytes": 12140
+  },
+  {
+   "path": "sandwich_studio/masters.py",
+   "sha256": "3e86579f9fb62e61b2beb1d5118cee84c1086ed55571030131fbf7365107244f",
+   "bytes": 8356
+  },
+  {
+   "path": "sandwich_studio/numbering.py",
+   "sha256": "160abd27a322268ea0e5105182fe2d8a55f2df7a27bcca771930bf7e34cc2423",
+   "bytes": 11782
+  },
+  {
+   "path": "sandwich_studio/preflight.py",
+   "sha256": "938f306014b1db7261648f3182566ee38882a5327e5dff43ca851765ee349e93",
+   "bytes": 11241
+  },
+  {
+   "path": "sandwich_studio/problems.py",
+   "sha256": "b6e2c1b088ff7d516931e699b5a86ee964b4c3a1d1d6d971dcf255f2bbc91921",
+   "bytes": 8125
+  },
+  {
+   "path": "sandwich_studio/production.py",
+   "sha256": "44017742c824d6182574b61e22bb700db9d4e9d9d344e6a351172d99a9198a36",
+   "bytes": 16160
+  },
+  {
+   "path": "sandwich_studio/project_init.py",
+   "sha256": "d731cd39c99c400ca4be082b1bfdc35895774442a24f61fba4516f8f77bba2a1",
+   "bytes": 24041
+  },
+  {
+   "path": "sandwich_studio/providers.py",
+   "sha256": "3629fea1e28377f98cfb4993f07af3c2c2317701821ee1e5e97755c25ff541c4",
+   "bytes": 3143
+  },
+  {
+   "path": "sandwich_studio/references.py",
+   "sha256": "371cd45771e80a5a529fac8d23a8fc3f730f17710d9640090cba94b0cc8d803e",
+   "bytes": 10711
+  },
+  {
+   "path": "sandwich_studio/review.py",
+   "sha256": "dd801f9d1a60402c2eab38f74a9e65d376aec0be5ed43b69e89991cacb1eee61",
+   "bytes": 11634
+  },
+  {
+   "path": "sandwich_studio/runs.py",
+   "sha256": "a368ca8ae1b2737d5ccd53c2b3f9ce268b9eaaec9711609d4364d762f4e15803",
+   "bytes": 16665
+  },
+  {
+   "path": "sandwich_studio/server.py",
+   "sha256": "a10fccd1f73b80c39eb6aebf2965d3eb5d2c4431ff37b0db9171f3d8b9e8330c",
+   "bytes": 65679
+  },
+  {
+   "path": "sandwich_studio/story.py",
+   "sha256": "7cc8e14a5cf2fd86f5966b35eca1e9dcea0bb75ff72f612d6704d130f7802b16",
+   "bytes": 23827
+  },
+  {
+   "path": "sandwich_studio/successors.py",
+   "sha256": "f557297ccff2401d190be8dc4838e5c64edf24414b28307c6a3f1df8ddcf7a1b",
+   "bytes": 20751
+  },
+  {
+   "path": "sandwich_studio/upgrade.py",
+   "sha256": "697d4465964cb5b01d64b1197c5409cab1053e8260c9f849712f68c5247badde",
+   "bytes": 52745
+  },
+  {
+   "path": "sandwich_studio/version.py",
+   "sha256": "024d1ae264f170fb8e24d1933c057992a0ba5ec5d6bf562995d1882b3209e6c6",
+   "bytes": 4788
+  },
+  {
+   "path": "sandwich_studio/web/studio.css",
+   "sha256": "10cc9590f72c521c592e993e1cf638c817bacda4d9bdf02ecbf890a9a1abbb8e",
+   "bytes": 22286
+  },
+  {
+   "path": "sandwich_studio/web/studio.html",
+   "sha256": "6a4a47c8a9c83f2c13e52ce13c992d82504edb9b6b4b8f1d7423488cf30dd175",
+   "bytes": 9092
+  },
+  {
+   "path": "sandwich_studio/web/studio.js",
+   "sha256": "87e686df78c8ac7ad83be3d101c9ed206fc26125c712015931b9da9d2445792e",
+   "bytes": 216729
+  },
+  {
+   "path": "sandwich_studio/web/welcome.html",
+   "sha256": "2060973084d45d4558aa273d05aa173fb3505aff8f0cacdca8d6077a7d701fa6",
+   "bytes": 794
+  },
+  {
+   "path": "sandwich_studio/web/welcome.js",
+   "sha256": "5e4f5f06dff8d479a940936c402b6fa5b0b96c0831ea7c95e727ab1253fad8db",
+   "bytes": 6503
+  },
+  {
+   "path": "sandwich_studio/welcome.py",
+   "sha256": "f345330aa5e2a15e1b5e8f08002176caea427a2d68da3bad2e69f58450d0c1fa",
+   "bytes": 12203
+  },
+  {
+   "path": "sandwich_studio/work_orders.py",
+   "sha256": "70be122aabb873ba668b5c9f59941aed5c94429deea3f008a5dfcbc7e5e0592f",
+   "bytes": 80126
+  },
+  {
+   "path": "sandwich_studio/workspace.py",
+   "sha256": "786f645ebcdfb7827b57565e7edbb9a7a38bb41d7352d1d340374c974a10279b",
+   "bytes": 24351
+  },
+  {
+   "path": "scripts/install-windows.ps1",
+   "sha256": "0a360d927b444c7aa0abce79067f3cf2141c656924cf0aa78cb2ff15dbd25b99",
+   "bytes": 3685
+  },
+  {
+   "path": "scripts/open-studio.ps1",
+   "sha256": "387f7cf65e451686c692ee28f1cf5e7eedfb5121cb03549f8388d3107a50a6b2",
+   "bytes": 2352
+  },
+  {
+   "path": "scripts/start-studio.ps1",
+   "sha256": "2d52cf665ae5aaaff31a6af1cdbeeee3f62b5177924974402038c94b4408ec11",
+   "bytes": 3926
+  },
+  {
+   "path": "scripts/studio.ps1",
+   "sha256": "3e75faa2041763fb1ef7f2cce81b2a6bad69c0275c30821477e837f6a7b5f3e2",
+   "bytes": 1522
+  },
+  {
+   "path": "tests/studio_runner.py",
+   "sha256": "a2d8d9e51aba18d406a6d82d178baac34e10445ef49038f020bbc2514ef5a5ef",
+   "bytes": 1202
+  },
+  {
+   "path": "tests/support.py",
+   "sha256": "96359b6e45300a67c4e173ac9f59c15f6e563563e876aaa3c33ded71fc6208c5",
+   "bytes": 3460
+  },
+  {
+   "path": "tests/test_agent_parity.py",
+   "sha256": "25f575f0a520cb77eff3017e41d35c2eb9f0e2e5ee66eb027e2e79a6caa75ea3",
+   "bytes": 69150
+  },
+  {
+   "path": "tests/test_approvals.py",
+   "sha256": "927c218d9d8e608377634697b2744301d9dce3c9d1f9b7814ff922743d954ca0",
+   "bytes": 24699
+  },
+  {
+   "path": "tests/test_border_work_orders.py",
+   "sha256": "3dde861a5a9a606902d0bb0f4c52aab8566f89fdb46ec5b73a48ce2dd4e836e4",
+   "bytes": 9131
+  },
+  {
+   "path": "tests/test_canon_checks.py",
+   "sha256": "f9451a51e312dbd801a140c6ad5388f56760bebe90edce015bec6d6914329628",
+   "bytes": 6858
+  },
+  {
+   "path": "tests/test_compat_features.py",
+   "sha256": "455510987268919fc872336424d3105730d241076ff0a5fae59e407297377062",
+   "bytes": 5032
+  },
+  {
+   "path": "tests/test_compositions.py",
+   "sha256": "3c956100fde874252e468e7f86ebc92dfe1fa22ada562ebd7cba7ad98ec21239",
+   "bytes": 8310
+  },
+  {
+   "path": "tests/test_connections_faces.py",
+   "sha256": "af5309a739cf88279c9d1a41d4fc4b6244ee55b6af60515ac52af55027e1584e",
+   "bytes": 12829
+  },
+  {
+   "path": "tests/test_creative_authority.py",
+   "sha256": "3cb3f15afc93b4231b6cd9d57e8d74561149282581c84ad9fae6b777adc11185",
+   "bytes": 4102
+  },
+  {
+   "path": "tests/test_creative_development.py",
+   "sha256": "013019880c44271c0fbb41b1eb9f33c454a59155a2d1e915f25a251ca857fef2",
+   "bytes": 27384
+  },
+  {
+   "path": "tests/test_creator_journey.py",
+   "sha256": "e51e5aa2db6ea6a829506d3b15782cdc54707052d2ba516a54298c1612e3a7f7",
+   "bytes": 45381
+  },
+  {
+   "path": "tests/test_creator_overview.py",
+   "sha256": "42282a5ce923bea2598ddd96471d8cef621a6f55dc070bc1ea894eeec9b14672",
+   "bytes": 5834
+  },
+  {
+   "path": "tests/test_creator_tools.py",
+   "sha256": "50e67fb1651639505610f17c8b7a5314127d6fd92bddb57962998de5589c54b1",
+   "bytes": 29324
+  },
+  {
+   "path": "tests/test_decision_inbox.py",
+   "sha256": "711b699b317b8be6b668ea118d180dc3db19aa9bc001b112cd33bfbb4df40446",
+   "bytes": 11628
+  },
+  {
+   "path": "tests/test_dialogue_extensions.py",
+   "sha256": "d94f03f0c625afd7a77fae2ef991e31977542981688c0e961d12e6d4403a7b24",
+   "bytes": 13345
+  },
+  {
+   "path": "tests/test_direct_creation.py",
+   "sha256": "ca1897d2552810ed5e809b5a07b40285435e83bdd4aedf88e0c8c9e0830f5e3f",
+   "bytes": 10562
+  },
+  {
+   "path": "tests/test_documents.py",
+   "sha256": "efa7d27a996abc471285a261eb5c59507e092fb17498c1070e774abe35d835c2",
+   "bytes": 28049
+  },
+  {
+   "path": "tests/test_english_gate.py",
+   "sha256": "f4f3fe81a4a11d0f357cbda26ac581f69a7b640faacb73430361d4674298083c",
+   "bytes": 8956
+  },
+  {
+   "path": "tests/test_english_only.py",
+   "sha256": "ad4679ea1605eb17daa334e9f50247be8c7746f6528eca7ed4c9cc4f654a2015",
+   "bytes": 4902
+  },
+  {
+   "path": "tests/test_feedback.py",
+   "sha256": "8fbf873a3407ffefd3d71fef868fefc9934bd653af8496b700d7c85b0faa39ab",
+   "bytes": 66145
+  },
+  {
+   "path": "tests/test_finding_review.py",
+   "sha256": "466dc5fcb42b206157d95572a589578bc772b52fe501b5ce82d558253134cf4d",
+   "bytes": 11273
+  },
+  {
+   "path": "tests/test_four_findings.py",
+   "sha256": "698baa8a82b8e7b79fd81036323047e7515128e0259d41db19e491e16f86dcc7",
+   "bytes": 53854
+  },
+  {
+   "path": "tests/test_history_store.py",
+   "sha256": "fffbe9a60ea002a28b17eb79e792ced3de1b3d320027555f4442ac31cd94168c",
+   "bytes": 33788
+  },
+  {
+   "path": "tests/test_http.py",
+   "sha256": "74e429c8f9041b0172644009fa15da8e1c322890feec9dccd98d828aff996cd1",
+   "bytes": 5592
+  },
+  {
+   "path": "tests/test_import_contract.py",
+   "sha256": "f9a9195cc93071dcc997323725dc6deac4791a0147e159680767d294f0ca8559",
+   "bytes": 47669
+  },
+  {
+   "path": "tests/test_independence.py",
+   "sha256": "60b251a1dcaae76a1467923e68c304653cf2f31fe06e6e2f6a34b897f7f58f69",
+   "bytes": 6519
+  },
+  {
+   "path": "tests/test_lettering_editing.py",
+   "sha256": "b3566d4d72edcc1243bc779c8a84c577b2d8e057e1f32b3d6c12df10fb7bf3f7",
+   "bytes": 9110
+  },
+  {
+   "path": "tests/test_lettering_time_limit.py",
+   "sha256": "d8d6fbfd984e347855d23ef21bf1a30fb1f7843a010076f0cc75bc55bc7c5e6c",
+   "bytes": 8517
+  },
+  {
+   "path": "tests/test_master_library.py",
+   "sha256": "2a0a91495c329b692b682c004ce93dc6c67466a9234031364b6f8ac97a09b629",
+   "bytes": 8738
+  },
+  {
+   "path": "tests/test_masters.py",
+   "sha256": "fd34534b974e5e16a411a28717f891d86b34d60f3eaf093df39d82414a3a84aa",
+   "bytes": 11020
+  },
+  {
+   "path": "tests/test_page_preparation.py",
+   "sha256": "9da25f5835b4a83d22e99938ff34d00391afcf7009297cd7da31077006f2890d",
+   "bytes": 15862
+  },
+  {
+   "path": "tests/test_pages_workspace.py",
+   "sha256": "f9d9a4cad59bc8f66dc62fdbf46eeea7bae0af0fd8bec1dcef498e42004881ea",
+   "bytes": 5060
+  },
+  {
+   "path": "tests/test_panel_borders.py",
+   "sha256": "04367e6f0bcb0e584da49f6de36c6a3682b69fbccc7d3174cf92623cde6a0eb6",
+   "bytes": 9839
+  },
+  {
+   "path": "tests/test_production_core.py",
+   "sha256": "307852dee832762f723ca175dfc7aca37f6c88037edcab2b29442da39e29075a",
+   "bytes": 14985
+  },
+  {
+   "path": "tests/test_production_work_orders.py",
+   "sha256": "4a04fd74d9964596b32db76df0caafedda8ab5cdc049586468787d3c3b2b4acb",
+   "bytes": 8280
+  },
+  {
+   "path": "tests/test_providers.py",
+   "sha256": "d75686c305e876b85e056d505a60b3fcde314e7107cf9f857ea674af445f5fe9",
+   "bytes": 6443
+  },
+  {
+   "path": "tests/test_reference_method.py",
+   "sha256": "10420c620ffbc8666db558e77a969b96735456c8a5df299e54c64480f0429d4f",
+   "bytes": 8554
+  },
+  {
+   "path": "tests/test_region_proposals.py",
+   "sha256": "9359a8a00864e87168cee2b8fd29da7f040b76668151ceca9a9b6044b62ae863",
+   "bytes": 7239
+  },
+  {
+   "path": "tests/test_reliability.py",
+   "sha256": "e1db088edeb3e6a597297e4e9e566d81d7667e48f49e7986a227764e3ebc773f",
+   "bytes": 35969
+  },
+  {
+   "path": "tests/test_render.py",
+   "sha256": "68128fe8c9215f34aad2f8f96e4be8e1f8412ce4021c9be3cbb7242192e7c81e",
+   "bytes": 2808
+  },
+  {
+   "path": "tests/test_review_fixes.py",
+   "sha256": "db1621c3d77b1c128a5dc6650fc33f8b3b42d9ffc04c9f46898a057d396ca0d6",
+   "bytes": 8856
+  },
+  {
+   "path": "tests/test_runs.py",
+   "sha256": "35748d5077380e337e2696a42c9015e0b2ba1fedbef9b43ac76b8c6bf66f0c5c",
+   "bytes": 10322
+  },
+  {
+   "path": "tests/test_stabilization.py",
+   "sha256": "45320b09bf8a660fdf9fbef5fa7cdbd63dffcec5bd43f4c779d953f28350e53c",
+   "bytes": 44175
+  },
+  {
+   "path": "tests/test_start_and_docs.py",
+   "sha256": "9ed4d4130d0ba93994632e64af3ce61a760f6a95ed9bba5f03f475beca4fd9dc",
+   "bytes": 8020
+  },
+  {
+   "path": "tests/test_story_projects.py",
+   "sha256": "d1015e522c433640cd4da8a2c7ca4819e4b6a671bb0f0356ce37dea6c077342b",
+   "bytes": 19803
+  },
+  {
+   "path": "tests/test_studio.py",
+   "sha256": "7edb4f50b3dc4bebe01458f4d2494279bd4fe3fe6e57e2950b18f6803cded664",
+   "bytes": 18637
+  },
+  {
+   "path": "tests/test_studio_follows.py",
+   "sha256": "629abbf6dfbca8475fef04e8413b9e4ee9c749336ede4bb6e93569b40889c1ad",
+   "bytes": 4787
+  },
+  {
+   "path": "tests/test_successors.py",
+   "sha256": "300bd342cf58bf5ff26e51c38276d1fbdbe1277cc44a38032efb8861bc089f82",
+   "bytes": 11887
+  },
+  {
+   "path": "tests/test_tail_body_controls.py",
+   "sha256": "28f4bf35e5ed625b52951a046c150c692d0313f9864400f1f9b7c424dea0ba29",
+   "bytes": 14775
+  },
+  {
+   "path": "tests/test_third_party_inventory.py",
+   "sha256": "c2ee35df5277b35986b6e5a853dd6c3932b4f53b4aca662e5e9c0fa59f79d608",
+   "bytes": 7543
+  },
+  {
+   "path": "tests/test_unit.py",
+   "sha256": "ac5de887751d4767736f6e7f37a085f1e7a657b056e26604c2d34fdebfbf1ca9",
+   "bytes": 2827
+  },
+  {
+   "path": "tests/test_upgrade.py",
+   "sha256": "beee819852d9458f64f6329f4113326e537d6b686911ec1d5c924bd683c4dd90",
+   "bytes": 20889
+  },
+  {
+   "path": "tests/test_wo25_backup.py",
+   "sha256": "77b72d45961e45798f80cda505124c3355806d6d9c383b8fad2f3d56c24934ee",
+   "bytes": 36133
+  },
+  {
+   "path": "tests/test_wo25_handoff.py",
+   "sha256": "4c086a03b7997eb1c75b20ff0c5a4237bd171f2f84764ffaf5138fe90af464de",
+   "bytes": 31171
+  },
+  {
+   "path": "tests/test_wo25_studio.py",
+   "sha256": "b8979f0c67c84e2f1a4ad41145b44385483f43823456c6d5017fce9fdafa92f4",
+   "bytes": 19559
+  },
+  {
+   "path": "tests/test_work_orders.py",
+   "sha256": "47e69de69e305c4d2a1d2be61305bc208b5be0b2708c6ae0e0d18aecfb2005b9",
+   "bytes": 10128
+  },
+  {
+   "path": "tests/test_workspace_shell.py",
+   "sha256": "cd71984b4823dfebc66b39087a8ecc32b8300f2987e937a793866d56648228d8",
+   "bytes": 5453
+  },
+  {
+   "path": "tests/wo25_fixture.py",
+   "sha256": "868f095e53870b8eec242874566d8b1f2ad8b7fb1c3256514bdf63829d08dc15",
+   "bytes": 4586
+  },
+  {
+   "path": "tests/word_fingerprints.json",
+   "sha256": "08e762bed35323537c1f8e2821270a84d00170ca66a8d89f07b7c4f6f5d2360b",
+   "bytes": 11042
+  },
+  {
+   "path": "third_party/INVENTORY.json",
+   "sha256": "9b2bf4b3dcfad80b30d3f8ca4b75f316a0f6987c67154cd2810d167d3379503a",
+   "bytes": 118501
+  },
+  {
+   "path": "third_party/canvas-0.1.100.RECONSTRUCTED.Cargo.lock",
+   "sha256": "462f5f82ae0ad1fa0dd9477897e5f61bc3230ad8a95195547737e16ff5cae5f5",
+   "bytes": 22025
+  },
+  {
+   "path": "tools/make_synthetic_connected_project.py",
+   "sha256": "f4cee0400c763266a319083c6246fda1346824e099f0ae80ce3328ddbaa54a4a",
+   "bytes": 6150
+  },
+  {
+   "path": "tools/make_synthetic_project.py",
+   "sha256": "f74277fdcb38262bcb0ae11cd5e3921e13e1708a29ed4b7fab3432cf21b5fcfb",
+   "bytes": 7707
+  }
+ ]
+}
