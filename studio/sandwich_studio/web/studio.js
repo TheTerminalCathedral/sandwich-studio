@@ -60,12 +60,36 @@ const words = s => STATE_WORDS[s] || s;
 const short = h => h ? h.slice(0, 12) + '…' : '—';
 let current = null, editorUrl = null, looking = null, closed = false;
 
-function show(view) {
-  for (const v of ['start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions']) $('#view-' + v).hidden = v !== view;
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'production') production(); if (view === 'reader') reader(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
+// ---- The workspace shell: destinations in the rail, where you are in the top bar ----
+// Views without their own destination belong to one: the review views to Pages, the AI steps to the AI workspace, the backup to Settings.
+const HOME = {review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
+const PLACE = {overview: 'Overview', decisions: 'Inbox', story: 'Story', masters: 'Visuals', pages: 'Pages', production: 'Production', documents: 'Library', history: 'Archive', ai: 'AI workspace', orders: 'Work orders', reader: 'Reader', settings: 'Settings', start: 'Guide',
+  review: 'Saved revision', look: 'Review', connect: 'Connect Codex', layer1: 'Start Layer 1', chats: 'New AI chats', backup: 'Backup'};
+const PARENT = {production: 'pages', orders: 'ai', review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
+let viewNow = null;
+function show(view, focus) {
+  for (const v of ['overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings']) $('#view-' + v).hidden = v !== view;
+  const dest = HOME[view] || view; viewNow = view;
+  document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.view === dest || b.dataset.view === view; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const parent = PARENT[view];
+  $('#crumbs').replaceChildren(...(parent ? [el('span', {}, PLACE[parent]), el('span', {'aria-hidden': 'true'}, '/')] : []), el('b', {}, PLACE[view] || view));
+  document.title = `${PLACE[view] || view} · ${$('#project').textContent}`;
+  if (focus) { $('#main').scrollTop = 0; $('#main').focus({preventScroll: true}); }
+  if (view === 'overview') overview(); if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'production') production(); if (view === 'reader') reader(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view !== 'look') looking = null;
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view, true));
+document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => show(b.dataset.goto, true));
+// Alt + the number shown in the Guide goes to a destination, from anywhere outside a text field.
+addEventListener('keydown', ev => { if (!ev.altKey || ev.ctrlKey || ev.metaKey || !/^[0-9]$/.test(ev.key)) return; const b = document.querySelector(`nav button[data-key="${ev.key}"]`); if (b && !$('.rail').hidden) { ev.preventDefault(); show(b.dataset.view, true); } });
+// ---- Theme: dark by default, light on request; the choice stays in this browser ----
+function theme(t) {
+  t = t === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('sandwich-theme', t); } catch (e) { /* the choice lasts for this tab only */ }
+  $('#theme-toggle').setAttribute('aria-label', t === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme');
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === t ? 'true' : 'false'));
+}
+$('#theme-toggle').onclick = () => theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+document.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => theme(b.dataset.themeSet));
+theme(document.documentElement.dataset.theme);
 $('#connect-codex').onclick = () => connect();
 $('#start-layer1').onclick = () => layer1();
 $('#new-ai-chats').onclick = () => newChats();
@@ -94,13 +118,14 @@ setInterval(async () => { if (closed) return; try { editorStatus(await get('/api
 async function closeStudio() {
   try { await post('/human/close-studio', {}); closed = true; $('#editor-status').textContent = 'Closing… What is being saved is finished first. If a decision window is open, answer it.';
     for (;;) { try { const r = await fetch('/api/health', {cache: 'no-store'}); if (!r.ok) break; await new Promise(d => setTimeout(d, 400)); } catch (e) { break; } }
-    document.querySelector('main').replaceChildren(el('section', {class: 'card', id: 'studio-closed', role: 'status'}, el('h2', {}, 'Sandwich Studio is closed'), el('p', {}, 'Your work is saved. You can close this tab. To continue later, double-click Start-Sandwich-Studio.cmd.'))); document.querySelector('header').hidden = true; $('#waiting').hidden = true; }
+    document.querySelector('main').replaceChildren(el('section', {class: 'card', id: 'studio-closed', role: 'status'}, el('h2', {}, 'Sandwich Studio is closed'), el('p', {}, 'Your work is saved. You can close this tab. To continue later, double-click Start-Sandwich-Studio.cmd.'))); document.querySelector('header').hidden = true; $('.rail').hidden = true; $('#waiting').hidden = true; }
   catch (e) { tell($('#editor-status'), e, 'Not closed: '); }
 }
 
 async function project() {
   const p = await get('/api/project');
-  $('#project').textContent = p.display_name; $('#project').title = `${p.project_id} · Sandwich Studio`; document.title = `${p.display_name} · Sandwich Studio`;
+  $('#project').textContent = p.display_name; $('#project').title = `${p.project_id} · Sandwich Studio`; document.title = `${viewNow ? (PLACE[viewNow] || viewNow) + ' · ' : ''}${p.display_name}`;
+  $('#project-mark').textContent = (p.display_name.match(/[\p{L}\p{N}]/gu) || ['S']).slice(0, 1).join('').toUpperCase();
   const rec = Object.fromEntries((p.recorded_pages || []).map(r => [r.lettering_page || r.id, r]));
   projectTail = !p.provider ? '' : ` · project records via ${p.provider.name} (${p.provider.decisions_writable ? 'writable' : 'read-only'})`;
   titles = Object.fromEntries(p.pages.map(x => [x.id, x.title])); editorStatus(p.editor);
@@ -491,7 +516,7 @@ async function masters() {
           a.role ? (box => el('div', {class: 'row'}, box, ...[['Approve', 'APPROVE'], ['Select', 'SELECT'], ['Reject', 'REJECT'], ['Fits the style', 'STYLE_COMPATIBLE'], ['Does not fit', 'STYLE_INCOMPATIBLE']].map(([t, r]) => el('button', {class: 'ruling-' + r.toLowerCase(), onclick: ask(x, a, r, box)}, t))))(el('input', {class: 'ruling-reason', size: 18, maxlength: 200, placeholder: 'reason (optional)'})) : '')))))));
 }
 
-project().then(p => { if (fromLink()) return; if (p.pages.length) page(p.pages[0].id); else show('start'); }).catch(e => { $('#page-detail').textContent = 'Cannot load project: ' + e.message; });
+project().then(p => { if (fromLink()) return; show('overview'); if (p.pages.length) page(p.pages[0].id).catch(() => {}); }).catch(e => { $('#page-detail').textContent = 'Cannot load project: ' + e.message; });
 
 // ---- versioned story sources ------------------------------------------------------------------------------
 function storyBody(m, src) {
@@ -702,6 +727,61 @@ async function pageHistory(id, box) {
   } catch (e) { box.replaceChildren(el('p', {class: 'bad'}, 'The history cannot be read: ' + e.message)); }
 }
 
+// ---- Overview: where this comic stands and what to do next (read only; every part can fail on its own) ----
+let overviewTurn = 0;
+const STATE_CLASS = {FINAL: 'final', FINAL_APPOINTED: 'final', SELECTED: 'approved', HUMAN_REVIEW_APPROVED: 'approved', WORKING: 'draft', PAGE_NOT_READABLE: 'problem', DECISION_DATA_ERROR: 'problem'};
+const isFinal = s => s === 'FINAL' || s === 'FINAL_APPOINTED', isApproved = s => s === 'SELECTED' || s === 'HUMAN_REVIEW_APPROVED';
+function openPage(id) { show('pages', true); page(id).catch(e => { $('#page-detail').textContent = 'Cannot show this page: ' + e.message; }); }
+async function overview() {
+  const turn = ++overviewTurn, box = $('#view-overview');
+  const soft = p => get(p).catch(e => ({failed: e}));
+  const [p, ds, sd, rd, ed] = await Promise.all([soft('/api/project'), soft('/api/decisions'), soft('/api/story/dashboard'), soft('/api/reader'), soft('/api/editor')]);
+  if (turn !== overviewTurn) return;  // a newer look replaced this one
+  if (p.failed) { box.replaceChildren(el('h2', {}, 'Overview'), el('p', {class: 'bad', role: 'alert'}, 'This comic cannot be read right now: ' + p.failed.message)); return; }
+  const pages = p.pages || [], open = Array.isArray(ds) ? ds.filter(d => d.state === 'OPEN') : [], images = Object.fromEntries(((rd && rd.pages) || []).map(r => [r.page, r]));
+  const story = sd && !sd.failed ? sd : null;
+  const thumb = (id, title) => { const r = images[id]; return el('div', {class: 'ov-thumb'}, r && r.image ? el('img', {src: r.image, alt: `Page ${title}`, loading: 'lazy'}) : 'No picture yet'); };
+  const stateOf = pg => el('span', {class: 'st ' + (STATE_CLASS[pg.review_state] || ''), 'data-state': pg.review_state}, pg.problem ? 'Cannot be read' : words(pg.review_state));
+  const head = el('div', {class: 'ov-head'}, el('div', {}, el('div', {class: 'ov-label'}, 'Your comic'), el('h2', {id: 'overview-title'}, p.display_name),
+      el('div', {class: 'muted', id: 'overview-summary'}, [pages.length === 1 ? '1 page' : `${pages.length} pages`, story && story.story ? `story ${story.story.title} · ${story.story.version_id}` : 'no story appointed yet', story ? `${story.scenes.length} scene${story.scenes.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '))),
+    el('div', {class: 'actions row'}, pages.length ? el('button', {id: 'overview-read', onclick: () => show('reader', true)}, 'Read the comic') : ''));
+  if (!pages.length) {
+    const start = (id, title, text, view) => el('button', {class: 'ov-start', id, onclick: () => show(view, true)}, el('b', {}, title), el('span', {class: 'muted'}, text));
+    box.replaceChildren(head, el('p', {class: 'lead'}, 'Nothing here yet. Start wherever you like: there is no required order.'),
+      el('div', {class: 'ov-starts', id: 'overview-starts'}, start('ov-start-story', 'Story', 'Ideas, scenes and the story your pages follow.', 'story'), start('ov-start-visuals', 'Visuals', 'Characters, places and reference pictures.', 'masters'),
+        start('ov-start-pages', 'Pages', 'The pages of the book, from artwork to lettering.', 'pages'), start('ov-start-ai', 'AI workspace', 'Optional help from Codex and a Layer 1 chat.', 'ai'), start('ov-start-guide', 'Guide', 'How the Studio works and this comic’s checklist.', 'start')),
+      el('p', {class: 'muted'}, 'In this version some steps, such as adding pages and characters, are still done by Codex. You make every decision here.'));
+    return;
+  }
+  const editing = ed && !ed.failed && ed.page && pages.find(x => x.id === ed.page);
+  const next = editing || pages.find(x => !x.problem && !isFinal(x.review_state) && !isApproved(x.review_state)) || pages[0];
+  const waitingHere = open.find(d => d.request.kind === 'PAGE_SELECT' && d.request.facts.page === next.id);
+  const fact = (id, n, label, view) => el('button', {class: 'ov-fact', id, onclick: () => show(view, true)}, el('b', {}, String(n)), el('span', {}, label));
+  const cont = el('section', {class: 'card ov-continue', 'aria-labelledby': 'overview-next'},
+    el('button', {class: 'ov-page', onclick: () => openPage(next.id), 'aria-label': `Open ${next.title}`}, thumb(next.id, next.title)),
+    el('div', {}, el('div', {class: 'ov-label'}, editing ? 'Open in the lettering editor' : 'Continue'), el('h3', {id: 'overview-next', style: 'font-size:22px;margin:4px 0 8px'}, `${next.order}. ${next.title}`),
+      el('p', {class: 'muted'}, stateOf(next), next.decisions && next.decisions.newer_working_version ? ' · a newer draft is waiting' : ''),
+      el('div', {class: 'row'}, waitingHere ? el('button', {class: 'primary', id: 'overview-look', onclick: () => look(next.id)}, 'Look at it') : '',
+        el('button', {class: waitingHere ? '' : 'primary', id: 'overview-open', onclick: () => openPage(next.id)}, 'Open the page'),
+        el('button', {id: 'overview-letter', onclick: () => openEditor(next.id)}, editing ? 'Go to the lettering editor' : 'Open in lettering editor')),
+      el('div', {class: 'ov-facts'}, fact('overview-final', pages.filter(x => isFinal(x.review_state)).length + ' / ' + pages.length, 'pages final', 'pages'),
+        fact('overview-approved', pages.filter(x => isApproved(x.review_state)).length, 'approved', 'pages'),
+        fact('overview-waiting', open.length, open.length === 1 ? 'decision waiting for you' : 'decisions waiting for you', 'decisions'),
+        story ? fact('overview-ideas', story.ideas.length, story.ideas.length === 1 ? 'working idea' : 'working ideas', 'story') : '')));
+  const book = el('section', {class: 'ov-section', 'aria-labelledby': 'overview-book'}, el('div', {class: 'ov-section-title'}, el('h3', {id: 'overview-book'}, 'The book'), el('span', {class: 'muted'}, `${pages.length} pages`), el('button', {class: 'ghost more-link', onclick: () => show('pages', true)}, 'All pages')),
+    el('div', {class: 'ov-book', id: 'overview-pages'}, ...pages.map(pg => el('button', {class: 'ov-page', 'data-page': pg.id, onclick: () => openPage(pg.id), 'aria-label': `${pg.order}. ${pg.title}, ${pg.problem ? 'cannot be read' : words(pg.review_state)}`},
+      thumb(pg.id, pg.title), el('span', {class: 'ov-name'}, `${pg.order}. ${pg.title}`), stateOf(pg)))));
+  const needs = el('section', {'aria-labelledby': 'overview-needs'}, el('div', {class: 'ov-section-title'}, el('h3', {id: 'overview-needs'}, 'Needs you'), el('button', {class: 'ghost more-link', onclick: () => show('decisions', true)}, 'Open the Inbox')),
+    Array.isArray(ds) ? (open.length ? el('ul', {class: 'ov-list', id: 'overview-decisions'}, ...open.slice(0, 6).map(d => el('li', {}, el('span', {class: 'grow'}, d.request.kind === 'PAGE_SELECT' ? `“${titles[d.request.facts.page] || d.request.facts.page}” is ready for your review` : `Do you want to ${d.request.question}?`),
+      el('button', {onclick: () => d.request.kind === 'PAGE_SELECT' ? look(d.request.facts.page) : show('decisions', true)}, d.request.kind === 'PAGE_SELECT' ? 'Look at it' : 'Open'))), open.length > 6 ? el('li', {class: 'muted'}, `and ${open.length - 6} more in the Inbox`) : '')
+      : el('p', {class: 'muted', id: 'overview-no-decisions'}, 'Nothing is waiting for you.')) : el('p', {class: 'bad'}, 'The decisions cannot be read right now: ' + ds.failed.message));
+  const storyBox = el('section', {'aria-labelledby': 'overview-story'}, el('div', {class: 'ov-section-title'}, el('h3', {id: 'overview-story'}, 'Story'), el('button', {class: 'ghost more-link', onclick: () => show('story', true)}, 'Open Story')),
+    story ? el('ul', {class: 'ov-list'}, el('li', {}, el('span', {class: 'grow'}, story.story ? `${story.story.title}` : 'No story is appointed yet.'), story.story ? el('span', {class: 'mono'}, story.story.version_id) : ''),
+      el('li', {}, el('span', {class: 'grow'}, 'Scenes'), el('span', {}, String(story.scenes.length))), el('li', {}, el('span', {class: 'grow'}, 'Working ideas'), el('span', {}, String(story.ideas.length))))
+      : el('p', {class: 'bad'}, 'The story cannot be read right now: ' + sd.failed.message));
+  box.replaceChildren(head, cont, book, el('div', {class: 'ov-grid ov-section'}, needs, storyBox));
+}
+
 // ---- Start: what the Studio is, how it works, where this project stands (read only; never blocks other views) ----
 async function start() {
   const s = await get('/api/start'); const doc = (n, label) => el('a', {href: '/docs/' + n, target: '_blank', rel: 'noopener', 'data-doc': n}, label || n);
@@ -728,7 +808,7 @@ async function start() {
 }
 
 // ---- Decisions an agent asked for: nothing is decided until you confirm it here ----------------------------
-function badge(list) { const open = list.filter(d => d.state === 'OPEN'), n = open.length; $('#nav-decisions').textContent = n ? `Decisions (${n})` : 'Decisions';
+function badge(list) { const open = list.filter(d => d.state === 'OPEN'), n = open.length, c = $('#inbox-count'); c.textContent = n || ''; c.hidden = !n; $('#nav-decisions').setAttribute('aria-label', n ? `Inbox, ${n} waiting` : 'Inbox');
   const p = open.filter(d => d.request.kind === 'PAGE_SELECT').pop(), w = $('#waiting'); if (!p || looking) { w.hidden = true; return; } if (w.dataset.request !== p.request.id) { w.dataset.request = p.request.id; w.replaceChildren(`A page is ready for you to look at: ${titles[p.request.facts.page] || p.request.facts.page}. `, el('button', {id: 'waiting-look', class: 'primary', onclick: () => look(p.request.facts.page)}, 'Look at it')); } w.hidden = false; }
 function linked() { const m = /^#decision=(DR-[0-9]{4}-[0-9A-F]{8})$/.exec(location.hash); return m && m[1]; }
 function fromLink() { const m = /^#page=([A-Z0-9_]+)$/.exec(location.hash); if (m) { history.replaceState(null, '', location.pathname); show('pages'); page(m[1]).catch(e => { $('#page-detail').textContent = 'Cannot show this page: ' + e.message; project(); }); return true; } if (!linked()) return false; openLinked(); return true; }
