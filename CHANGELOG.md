@@ -1,17 +1,17 @@
 # Changelog and status
 
-Sandwich Studio **`0.6.0-beta.3`** is published as a public GitHub pre-release; `0.6.0-beta.2`, `0.6.0-beta.1`,
+Sandwich Studio **`0.7.0-beta.1`** is published as a public GitHub pre-release; `0.6.0-beta.3`, `0.6.0-beta.2`, `0.6.0-beta.1`,
 `0.5.0-beta.3`, `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
 candidates/pre-releases kept for historical provenance.
 
-## 0.7.0-beta.1 — The Creative Workspace Update (release candidate, not published)
+## 0.7.0-beta.1 — The Creative Workspace Update (public pre-release)
 
 A redesigned Studio: a creative workspace in which every step of making a comic can be done by you, without an
 assistant, and AI help stays optional. Where everything is: `studio/docs/WORKSPACE.md`. The comic format is unchanged
 (`UPGRADE.md`: what 0.6.0-beta.3 can read after 0.7.0-beta.1).
 
 **Validated with simulated people, a scripted browser and synthetic comics only.** The redesign has not yet been
-evaluated by a real person. Publishing and installing it are separate decisions of the creator.
+evaluated by a real person, and no real Codex conversation has used its new screens.
 
 - **A workspace shell.**
   - A left rail with task-oriented destinations: Overview, Inbox, Story, Visuals, Pages (with Production), Library,

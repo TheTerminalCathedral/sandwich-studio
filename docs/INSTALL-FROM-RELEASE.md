@@ -1,7 +1,7 @@
 # Installing a release
 
-Sandwich Studio **`v0.6.0-beta.3`** is published as a **public GitHub pre-release** at
-<https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.6.0-beta.3>.
+Sandwich Studio **`v0.7.0-beta.1`** is published as a **public GitHub pre-release** at
+<https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.7.0-beta.1>.
 No GitHub account or login is required to download the release assets.
 
 The product guides inside the package are `../studio/INSTALL-HUMAN.md`, `../studio/INSTALL-CODEX.md`, and
@@ -28,13 +28,13 @@ The steps below perform the exact same process manually.
 
 The *Source code* archives that GitHub adds automatically to every release are for reading, not for installing.
 
-### Current public pre-release (`v0.6.0-beta.3`)
+### Current public pre-release (`v0.7.0-beta.1`)
 
-- Release page: <https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.6.0-beta.3>
-- Approved ZIP: <https://github.com/TheTerminalCathedral/sandwich-studio/releases/download/v0.6.0-beta.3/sandwich-studio-0.6.0-beta.3.zip>
-- Checksums: <https://github.com/TheTerminalCathedral/sandwich-studio/releases/download/v0.6.0-beta.3/SHA256SUMS.txt>
-- ZIP SHA-256: `f7490dfd48997b30e5a717f243e4fc2335975c07ba4d6fe9c2fbbd24ca8e4b4d`
-- Product identity (367 files): `b7c59450bb055b7684e2a2061aff3056fdcdc78a4d4c7ea5c78c16bc3e16c331`
+- Release page: <https://github.com/TheTerminalCathedral/sandwich-studio/releases/tag/v0.7.0-beta.1>
+- Approved ZIP: <https://github.com/TheTerminalCathedral/sandwich-studio/releases/download/v0.7.0-beta.1/sandwich-studio-0.7.0-beta.1.zip>
+- Checksums: <https://github.com/TheTerminalCathedral/sandwich-studio/releases/download/v0.7.0-beta.1/SHA256SUMS.txt>
+- ZIP SHA-256: `6aa8021f1ebc8fa9313e5da5ca925d6bb3bfa18aaa7ac69527461db1b8e7f854`
+- Product identity (374 files): `beb413eb2c449f790333e2a1bf39f20e240b0caaa551ecf3e4eb7ee18dc2ec1d`
 
 ## Check, install, verify (Windows 11 x64)
 
@@ -43,11 +43,11 @@ are not required. Always use `-LiteralPath` in PowerShell so paths containing sp
 characters work safely.
 
 1. Create an empty home folder for Sandwich Studio (for example `Documents\Sandwich Studio`) and download
-   `sandwich-studio-0.6.0-beta.3.zip` and `SHA256SUMS.txt` into it from the release page.
+   `sandwich-studio-0.7.0-beta.1.zip` and `SHA256SUMS.txt` into it from the release page.
 2. Compare the checksum before unpacking anything:
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath ".\sandwich-studio-0.6.0-beta.3.zip"
+   Get-FileHash -Algorithm SHA256 -LiteralPath ".\sandwich-studio-0.7.0-beta.1.zip"
    ```
 
    The hash must equal the line in `SHA256SUMS.txt` and the value in the release notes.
@@ -56,14 +56,14 @@ characters work safely.
    undamaged. It is **not** independent proof of publisher identity: the ZIP, `SHA256SUMS.txt`, and the release notes live
    on the same release page, so anyone who could alter one could alter all three. Releases are not cryptographically signed.
    If the maintainer gave you the identity or checksum through an independent channel, compare with that as well.
-3. Check that your home folder does not already contain a `sandwich-studio-0.6.0-beta.3\` folder, then extract the ZIP in
+3. Check that your home folder does not already contain a `sandwich-studio-0.7.0-beta.1\` folder, then extract the ZIP in
    your home folder:
 
    ```powershell
-   Expand-Archive -LiteralPath ".\sandwich-studio-0.6.0-beta.3.zip" -DestinationPath "."
+   Expand-Archive -LiteralPath ".\sandwich-studio-0.7.0-beta.1.zip" -DestinationPath "."
    ```
 
-   The ZIP contains one top-level folder, so this creates `sandwich-studio-0.6.0-beta.3\` directly in your home folder,
+   The ZIP contains one top-level folder, so this creates `sandwich-studio-0.7.0-beta.1\` directly in your home folder,
    separate from your comic folders.
    - Never extract over an existing program folder or into a comic folder.
    - *Extract All* in File Explorer proposes a subfolder named after the ZIP, which would put the program one level too deep;
@@ -71,8 +71,8 @@ characters work safely.
 4. Change into the new application directory and verify its manifest and product identity before installing:
 
    ```powershell
-   Set-Location -LiteralPath ".\sandwich-studio-0.6.0-beta.3"
-   py -3.12 -B -m sandwich_studio upgrade verify-package --package . --expect-identity b7c59450bb055b7684e2a2061aff3056fdcdc78a4d4c7ea5c78c16bc3e16c331
+   Set-Location -LiteralPath ".\sandwich-studio-0.7.0-beta.1"
+   py -3.12 -B -m sandwich_studio upgrade verify-package --package . --expect-identity beb413eb2c449f790333e2a1bf39f20e240b0caaa551ecf3e4eb7ee18dc2ec1d
    ```
 
    It must report `"verified": true`.
@@ -86,15 +86,15 @@ characters work safely.
 
    It must report `"verified": true` and the approved product identity from the release notes.
 6. Launch Sandwich Studio:
-   - **New installation:** double-click `Start-Sandwich-Studio.cmd` inside `sandwich-studio-0.6.0-beta.3\`, or from the home
+   - **New installation:** double-click `Start-Sandwich-Studio.cmd` inside `sandwich-studio-0.7.0-beta.1\`, or from the home
      folder run:
 
      ```powershell
-     Start-Process -FilePath ".\sandwich-studio-0.6.0-beta.3\Start-Sandwich-Studio.cmd"
+     Start-Process -FilePath ".\sandwich-studio-0.7.0-beta.1\Start-Sandwich-Studio.cmd"
      ```
 
      Your browser opens with **Create a new comic** and **Continue an existing comic** (`../studio/INSTALL-HUMAN.md`).
-     Each comic lives in its own folder beside `sandwich-studio-0.6.0-beta.3\`, never inside the application directory.
+     Each comic lives in its own folder beside `sandwich-studio-0.7.0-beta.1\`, never inside the application directory.
    - **Upgrading from an earlier version:** use the **Upgrade with Codex** prompt in [`../README.md`](../README.md#upgrade-with-codex),
      or follow `../studio/UPGRADE.md` in order yourself: preflight, backup, **snapshot before `upgrade select`**, then
      verify. Going back uses `upgrade rollback`, also in `../studio/UPGRADE.md`.
@@ -108,7 +108,7 @@ characters work safely.
 - **Paths with spaces, `'`, `$`, or Unicode:** use PowerShell `-LiteralPath` (as shown above) so PowerShell does not
   interpret `$` or wildcards.
 - **`MANIFEST_MISSING` or `No module named sandwich_studio`:** check that your current directory is
-  `sandwich-studio-0.6.0-beta.3\` directly containing `DISTRIBUTION_MANIFEST.json` and `sandwich_studio\`.
+  `sandwich-studio-0.7.0-beta.1\` directly containing `DISTRIBUTION_MANIFEST.json` and `sandwich_studio\`.
 
 ## For the maintainer: making a pre-release
 
