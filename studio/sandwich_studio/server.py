@@ -682,7 +682,8 @@ class Handler(BaseHTTPRequestHandler):
                 what = (f'Confirm these {n} decisions' if n > 1 else 'Confirm this decision') if yes else (f'Decline these {n} requests' if n > 1 else 'Decline this request')
                 shown = {i.get('id'): i for i in body['items']}
                 notes = lambda r: ('; ' + '; '.join(entered(False, shown[r['id']], None, A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks']))) if yes and r['kind'] == 'PAGE_SELECT' else ''
-                with LOCK: lines = [f'{k + 1}. {r["id"]}: {sentence(r["question"])}: {native.plain("; ".join(decision_facts(r["facts"])[:3]), 160)}{native.plain(notes(r), 80)}' for k, r in enumerate(reqs)]
+                first = lambda fs: [x for x in fs if x.startswith(('ruling:', 'operation:', 'label:', 'book pages:'))] + [x for x in fs if not x.startswith(('ruling:', 'operation:', 'label:', 'book pages:', 'file:'))]  # what is decided comes first; a file path last
+                with LOCK: lines = [f'{k + 1}. {r["id"]}: {sentence(r["question"])}: {native.plain("; ".join(first(decision_facts(r["facts"]))[:3]), 170)}{native.plain(notes(r), 60)}' for k, r in enumerate(reqs)]
                 lines += ['', 'Each one is checked again before it is recorded. One that has changed since is skipped, and nothing is decided for it.']
                 ask_human(what, *lines); asked = '\n'.join([what + '?', '', *lines])
                 def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)

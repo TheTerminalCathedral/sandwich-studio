@@ -19,7 +19,7 @@ DRAFT = 'STUDIO_STORY'  # the draft lineage of a story written in the Studio (a 
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}$')
 
 
-def _text(v, limit=4000):
+def _text(v):
     return v.strip() if isinstance(v, str) and v.strip() else None
 
 
@@ -36,7 +36,7 @@ def story_draft(root, body):
         try: before = src['files'][rel] if rel else None
         except (KeyError, TypeError): before = None
         return before if before is not None and before.decode('utf-8', 'replace').replace('\r\n', '\n').strip() == text.replace('\r\n', '\n').strip() else None
-    m = {'schema': story_mod.SCHEMA, 'draft_id': om.get('draft_id') or sm.get('draft_id') or DRAFT, 'handoff_version': max(om.get('handoff_version') or 0, sm.get('handoff_version') or 0) + 1, 'project_title': _text(s.get('project_title'), 120) or '',
+    m = {'schema': story_mod.SCHEMA, 'draft_id': om.get('draft_id') or sm.get('draft_id') or DRAFT, 'handoff_version': max(om.get('handoff_version') or 0, sm.get('handoff_version') or 0) + 1, 'project_title': _text(s.get('project_title')) or '',
          'characters': [], 'scenes': [], 'human_confirmation': {'status': 'UNCONFIRMED', 'note': 'Written by the HUMAN in the Studio. Appointing it is a separate decision.'}}
     files = {}
     for k in ('premise', 'notes'):

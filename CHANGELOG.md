@@ -36,7 +36,8 @@ evaluated by a real person. Publishing and installing it are separate decisions 
   - What depends on seeing a result first, or would change a whole chain (FINAL, a story source, accepting a work
     order result, a new numbering, an unlock), is answered on its own, and the Inbox says why.
 - **Decide directly.** Appointing a document version, ruling on a reference and renumbering the book are decided where
-  you look at them, with one window and no round trip through the Inbox. "Decide later" still puts them in the Inbox.
+  you look at them, with one window and no round trip through the Inbox. For documents and rulings, "Decide later"
+  puts them in the Inbox instead.
   The record is the same as for any other decision.
 - **Arrange the book** in Production: move pages earlier or later, then renumber with one decision. Pages keep their
   ids.

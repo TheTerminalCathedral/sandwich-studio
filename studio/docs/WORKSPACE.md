@@ -64,8 +64,8 @@ your decision*). Nothing is decided until you press OK there. A decision needs n
 (Replacing the artwork of a page still asks you to type a phrase, because it changes the draft at once.)
 
 - **Where you look at it.** Approve a page in its review. Make a document version current in the Library. Rule on a
-  picture in Visuals. Renumber the book in Production (*Arrange the book*). Choose *Decide later* to put it in the
-  Inbox instead.
+  picture in Visuals. Renumber the book in Production (*Arrange the book*). For a document or a picture, choose *Decide
+  later* to put it in the Inbox instead.
 - **The Inbox.** Requests from your assistant, and the ones you put there yourself. Each says in plain words what
   happens if you say yes. Filter and search them. Answer one at a time, or tick several (after you have looked at
   them) and *Confirm selected*: Windows asks you once for all of them.
