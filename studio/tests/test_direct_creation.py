@@ -64,6 +64,23 @@ class Direct(unittest.TestCase):
         for path in ('/human/character-new', '/human/document-new', '/human/story-draft'):
             c, e = st.nav(path, {'actor': 'AGENT', 'id': 'ZED', 'name': 'Zed', 'type': 'NOTE', 'title': 'z', 'story': STORY, 'base_version': None}); self.assertEqual(c, 409, path); self.assertIn('HUMAN_BROWSER_CHANNEL_REQUIRED', e['error'])
 
+    def test_an_edit_of_an_imported_story_keeps_what_was_not_touched_and_a_saved_version_can_be_continued(self):
+        from test_story_projects import EXAMPLE
+        self.st.kill(); cli('story', 'import', '--package', EXAMPLE, '--project', self.proj); self.st = st = Studio(self.proj).start(); p = st.http.get('/api/story')[1]['versioned']['proposals'][0]
+        c, x = st.nav('/human/story', {'operation': 'CONFIRM_STORY_PROPOSAL', 'proposal_id': p['proposal_id'], 'base_version': None, 'acknowledge_consequences': True, 'confirmation': story_mod.CONFIRM_PHRASE}); self.assertEqual(c, 200, x)
+        cur = st.http.get('/api/story')[1]['versioned']['current']; m = cur['manifest']; vid = cur['version_id']
+        text = lambda src, rel: st.http.get(f'/api/story/file?source={src}&path={rel}')[1].decode('utf-8')
+        scenes = [{'id': s['id'], 'order': s['order'], 'title': s['title'], 'text': text(vid, s['content']).replace('\n', '\r\n') + '  ' if s.get('content') else '', 'dialogue': s.get('dialogue', [])} for s in m['scenes']]
+        scenes[0]['title'] = scenes[0]['title'] + ' (new title)'
+        edit = {'project_title': m['project_title'], 'premise': m.get('premise'), 'synopsis': text(vid, m['synopsis']) if m.get('synopsis') else '', 'notes': m.get('notes'), 'page_plan': m.get('page_plan'), 'characters': m['characters'], 'scenes': scenes}
+        c, d = st.nav('/human/story-draft', {'base_version': vid, 'story': edit}); self.assertEqual(c, 200, d)
+        new = next(x for x in st.http.get('/api/story')[1]['versioned']['proposals'] if x['proposal_id'] == d['proposal_id'])
+        self.assertEqual((new['manifest']['draft_id'], new['manifest']['handoff_version']), (m['draft_id'], m['handoff_version'] + 1)); self.assertEqual(new['manifest'].get('visual_notes'), m.get('visual_notes'))
+        self.assertEqual(new['diff']['scene_text'], {}, 'scenes whose words did not change are not shown as changed'); self.assertEqual(new['diff']['files_changed'], {}, 'nor is the synopsis')
+        self.assertEqual(new['manifest']['page_plan'], m['page_plan'])
+        again = json.loads(json.dumps(edit)); again['scenes'][1]['title'] = 'Second edit'
+        c, d2 = st.nav('/human/story-draft', {'base_version': vid, 'from': d['proposal_id'], 'story': again}); self.assertEqual(c, 200, d2); self.assertEqual(d2['handoff_version'], m['handoff_version'] + 2, 'continuing a saved version takes the next version after it')
+
     def test_the_views_offer_direct_creation(self):
         for x in ("'Write the story'", "'Edit the story'", "'Save as a new version'", "'+ Add a character'", "'+ Add a scene'", "'+ Add a line'", "'New document'", "'Make current'", "'New character'", "'Add a picture…'", "'Creative experiment…'", "'Appoint it as the story'"): self.assertIn(x, JS)
         self.assertNotIn("placeholder: 'type: APPOINT THIS STORY SOURCE'", JS, 'no typed phrase: the window on the desktop confirms')

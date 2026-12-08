@@ -550,7 +550,7 @@ async function story() {
   const glance = await storyGlance(); if (t !== turns.story) return;
   const head = el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'ov-label'}, 'Story'), el('h2', {}, cur ? cur.manifest.project_title : s.title || 'Your story'),
       cur && cur.manifest.premise ? el('p', {class: 'lead'}, cur.manifest.premise) : el('p', {class: 'lead'}, cur ? '' : 'Write the story yourself here, or import one your planning chat made. Either way you appoint it.')),
-    el('div', {class: 'actions'}, el('button', {class: 'primary', id: 'story-write', onclick: () => storyEditor(cur)}, cur ? 'Edit the story' : 'Write the story')));
+    el('div', {class: 'actions'}, el('button', {class: 'primary', id: 'story-write', onclick: () => storyEditor(cur).catch(e => notice('The story cannot be opened for editing now. ' + e.message, 'bad'))}, cur ? 'Edit the story' : 'Write the story')));
   if (v) { await storyVersions(s); box.prepend(head, glance); return; }
   if (s.sections) { box.replaceChildren(head, el('div', {class: 'card'}, el('span', {class: 'state'}, s.state), ' ', s.note || ''),
     el('h3', {}, 'Sources'), el('table', {id: 'story-sources'}, ...s.sources.map(x => el('tr', {}, el('td', {}, x.role), el('td', {class: 'mono'}, x.path), el('td', {class: 'mono'}, short(x.sha256)), el('td', {class: x.current ? 'ok' : 'bad'}, x.current ? 'current' : 'STALE')))),
@@ -563,9 +563,12 @@ async function story() {
 
 // ---- Write or edit the story yourself. Saving makes a new version to look at; you appoint it with one decision. ----
 const idOf = (t, taken, stem) => { let b = (String(t || '').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase() || stem).slice(0, 40); if (!/^[A-Z0-9]/.test(b)) b = stem + '_' + b; let x = b, n = 2; while (taken.has(x)) x = `${b}_${n++}`; taken.add(x); return x; };
-async function storyEditor(cur) {
-  if (viewNow !== 'story') show('story', true); turn('story'); const box = $('#view-story'), m = cur ? cur.manifest : {project_title: '', characters: [], scenes: []}, msg = el('div', {role: 'status'}), src = cur && cur.version_id;
-  const fileText = async rel => rel && src ? (await fetch(`/api/story/file?source=${encodeURIComponent(src)}&path=${encodeURIComponent(rel)}`)).text() : '';
+async function storyEditor(cur, from) {  // from: one of your saved versions to continue from (a proposal); otherwise the appointed story
+  if (viewNow !== 'story') show('story', true); turn('story'); const box = $('#view-story'), m = from ? from.manifest : cur ? cur.manifest : {project_title: '', characters: [], scenes: []}, msg = el('div', {role: 'status'}), src = from ? from.id : cur && cur.version_id;
+  const fileText = async rel => { if (!rel || !src) return ''; const res = await fetch(`/api/story/file?source=${encodeURIComponent(src)}&path=${encodeURIComponent(rel)}`); if (!res.ok) throw problem((await res.json().catch(() => ({}))).error || res.status); return res.text(); };
+  // every id the story has ever used stays with what it meant: a new line never gets the id of a removed one
+  const ever = new Set(); try { const all = await get('/api/story'); for (const mm of [cur && cur.manifest, m, ...(((all.versioned || {}).proposals) || []).map(x => x.manifest)].filter(Boolean)) { mm.characters.forEach(c => ever.add(c.id)); mm.scenes.forEach(x => { ever.add(x.id); (x.dialogue || []).forEach(d => ever.add(d.id)); }); } } catch (e) { /* the ids in the editor are still kept */ }
+  const planned = new Set((m.page_plan || []).flatMap(x => [...(x.scenes || []), ...(x.dialogue || [])]));
   const field = (label, value, attrs = {}) => { const i = el(attrs.rows ? 'textarea' : 'input', {value: attrs.rows ? null : value || '', 'aria-label': label, placeholder: label, ...attrs}); if (attrs.rows) i.value = value || ''; return i; };
   const title = field('Title of the comic', m.project_title, {maxlength: 120, size: 50, id: 'story-title'}), premise = field('The premise in a few sentences (optional)', m.premise, {rows: 3, id: 'story-premise'}), synopsis = field('Synopsis (optional)', await fileText(m.synopsis), {rows: 6, id: 'story-synopsis'});
   const people = el('div', {class: 'ed-list', id: 'story-characters'}), scenes = el('div', {class: 'ed-list', id: 'story-scenes'});
@@ -576,28 +579,28 @@ async function storyEditor(cur) {
       field('Name', c.name, {size: 18, maxlength: 120, oninput: ev => { c.name = ev.target.value; }, onchange: ev => { if (!c.id && c.name.trim()) { c.id = idOf(c.name, new Set(chars.map(x => x.id).filter(Boolean)), 'C'); ev.target.parentNode.querySelector('.mono').textContent = c.id; } drawScenes(); }}),
       field('Role (optional)', c.role, {size: 16, oninput: ev => { c.role = ev.target.value; }}), field('Description (optional)', c.description, {size: 34, oninput: ev => { c.description = ev.target.value; }}),
       el('span', {class: 'mono muted small'}, c.id || 'new'),
-      el('button', {class: 'ghost icon', 'aria-label': 'Remove ' + (c.name || 'this character'), disabled: scs.some(sc => sc.dialogue.some(d => d.speaker === c.id)) ? '' : null, title: 'A character who speaks a line stays', onclick: () => { chars.splice(k, 1); drawPeople(); }}, '×'))),
+      el('button', {class: 'ghost icon', 'aria-label': 'Remove ' + (c.name || 'this character'), onclick: () => { if (c.id && scs.some(sc => sc.dialogue.some(d => d.speaker === c.id))) { notice(`${c.name} speaks lines in the story, so they stay. Give those lines to someone else first.`, 'warn'); return; } chars.splice(k, 1); drawPeople(); drawScenes(); }}, '×'))),
     el('button', {class: 'ghost', onclick: () => { chars.push({id: '', name: ''}); drawPeople(); people.querySelector('.ed-row:last-of-type input').focus(); }}, '+ Add a character'));
   const lineIds = () => new Set(scs.flatMap(sc => sc.dialogue.map(d => d.id)).filter(Boolean));
   const drawScenes = () => scenes.replaceChildren(...scs.map((sc, k) => el('section', {class: 'card ed-scene', 'data-scene': sc.id || ''},
       el('div', {class: 'row'}, el('b', {class: 'mono'}, `${k + 1}.`), field('Scene title', sc.title, {size: 40, maxlength: 200, oninput: ev => { sc.title = ev.target.value; }}), el('span', {class: 'mono muted small'}, sc.id || 'new'), el('span', {class: 'grow'}),
         el('button', {class: 'ghost icon', 'aria-label': 'Move this scene earlier', disabled: k ? null : '', onclick: () => { [scs[k - 1], scs[k]] = [scs[k], scs[k - 1]]; drawScenes(); }}, '↑'), el('button', {class: 'ghost icon', 'aria-label': 'Move this scene later', disabled: k < scs.length - 1 ? null : '', onclick: () => { [scs[k + 1], scs[k]] = [scs[k], scs[k + 1]]; drawScenes(); }}, '↓'),
-        el('button', {class: 'ghost icon', 'aria-label': 'Remove this scene', onclick: () => { scs.splice(k, 1); drawScenes(); }}, '×')),
+        el('button', {class: 'ghost icon', 'aria-label': 'Remove this scene', onclick: () => { if (planned.has(sc.id) || sc.dialogue.some(d => planned.has(d.id))) { notice('This scene is in the page plan of the story, so it stays here. Its pages are planned from it.', 'warn'); return; } scs.splice(k, 1); drawScenes(); }}, '×')),
       field('What happens (optional)', sc.text, {rows: 4, oninput: ev => { sc.text = ev.target.value; }}),
       el('div', {class: 'ed-lines'}, ...sc.dialogue.map((d, j) => el('div', {class: 'ed-row', 'data-line': d.id || ''},
         el('select', {'aria-label': 'Who says it', onchange: ev => { d.speaker = ev.target.value; }}, el('option', {value: ''}, 'Who says it?'), ...speakers().map(c => el('option', {value: c.id, selected: c.id === d.speaker}, c.name))),
         field('What they say', d.text, {size: 60, maxlength: 2000, oninput: ev => { d.text = ev.target.value; }}), el('span', {class: 'mono muted small'}, d.id || 'new'),
-        el('button', {class: 'ghost icon', 'aria-label': 'Remove this line', onclick: () => { sc.dialogue.splice(j, 1); drawScenes(); }}, '×'))),
+        el('button', {class: 'ghost icon', 'aria-label': 'Remove this line', onclick: () => { if (planned.has(d.id)) { notice('This line is in the page plan of the story, so it stays. You can change its words.', 'warn'); return; } sc.dialogue.splice(j, 1); drawScenes(); }}, '×'))),
         el('button', {class: 'ghost', disabled: speakers().length ? null : '', title: speakers().length ? '' : 'Add a character first', onclick: () => { sc.dialogue.push({id: '', speaker: (speakers()[0] || {}).id || '', text: ''}); drawScenes(); }}, '+ Add a line')))),
     el('button', {class: 'ghost', onclick: () => { scs.push({id: '', title: '', text: '', dialogue: []}); drawScenes(); }}, '+ Add a scene'));
   drawPeople(); drawScenes();
   const save = el('button', {class: 'primary', id: 'story-save'}, 'Save as a new version');
   save.onclick = async () => { msg.className = 'muted'; msg.textContent = '';
-    const cids = new Set(chars.map(c => c.id).filter(Boolean)); chars.forEach(c => { if (!c.id && c.name) c.id = idOf(c.name, cids, 'C'); });
-    const sids = new Set([...scs.map(s => s.id).filter(Boolean), ...cids]); scs.forEach((s, k) => { if (!s.id) s.id = idOf(`SC${String(k + 1).padStart(2, '0')}`, sids, 'SC'); });
-    const dids = new Set([...lineIds(), ...sids]); scs.forEach(s => s.dialogue.forEach((d, j) => { if (!d.id) d.id = idOf(`${s.id}_D${String(j + 1).padStart(2, '0')}`, dids, 'D'); }));
-    const body = {base_version: cur ? cur.version_id : null, story: {project_title: title.value, premise: premise.value, synopsis: synopsis.value, notes: m.notes, page_plan: m.page_plan,
-      characters: chars.filter(c => c.name).map(c => ({id: c.id, name: c.name, role: c.role, description: c.description})), scenes: scs.map((s, k) => ({id: s.id, order: k + 1, title: s.title, text: s.text, dialogue: s.dialogue.filter(d => d.text).map(d => ({id: d.id, speaker: d.speaker, text: d.text}))}))}};
+    const cids = new Set([...ever, ...chars.map(c => c.id), ...scs.map(x => x.id), ...lineIds()].filter(Boolean)); chars.forEach(c => { if (!c.id && c.name.trim()) c.id = idOf(c.name, cids, 'C'); });
+    const sids = cids; scs.forEach((s, k) => { if (!s.id) s.id = idOf(`SC${String(k + 1).padStart(2, '0')}`, sids, 'SC'); });
+    const dids = cids; scs.forEach(s => s.dialogue.forEach((d, j) => { if (!d.id) d.id = idOf(`${s.id}_D${String(j + 1).padStart(2, '0')}`, dids, 'D'); }));
+    const body = {base_version: cur ? cur.version_id : null, from: from ? from.id : null, story: {project_title: title.value, premise: premise.value, synopsis: synopsis.value, notes: m.notes, page_plan: m.page_plan,
+      characters: chars.filter(c => c.name).map(c => ({id: c.id, name: c.name, role: c.role, description: c.description})), scenes: scs.map((s, k) => ({id: s.id, order: k + 1, title: s.title, text: s.text, dialogue: s.dialogue.filter(d => (d.text || '').trim()).map(d => ({id: d.id, speaker: d.speaker, text: d.text}))}))}};
     try { const r = await task('story-draft', 'Saving the story', () => post('/human/story-draft', body), {button: save}); if (!r) return; notice(`Saved as version ${r.handoff_version}. Look at what changes, then appoint it.`, 'ok'); await story(); const p = document.querySelector(`[data-proposal="${r.proposal_id}"]`); if (p) p.scrollIntoView(); }
     catch (e) { tell(msg, e, 'Not saved: '); } };
   box.replaceChildren(el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'ov-label'}, 'Story'), el('h2', {}, cur ? 'Edit the story' : 'Write the story'), el('p', {class: 'lead'}, 'Saving makes a new version beside the current one. Nothing changes for your pages until you appoint it; every earlier version is kept.')),
@@ -704,7 +707,7 @@ async function historyView() {  // read only: evidence of earlier decisions, nev
 // ---- Visuals: characters, groups, places and props, and the pictures that define them ----
 let visOpen = null, visKind = '', visSearch = '';
 const KIND_WORDS = {CHARACTER: 'Character', GROUP: 'Group', LOCATION: 'Place', PROP: 'Prop'};
-const REF_ROLES = [['IDENTITY', 'Identity (who it is)'], ['DESIGN', 'Design'], ['LOOK', 'A look (clothes, age, mood)'], ['STYLE', 'Style'], ['CONTINUITY', 'Continuity'], ['GENERATION', 'For image work'], ['CANDIDATE', 'Just an idea']];
+const REF_ROLES = [['IDENTITY', 'Identity (who it is)'], ['DESIGN', 'Design'], ['LOOK', 'A look (clothes, age, mood)'], ['STYLE', 'Style'], ['CONTINUITY', 'Continuity'], ['GENERATION', 'For image work'], ['IDEA', 'Just an idea']];
 const cover = x => { const a = x.assets.filter(a => a.current !== false); return a.find(a => /SELECTED|APPROVED/.test(a.effective_status || '')) || a[0] || null; };
 const assetSrc = a => a.key ? '/provider-asset?key=' + encodeURIComponent(a.key) : '/asset?path=' + encodeURIComponent(a.path);
 async function masters() {
@@ -749,10 +752,10 @@ async function masters() {
   if (!visOpen && m.masters.length) visOpen = m.masters[0].id; drawGrid(); drawDetail();
 }
 async function newEntity(kind) {
-  if (viewNow !== 'masters') { show('masters', true); await new Promise(ok => { const w = setInterval(() => { if ($('#vis-detail')) { clearInterval(w); ok(); } }, 50); setTimeout(() => { clearInterval(w); ok(); }, 5000); }); }
+  if (viewNow !== 'masters') show('masters', true); await masters();  // drawn now; an earlier drawing of the view stops
   const box = $('#vis-detail') || $('#view-masters'), msg = el('div', {role: 'status'});
   const k = el('select', {'aria-label': 'What it is'}, ...Object.entries(KIND_WORDS).map(([v, t]) => el('option', {value: v, selected: v === kind}, t)));
-  const name = el('input', {size: 30, maxlength: 120, placeholder: 'Name', 'aria-label': 'Name'}), id = el('input', {size: 20, placeholder: 'ID (from the name)', 'aria-label': 'ID (capital letters, digits and _; it never changes)'}), role = el('input', {size: 20, placeholder: 'Role in the story (optional)', 'aria-label': 'Role in the story (optional)'});
+  const name = el('input', {size: 30, maxlength: 120, placeholder: 'Name', 'aria-label': 'Name'}), id = el('input', {size: 20, placeholder: 'ID (from the name)', 'aria-label': 'ID (capital letters, digits and _; it never changes)'}), role = el('input', {size: 20, placeholder: 'Role in the story (optional)', 'aria-label': 'Role in the story (optional)', hidden: kind === 'CHARACTER' ? null : ''});
   const desc = el('textarea', {rows: 3, placeholder: 'Description (optional)', 'aria-label': 'Description (optional)'}), members = el('input', {size: 30, placeholder: 'members: character ids, comma-separated', 'aria-label': 'Members of the group', hidden: kind === 'GROUP' ? null : ''});
   let typed = false; id.oninput = () => { typed = true; }; name.oninput = () => { if (!typed) id.value = idOf(name.value, new Set(), 'X').slice(0, 40); }; k.onchange = () => { members.hidden = k.value !== 'GROUP'; role.hidden = k.value !== 'CHARACTER'; };
   const go = el('button', {class: 'primary', id: 'entity-create'}, 'Add it');
@@ -819,6 +822,7 @@ function storyVersions(s) {
       el('h4', {}, 'Consequences'), changed.length ? el('div', {}, ...changed.map(c => el('div', {class: 'bad'}, `${c.page}: would become ${c.currentness_after}. Its lettering and any SELECTED / FINAL decision are kept unchanged; the page shows that its story source changed.`)))
         : el('div', {class: 'muted'}, 'No existing page is affected.'),
       el('details', {}, el('summary', {}, 'Read the proposed story'), ...storyBody(p.manifest, p.proposal_id)),
+      p.meta.imported_by === 'HUMAN' ? el('button', {class: 'ghost story-continue', onclick: () => storyEditor(cur, {id: p.proposal_id, manifest: p.manifest}).catch(e => notice('This version cannot be opened for editing now. ' + e.message, 'bad'))}, 'Edit this version') : '',
       el('label', {}, ack, ' I have read the differences and the consequences'), el('div', {class: 'row'}, btn, el('span', {class: 'muted small'}, 'Windows asks you once more.'))));
   }
   if (cur) box.append(el('h3', {}, 'Appointed story'), ...storyBody(cur.manifest, cur.version_id));
