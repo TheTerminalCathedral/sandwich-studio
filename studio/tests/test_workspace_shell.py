@@ -40,13 +40,15 @@ class Shell(unittest.TestCase):
     def test_the_overview_only_reads(self):
         js = text('studio.js'); ov = js[js.index('async function overview()'):js.index('// ---- Start:')]
         self.assertNotIn('/human/', ov); self.assertNotIn('post(', ov); self.assertNotIn('human(', ov)
-        self.assertEqual(set(re.findall(r"soft\('(/api/[a-z/]+)'\)", ov)), {'/api/project', '/api/decisions', '/api/story/dashboard', '/api/reader', '/api/editor'})
+        self.assertEqual(set(re.findall(r"soft\('(/api/[a-z/]+)'\)", ov)), {'/api/project', '/api/decisions', '/api/story/dashboard', '/api/reader', '/api/editor', '/api/ideas'})
         for m in re.findall(r"el\('img', \{([^}]*)", ov): self.assertIn('alt', m)
 
     def test_keyboard_and_focus(self):
         html, css, js = text('studio.html'), text('studio.css'), text('studio.js')
         self.assertIn('class="skip" href="#main"', html); self.assertIn('<main id="main" tabindex="-1">', html); self.assertIn(':focus-visible', css)
         self.assertEqual(sorted(re.findall(r'data-key="(\d)"', html)), sorted('0123456789')); self.assertIn("aria-current', 'page'", js)
+        self.assertIn("/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;", js, 'Alt+digit never acts while typing')
+        self.assertIn('clip:rect(0 0 0 0)', css, 'rail labels stay readable for screen readers when the rail is narrow')
 
 
 class Served(unittest.TestCase):
@@ -68,10 +70,10 @@ class Served(unittest.TestCase):
             self.assertIn('class="rail"', page); self.assertIn('id="view-overview"', page); self.assertNotIn('__TOKEN__', page)
             for p in ('/studio.js', '/studio.css'): self.assertEqual(st.http.req('GET', p)[0], 200, p)
             got = {}
-            for p in ('/api/project', '/api/decisions', '/api/story/dashboard', '/api/reader', '/api/editor'):
+            for p in ('/api/project', '/api/decisions', '/api/story/dashboard', '/api/reader', '/api/editor', '/api/ideas'):
                 s, d = st.http.get(p); self.assertEqual(s, 200, (name, p, d)); got[p] = d
             self.assertEqual(bool(got['/api/project']['pages']), demo, name)
-            self.assertIn('scenes', got['/api/story/dashboard']); self.assertIn('ideas', got['/api/story/dashboard']); self.assertIn('pages', got['/api/reader'])
+            self.assertIn('scenes', got['/api/story/dashboard']); self.assertIn('ideas', got['/api/story/dashboard']); self.assertIn('pages', got['/api/reader']); self.assertIsInstance(got['/api/ideas']['entries'], list)
             if demo: self.assertTrue(all({'id', 'title', 'order', 'review_state'} <= set(x) for x in got['/api/project']['pages']))
 
 
