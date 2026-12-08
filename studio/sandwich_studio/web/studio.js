@@ -150,6 +150,67 @@ async function closeStudio() {
   catch (e) { tell($('#editor-status'), e, 'Not closed: '); }
 }
 
+// ---- The artwork viewer: fit, zoom (wheel, buttons, keys), pan (drag, arrows), full screen, and two versions compared
+// side by side or with a slider. It only shows pictures; it records nothing. ----
+function viewer(sources, {id, label = 'the page', start = 0} = {}) {
+  const S = sources.filter(s => s && s.src); let a = Math.min(start, S.length - 1), b = S.length > 1 ? (a === 0 ? 1 : 0) : -1, mode = 'single', zoom = 0, x = 0, y = 0;
+  const root = el('div', {class: 'viewer', 'data-mode': 'single'}), pct = el('span', {class: 'vw-pct', 'aria-live': 'polite'}, 'Fit');
+  const img = (k, extra = {}) => el('img', {class: 'vw-img', alt: `${label}: ${S[k].label}`, src: S[k].src, draggable: 'false', ...extra});
+  const stage = el('div', {class: 'vw-stage', tabindex: '0', 'aria-label': `Picture of ${label}. Plus and minus zoom, 0 fits, 1 shows actual size, the arrow keys move it.`}), layer = el('div', {class: 'vw-layer'});
+  const swipe = el('input', {type: 'range', min: 0, max: 100, value: 50, class: 'vw-swipe', 'aria-label': 'Where the two versions meet'});
+  const pick = (k, onchange, name) => el('select', {'aria-label': name, onchange: ev => onchange(Number(ev.target.value))}, ...S.map((s, n) => el('option', {value: n, selected: n === k}, s.label)));
+  let main = null, other = null;
+  const natural = () => main && main.naturalWidth ? [main.naturalWidth, main.naturalHeight] : [1, 1];
+  const fit = () => { const [w, h] = natural(), r = stage.getBoundingClientRect(); return Math.min((r.width - 16) / w, (r.height - 16) / h) || 1; };
+  const scale = () => zoom || fit();
+  const apply = () => { const s = scale(), [w, h] = natural(), r = stage.getBoundingClientRect(); if (!zoom) { x = (r.width - w * s) / 2; y = (r.height - h * s) / 2; }
+    layer.style.transform = `translate(${x}px, ${y}px) scale(${s})`; layer.style.width = w + 'px'; layer.style.height = h + 'px'; pct.textContent = zoom ? Math.round(s * 100) + '%' : 'Fit';
+    if (other) other.style.clipPath = mode === 'swipe' ? `inset(0 0 0 ${swipe.value}%)` : ''; };
+  const zoomTo = (s, cx, cy) => { const old = scale(), r = stage.getBoundingClientRect(); cx = cx ?? r.width / 2; cy = cy ?? r.height / 2; s = Math.max(fit() * .25, Math.min(8, s)); x = cx - (cx - x) * s / old; y = cy - (cy - y) * s / old; zoom = s; apply(); };
+  const build = () => { main = img(a, {onload: apply, ...(id ? {id} : {})}); other = mode === 'swipe' && b >= 0 ? img(b, {class: 'vw-img vw-over', onload: apply}) : null; layer.replaceChildren(main, other || ''); root.dataset.mode = mode;
+    side.replaceChildren(...(mode === 'side' && b >= 0 ? [el('figure', {class: 'vw-side'}, el('figcaption', {}, S[b].label), el('img', {class: 'vw-img', alt: `${label}: ${S[b].label}`, src: S[b].src}))] : []));
+    capA.textContent = S[a].label; capB.textContent = b >= 0 ? S[b].label : ''; swipeRow.hidden = mode !== 'swipe'; pickB.hidden = mode === 'single'; apply(); };
+  const capA = el('span', {class: 'vw-cap'}), capB = el('span', {class: 'vw-cap'}), side = el('div', {class: 'vw-sides'});
+  const pickA = pick(a, k => { a = k; build(); }, 'Which version'), pickB = pick(b, k => { b = k; build(); }, 'Compared with');
+  const modeSeg = el('div', {class: 'seg', role: 'group', 'aria-label': 'Compare'}, ...[['single', 'One'], ['side', 'Side by side'], ['swipe', 'Slider']].map(([m, t]) => el('button', {'aria-pressed': m === mode ? 'true' : 'false', disabled: m !== 'single' && S.length < 2 ? '' : null, onclick: ev => { mode = m; modeSeg.querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', q === ev.currentTarget ? 'true' : 'false')); build(); }}, t)));
+  const swipeRow = el('div', {class: 'vw-swiperow', hidden: ''}, capA, swipe, capB); swipe.oninput = apply;
+  stage.addEventListener('wheel', ev => { ev.preventDefault(); const r = stage.getBoundingClientRect(); zoomTo(scale() * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX - r.left, ev.clientY - r.top); }, {passive: false});
+  let drag = null;
+  stage.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; if (!zoom) zoom = fit(); drag = {px: ev.clientX, py: ev.clientY, x, y}; stage.setPointerCapture(ev.pointerId); stage.classList.add('grab'); });
+  stage.addEventListener('pointermove', ev => { if (!drag) return; x = drag.x + ev.clientX - drag.px; y = drag.y + ev.clientY - drag.py; apply(); });
+  const end = () => { drag = null; stage.classList.remove('grab'); }; stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  stage.addEventListener('dblclick', ev => { const r = stage.getBoundingClientRect(); if (zoom) { zoom = 0; apply(); } else zoomTo(1, ev.clientX - r.left, ev.clientY - r.top); });
+  stage.addEventListener('keydown', ev => { const k = ev.key; if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (k === '+' || k === '=') zoomTo(scale() * 1.25); else if (k === '-') zoomTo(scale() / 1.25); else if (k === '0') { zoom = 0; apply(); } else if (k === '1') zoomTo(1);
+    else if (/^Arrow/.test(k)) { if (!zoom) zoom = fit(); x += k === 'ArrowLeft' ? 60 : k === 'ArrowRight' ? -60 : 0; y += k === 'ArrowUp' ? 60 : k === 'ArrowDown' ? -60 : 0; apply(); } else return; ev.preventDefault(); });
+  new ResizeObserver(() => apply()).observe(stage);
+  const full = el('button', {class: 'ghost', onclick: () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen().catch(() => notice('Full screen is not available in this browser window.'))}, 'Full screen');
+  root.append(el('div', {class: 'vw-bar'}, S.length > 1 ? pickA : el('span', {class: 'muted small'}, S[a] ? S[a].label : ''), pickB, S.length > 1 ? modeSeg : '', el('span', {class: 'grow'}),
+      el('button', {class: 'ghost icon', 'aria-label': 'Zoom out', onclick: () => zoomTo(scale() / 1.25)}, '−'), pct, el('button', {class: 'ghost icon', 'aria-label': 'Zoom in', onclick: () => zoomTo(scale() * 1.25)}, '+'),
+      el('button', {class: 'ghost', onclick: () => { zoom = 0; apply(); }}, 'Fit'), el('button', {class: 'ghost', onclick: () => zoomTo(1)}, '100%'), full, el('a', {class: 'ghost-link', href: S[a] ? S[a].src : '#', target: '_blank', rel: 'noopener', onclick: ev => { ev.currentTarget.href = S[a].src; }}, 'Open the picture')),
+    swipeRow, el('div', {class: 'vw-body'}, stage, side));
+  stage.append(layer); if (S.length) build(); else stage.append(el('p', {class: 'muted', style: 'padding:24px'}, 'There is no picture to show yet.'));
+  return root;
+}
+
+// Every version of a page worth looking at, newest first: what it looks like now, what you approved, the artwork alone, earlier saved revisions.
+function pageSources(pg) {
+  const id = pg.id, head = pg.lettering.head, ok = pg.saved_revisions.filter(r => r.verified), out = [];
+  const now = head && ok.filter(r => r.state_hash === head.hash && r.head_revision === head.revision).pop(), last = now || ok[ok.length - 1];
+  if (last) out.push({key: 'now', label: now ? `Now (revision ${head.revision})` : `Latest saved preview (revision ${last.head_revision})`, src: `/page/${id}/export/${last.state_hash}/REVIEW.png`, note: now ? '' : 'Newer edits are saved, but have no preview yet.'});
+  const ap = pg.approval || {}, fin = pg.final || {};
+  if (ap.version_id && ap.status === 'HUMAN_REVIEW_APPROVED') out.push({key: 'approved', label: `Approved (revision ${ap.approved_editor_revision})`, src: `/page/${id}/version/${ap.version_id}/REVIEW.png`});
+  if (fin.status === 'FINAL_APPOINTED' && fin.version_id && fin.version_id !== ap.version_id) out.push({key: 'final', label: 'Final', src: `/page/${id}/version/${fin.version_id}/REVIEW.png`});
+  out.push({key: 'art', label: 'Artwork without lettering', src: '/asset?path=' + encodeURIComponent(pg.artwork.path)});
+  if (pg.artwork.replaced && pg.artwork.initial) out.push({key: 'art-0', label: 'Earlier artwork', src: '/asset?path=' + encodeURIComponent(pg.artwork.initial.path)});
+  for (const r of ok.slice().reverse()) if (!last || r.state_hash !== last.state_hash) out.push({key: 'rev-' + r.head_revision, label: `Saved revision ${r.head_revision}`, src: `/page/${id}/export/${r.state_hash}/REVIEW.png`});
+  return out;
+}
+
+// ---- Pages: the strip of the book on the left, the page itself in the middle, what you can do with it on the right ----
+let stripFilter = localStorage.getItem('sandwich-strip-filter') || 'all', stripSearch = '', thumbs = {};
+const STRIP_FILTERS = [['all', 'All pages'], ['WORKING', 'Drafts'], ['SELECTED', 'Approved'], ['FINAL', 'Final'], ['attention', 'Needs attention']];
+const attention = pg => !!(pg.problem || !pg.artwork.current || (pg.story_source && pg.story_source.state !== 'CURRENT' && pg.story_source.state !== 'NOT_FROM_STORY') || (pg.script && pg.script.state === 'SCRIPT_CHANGED') || (pg.decisions && pg.decisions.recovery_required));
 async function project() {
   const p = await get('/api/project');
   $('#project').textContent = p.display_name; $('#project').title = `${p.project_id} · Sandwich Studio`; document.title = `${viewNow ? (PLACE[viewNow] || viewNow) + ' · ' : ''}${p.display_name}`;
@@ -157,33 +218,47 @@ async function project() {
   const rec = Object.fromEntries((p.recorded_pages || []).map(r => [r.lettering_page || r.id, r]));
   projectTail = !p.provider ? '' : ` · project records via ${p.provider.name} (${p.provider.decisions_writable ? 'writable' : 'read-only'})`;
   titles = Object.fromEntries(p.pages.map(x => [x.id, x.title])); editorStatus(p.editor);
-  $('#page-list').replaceChildren(...p.pages.map(pg => el('div', {class: 'card' + (pg.id === current ? ' sel' : ''), 'data-page': pg.id, role: 'button', tabindex: '0', onclick: () => page(pg.id), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); page(pg.id); } }},
-    el('h3', {}, `${pg.order}. ${pg.title}`),
-    el('div', {}, el('span', {class: 'state', 'data-state': pg.review_state}, words(pg.review_state)), pg.decisions && pg.decisions.newer_working_version ? ' newer draft waiting' : ''),
-    rec[pg.id] ? el('div', {class: 'recorded-states'}, 'Recorded: ', ...rec[pg.id].states.map(s => el('span', {class: 'state'}, s))) : '',
-    pg.story_source && pg.story_source.state !== 'NOT_FROM_STORY' ? el('div', {class: pg.story_source.state === 'CURRENT' ? 'muted' : 'bad', 'data-story-state': pg.story_source.state}, pg.story_source.state === 'CURRENT' ? 'Story is up to date' : 'The story changed after this page was made') : '',
-    pg.script && pg.script.state === 'SCRIPT_CHANGED' ? el('div', {class: 'bad', 'data-script-state': pg.script.state}, `The appointed script no longer holds ${pg.script.entries_not_in_script.length} of this page's lines (${pg.script.document}). The lettering is not changed.`) : '',
-    pg.problem ? el('div', {class: 'bad', 'data-problem': pg.id}, 'This page could not be read. Your other pages are not affected. ' + pg.problem) : pg.artwork.current ? '' : el('div', {class: 'bad'}, 'The artwork file has changed since it was added to this page'),
-    pg.incomplete_previews ? el('div', {class: 'tag'}, 'An interrupted preview is kept but not used') : '')));
+  if (p.pages.some(pg => !thumbs[pg.id])) { try { const r = await get('/api/reader'); for (const x of r.pages) if (x.image) thumbs[x.page] = x.image; } catch (e) { /* the strip shows names only */ } }
+  const q = stripSearch.trim().toLowerCase(), shown = p.pages.filter(pg => (stripFilter === 'all' || (stripFilter === 'attention' ? attention(pg) : pg.review_state === stripFilter)) && (!q || `${pg.order} ${pg.title} ${pg.id}`.toLowerCase().includes(q)));
+  $('#page-list').replaceChildren(...(p.pages.length ? [] : [el('div', {class: 'empty-state small'}, el('p', {}, 'No pages yet.'), el('button', {class: 'primary', onclick: () => newPage()}, 'Make the first page'))]),
+    ...(p.pages.length && !shown.length ? [el('p', {class: 'muted small'}, 'No page matches what you chose to show.')] : []),
+    ...shown.map(pg => el('div', {class: 'card strip-page' + (pg.id === current ? ' sel' : ''), 'data-page': pg.id, role: 'button', tabindex: '0', 'aria-current': pg.id === current ? 'true' : null, onclick: () => page(pg.id), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); page(pg.id); } }},
+    el('div', {class: 'strip-thumb'}, thumbs[pg.id] ? el('img', {src: thumbs[pg.id], alt: '', loading: 'lazy'}) : el('span', {}, pg.order)),
+    el('div', {class: 'strip-text'}, el('h3', {}, `${pg.order}. ${pg.title}`),
+    el('div', {}, el('span', {class: 'st ' + (STATE_CLASS[pg.review_state] || ''), 'data-state': pg.review_state}, words(pg.review_state)), pg.decisions && pg.decisions.newer_working_version ? el('span', {class: 'muted small'}, ' · newer draft waiting') : ''),
+    rec[pg.id] ? el('div', {class: 'recorded-states small'}, 'Recorded: ', ...rec[pg.id].states.map(s => el('span', {class: 'state'}, s))) : '',
+    pg.story_source && pg.story_source.state !== 'NOT_FROM_STORY' && pg.story_source.state !== 'CURRENT' ? el('div', {class: 'bad small', 'data-story-state': pg.story_source.state}, 'The story changed after this page was made') : '',
+    pg.script && pg.script.state === 'SCRIPT_CHANGED' ? el('div', {class: 'bad small', 'data-script-state': pg.script.state}, `The appointed script no longer holds ${pg.script.entries_not_in_script.length} of this page's lines (${pg.script.document}). The lettering is not changed.`) : '',
+    pg.problem ? el('div', {class: 'bad small', 'data-problem': pg.id}, 'This page could not be read. Your other pages are not affected. ' + pg.problem) : pg.artwork.current ? '' : el('div', {class: 'bad small'}, 'The artwork file has changed since it was added to this page'),
+    pg.incomplete_previews ? el('div', {class: 'tag'}, 'An interrupted preview is kept but not used') : ''))));
   return p;
+}
+function pagesChrome() {  // the strip's own controls; drawn once
+  if ($('#strip-tools')) return;
+  const f = el('select', {id: 'strip-filter', 'aria-label': 'Show pages', onchange: ev => { stripFilter = ev.target.value; localStorage.setItem('sandwich-strip-filter', stripFilter); project(); }}, ...STRIP_FILTERS.map(([k, t]) => el('option', {value: k, selected: k === stripFilter}, t)));
+  const s = el('input', {type: 'search', id: 'strip-search', placeholder: 'Find a page', 'aria-label': 'Find a page', oninput: ev => { stripSearch = ev.target.value; project(); }});
+  $('#page-strip').prepend(el('div', {id: 'strip-tools', class: 'strip-tools'}, el('div', {class: 'row'}, el('button', {class: 'primary', id: 'page-new', onclick: () => newPage()}, 'New page'), el('button', {class: 'ghost', onclick: () => { show('production', true); setTimeout(() => { const b = $('#arrange-book'); if (b) b.scrollIntoView(); }, 600); }}, 'Arrange the book')), f, s));
+  const t = el('button', {class: 'ghost icon', id: 'strip-toggle', 'aria-label': 'Hide the page strip', 'aria-expanded': 'true', onclick: () => { const w = $('#pages-ws'); w.classList.toggle('no-strip'); const off = w.classList.contains('no-strip'); t.setAttribute('aria-expanded', off ? 'false' : 'true'); t.setAttribute('aria-label', off ? 'Show the page strip' : 'Hide the page strip'); localStorage.setItem('sandwich-strip', off ? 'off' : 'on'); }}, '⟨');
+  $('#pages-ws').prepend(t); if (localStorage.getItem('sandwich-strip') === 'off') t.click();
 }
 
 async function page(id) {
-  current = id; const pg = await get('/api/page/' + id); await project();
-  const rev = pg.lettering.revisions.slice().reverse(), head = pg.lettering.head, whole = pg.saved_revisions.filter(r => r.verified);
-  const now = head && whole.filter(r => r.state_hash === head.hash && r.head_revision === head.revision).pop(), last = now || whole[whole.length - 1];
-  const shown = last ? {src: `/page/${id}/export/${last.state_hash}/REVIEW.png`, text: now ? `The page as it is now (revision ${head.revision}).` : `The latest saved preview (revision ${last.head_revision}). Newer edits are saved, but have no preview yet.`} : {src: '/asset?path=' + encodeURIComponent(pg.artwork.path), text: 'The artwork. There is no preview with lettering yet.'};
+  pagesChrome(); current = id; const pg = await get('/api/page/' + id); await project();
+  const rev = pg.lettering.revisions.slice().reverse(), head = pg.lettering.head, whole = pg.saved_revisions.filter(r => r.verified), src = pageSources(pg);
+  const insp = localStorage.getItem('sandwich-inspector') !== 'off', fold = el('button', {class: 'ghost', id: 'inspector-toggle', 'aria-expanded': insp ? 'true' : 'false', 'aria-controls': 'page-inspector'}, insp ? 'Hide details panel' : 'Show details panel');
   $('#page-detail').replaceChildren(
-    el('h2', {}, pg.title),
-    el('div', {class: 'row', id: 'page-actions'},
-      el('button', {id: 'look-at-page', class: 'primary', onclick: () => look(id)}, 'Review this page'),
-      el('button', {id: 'open-editor', onclick: () => openEditor(id)}, 'Open in lettering editor'),
-      el('button', {onclick: () => page(id)}, 'Refresh')),
+    el('div', {class: 'page-head'}, el('div', {}, el('div', {class: 'ov-label'}, `Page ${pg.order || ''}`), el('h2', {}, pg.title)), el('span', {class: 'st ' + (STATE_CLASS[(pg.final || {}).status === 'FINAL_APPOINTED' ? 'FINAL' : (pg.approval || {}).status] || 'draft')}, (pg.final || {}).status === 'FINAL_APPOINTED' ? 'Final' : words((pg.approval || {}).status || 'WORKING')),
+      el('div', {class: 'row', id: 'page-actions'},
+        el('button', {id: 'look-at-page', class: 'primary', onclick: () => look(id)}, 'Review this page'),
+        el('button', {id: 'open-editor', onclick: () => openEditor(id)}, 'Open in lettering editor'),
+        el('button', {class: 'ghost', onclick: () => page(id)}, 'Refresh'), fold)),
     el('p', {id: 'open-result', class: 'muted', role: 'status'}),
-    el('figure', {class: 'hero'}, el('img', {class: 'art', id: 'page-picture', alt: `${pg.title}: the page`, src: shown.src}), el('figcaption', {class: 'muted'}, shown.text)),
-    pg.artwork.current ? '' : el('div', {class: 'bad'}, 'The artwork file has changed since it was added to this page.'),
-    el('div', {id: 'page-decisions'}),
-    el('section', {id: 'replace-art', class: 'card'}, el('h3', {}, 'Replace artwork, keep lettering'), el('button', {id: 'replace-art-open', onclick: () => replaceArt(id)}, 'Choose replacement artwork…')),
+    el('div', {class: 'page-body' + (insp ? '' : ' no-inspector')},
+      el('div', {class: 'page-canvas'}, viewer(src, {id: 'page-picture', label: pg.title}), src[0] && src[0].note ? el('p', {class: 'muted small'}, src[0].note) : '', pg.artwork.current ? '' : el('div', {class: 'bad'}, 'The artwork file has changed since it was added to this page.')),
+      el('div', {class: 'inspector', id: 'page-inspector'},
+        el('div', {id: 'page-decisions'}),
+        el('section', {id: 'replace-art', class: 'card'}, el('h3', {}, 'Replace artwork, keep lettering'), el('button', {id: 'replace-art-open', onclick: () => replaceArt(id)}, 'Choose replacement artwork…')),
+        more('History and checkpoints', el('div', {id: 'page-history'})),
     more('Details',
       el('div', {class: 'mono'}, `${pg.id} · ${pg.story_beat || ''} · masters: ${pg.masters.join(', ') || '—'}`),
       el('h3', {}, 'Artwork'), el('img', {class: 'art', alt: 'page artwork', loading: 'lazy', src: '/asset?path=' + encodeURIComponent(pg.artwork.path), style: 'max-height:420px'}),
@@ -197,12 +272,38 @@ async function page(id) {
           el('td', {class: r.verified ? 'ok' : 'bad'}, r.verified ? 'consistent' : 'NOT VALID: save this preview again'), el('td', {}, el('button', {'data-review': r.state_hash, onclick: () => review(id, r.state_hash)}, 'Review'))))) : el('p', {class: 'muted'}, 'None yet.'),
       el('h3', {}, `Revision history (${rev.length})`),
       el('table', {}, ...rev.slice(0, 30).map(r => el('tr', {}, el('td', {}, r.n), el('td', {}, r.operation), el('td', {}, r.actor || ''), el('td', {class: 'mono'}, short(r.new_hash))))),
-      el('div', {id: 'decision-details'})),
-    more('History and checkpoints', el('div', {id: 'page-history'})));
+      el('div', {id: 'decision-details'})))));
+  fold.onclick = () => { const b = $('#page-detail .page-body'); b.classList.toggle('no-inspector'); const off = b.classList.contains('no-inspector'); fold.setAttribute('aria-expanded', off ? 'false' : 'true'); fold.textContent = off ? 'Show details panel' : 'Hide details panel'; localStorage.setItem('sandwich-inspector', off ? 'off' : 'on'); };
   if (pg.saved_revisions.some(r => !r.verified)) $('#page-decisions').append(el('div', {class: 'tag'}, 'A saved preview is not complete and is not used (see Details).'));
   if (pg.recorded) recorded(pg.recorded);
   pageHistory(id, $('#page-history'));
   await decisions(id, pg);
+}
+
+// ---- A new page from your own artwork and lines of the story; it is a draft, nothing is approved ----
+async function newPage() {
+  show('pages', true); pagesChrome(); current = null; const box = $('#page-detail'), msg = el('div', {role: 'status'}); let s, p;
+  try { [s, p] = await Promise.all([get('/api/story'), get('/api/project')]); } catch (e) { tell(msg, e); box.replaceChildren(msg); return; }
+  const cur = s.versioned && s.versioned.current;
+  if (!cur) { box.replaceChildren(el('div', {class: 'page-head'}, el('h2', {}, 'New page')), el('div', {class: 'empty-state'}, el('h3', {}, 'A page takes its lines from the story'), el('p', {class: 'muted'}, 'Write or appoint the story first. Then come back here, choose your artwork and the lines that belong on the page.'), el('button', {class: 'primary', onclick: () => show('story', true)}, 'Go to the story'))); return; }
+  const m = cur.manifest, taken = new Set(p.pages.map(x => x.id)); let n = p.pages.length + 1; while (taken.has(`PAGE_${String(n).padStart(3, '0')}`)) n++;
+  const pid = el('input', {id: 'new-page-id', value: `PAGE_${String(n).padStart(3, '0')}`, size: 14, 'aria-label': 'Page id (letters, digits and _; it never changes)'}), title = el('input', {id: 'new-page-title', size: 40, maxlength: 120, placeholder: 'Title of the page', 'aria-label': 'Title of the page'});
+  const pic = el('div', {class: 'new-page-art'}, el('p', {class: 'muted'}, 'No artwork chosen yet.')); let art = null;
+  const file = el('input', {type: 'file', hidden: '', accept: 'image/png,image/jpeg', onchange: async () => { const f = file.files[0]; if (!f) return; msg.className = 'muted'; msg.textContent = 'Checking the image…';
+    try { const r = await fetch('/human/art-candidate?name=' + encodeURIComponent(f.name), {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Session': window.STUDIO_SESSION}, body: f}); const j = await r.json(); if (!r.ok) throw problem(j.error || r.status);
+      art = j.path; pic.replaceChildren(el('img', {class: 'art', alt: 'the chosen artwork', src: '/art-candidate?path=' + encodeURIComponent(j.path), style: 'max-height:360px'}), el('p', {class: 'muted small'}, `${f.name} · ${j.dimensions.join(' × ')} px`)); msg.textContent = ''; sync(); } catch (e) { tell(msg, e, 'This image cannot be used: '); } }});
+  const plan = (m.page_plan || []).find(x => x.page === pid.value), lines = [], boxes = [];
+  for (const sc of m.scenes.slice().sort((a, b) => a.order - b.order)) for (const d of sc.dialogue || []) { const c = el('input', {type: 'checkbox', value: d.id, checked: plan && (plan.dialogue || []).includes(d.id) ? '' : null, onchange: () => sync()}); boxes.push(c); lines.push(el('label', {class: 'line-pick'}, c, el('span', {class: 'muted small'}, `${sc.title}: `), el('b', {}, (m.characters.find(x => x.id === d.speaker) || {}).name || d.speaker), ' ', d.text)); }
+  const go = el('button', {class: 'primary', id: 'new-page-create', disabled: ''}, 'Make the page');
+  const sync = () => { go.disabled = !(art && title.value.trim() && boxes.some(b => b.checked)); }; title.oninput = sync;
+  go.onclick = async () => { msg.className = 'muted'; msg.textContent = '';
+    try { const r = await task('page-new', 'Making the page', () => post('/human/page-new', {page: pid.value.trim(), title: title.value.trim(), art_asset: art, dialogue: boxes.filter(b => b.checked).map(b => b.value).join(',')}), {button: go, stage: 'Placing the lines and drawing the first preview'}); if (!r) return;
+      thumbs = {}; notice(`The page ${pid.value} is made. It is a draft: open it in the lettering editor to place the lines.`, 'ok'); await project(); await page(pid.value.trim()); } catch (e) { tell(msg, e, 'The page was not made: '); } };
+  box.replaceChildren(el('div', {class: 'page-head'}, el('h2', {}, 'New page'), el('p', {class: 'muted'}, 'From your own artwork and lines of the story. It is a draft; nothing is approved.')),
+    el('div', {class: 'new-page'}, el('div', {class: 'card'}, el('h3', {}, '1. Artwork'), el('div', {class: 'row'}, el('button', {onclick: () => file.click()}, 'Choose a file…'), file), pic),
+      el('div', {class: 'card'}, el('h3', {}, '2. Name'), el('div', {class: 'row'}, pid, title)),
+      el('div', {class: 'card'}, el('h3', {}, '3. Lines on this page'), el('p', {class: 'muted small'}, plan ? 'The lines the story plans for this page are ticked. Change them as you like.' : 'Tick the lines that belong on this page. They are placed in reading order; you move them in the lettering editor.'), el('div', {class: 'line-list'}, ...lines))),
+    el('div', {class: 'row'}, go, el('button', {class: 'ghost', onclick: () => show('pages', true)}, 'Cancel')), msg);
 }
 
 function recorded(r) {

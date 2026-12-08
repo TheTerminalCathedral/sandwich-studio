@@ -229,6 +229,11 @@ def require_no_editor():
     if other: raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: ' + other[0])
 
 
+def reload_workspace():
+    """After the HUMAN added something to the project file (a page, a character): read the project again."""
+    w = ws.Workspace(W.root); AgentStudio.adopt(w, approvals_mod.Approvals(w))
+
+
 def ask_human(what, *facts):
     """The HUMAN answers in a window on the desktop. Never called while a lock is held."""
     native.confirm([what + '?', '', *[native.plain(f, 260) for f in facts], '', f'Project: {native.plain(W.studio["display_name"])} ({W.config["project_id"]})', f'Studio: http://127.0.0.1:{PORT}/'])
@@ -597,6 +602,15 @@ class Handler(BaseHTTPRequestHandler):
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
                 from . import authoring, creator
                 with LOCK, authoring.held(W.root): return self.json(creator.add_idea(W.root, body.get('text'), 'HUMAN') if self.path == '/human/idea' else creator.checkpoint(W.root, body.get('page'), body.get('label'), 'HUMAN'))
+            if self.path == '/human/page-new':  # the HUMAN makes a page from their own artwork and lines of the appointed story; it is a draft, nothing is approved
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                from . import authoring
+                g = lambda k: body.get(k) if isinstance(body.get(k), str) and body.get(k) else None
+                with EDITOR_LOCK, LOCK:
+                    artwork_mod.candidate_file(W, g('art_asset'))  # only an image the HUMAN just chose, exactly as staged
+                    with authoring.held(W.root): r = authoring.add_page(W.root, g('page'), g('title'), art_asset=g('art_asset'), dialogue=g('dialogue'), from_plan=body.get('from_plan') is True, panels=g('panels'), assign=g('assign'))
+                    reload_workspace(); return self.json(r)
             if self.path == '/human/archive':  # the HUMAN keeps, notes, curates or collects archive items, or switches automatic archiving; nothing is decided
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
