@@ -519,9 +519,26 @@ class Handler(BaseHTTPRequestHandler):
                     S = documents.Store(W.root); text = body['text']
                     if body.get('base_version') and S.read(body.get('id'), body['base_version'])['line_ends'] == 'CRLF': text = text.replace('\r\n', '\n').replace('\n', '\r\n')  # the browser gives LF; the document keeps its line ends
                     return self.json(S.add_version(body.get('id'), text.encode('utf-8'), body.get('label'), 'HUMAN', base_version=body.get('base_version'), source={'kind': 'HUMAN_EDIT'}))
+            if u.path in ('/human/story-draft', '/human/document-new', '/human/reference-upload'):  # the HUMAN writes or adds something directly; nothing is appointed or approved
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                from . import authoring, creation
+                if not 0 < size <= (authoring.MAX_ART_BYTES if u.path.endswith('upload') else 2 * 1024 * 1024): raise ValueError('REQUEST_SIZE_INVALID')
+                data = self.rfile.read(size)
+                if CLOSING.is_set(): raise ValueError('STUDIO_IS_CLOSING')
+                if u.path.endswith('upload'):
+                    q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                    with LOCK, authoring.held(W.root): r = creation.reference(W.root, q.get('entity'), data, q.get('name') or 'upload.png', q.get('role'), q.get('label')); reload_workspace(); return self.json(r)
+                body = request_body(data)
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                with LOCK, authoring.held(W.root): return self.json(creation.story_draft(W.root, body) if u.path == '/human/story-draft' else creation.document(W.root, body))
             if not 0 < size < 4000: raise ValueError('REQUEST_SIZE_INVALID')
             body = request_body(self.rfile.read(size))
             if CLOSING.is_set(): raise ValueError('STUDIO_IS_CLOSING')
+            if self.path in ('/human/character-new', '/human/library-new'):  # a new character, group, place or prop in the library, made by the HUMAN
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                from . import authoring, creation
+                with LOCK, authoring.held(W.root): r = (creation.character if self.path == '/human/character-new' else creation.entity)(W.root, body); reload_workspace(); return self.json(r)
             if self.path == '/human/connect':  # the HUMAN binds this project to a new agent conversation; it decides nothing
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK:
