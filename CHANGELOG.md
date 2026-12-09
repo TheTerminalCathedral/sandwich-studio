@@ -1,14 +1,16 @@
 # Changelog and status
 
-Sandwich Studio **`0.7.0-beta.1`** is published as a public GitHub pre-release; `0.6.0-beta.3`, `0.6.0-beta.2`, `0.6.0-beta.1`,
+Sandwich Studio **`0.8.0-beta.1`** is published as a public GitHub pre-release; `0.7.0-beta.1`, `0.6.0-beta.3`, `0.6.0-beta.2`, `0.6.0-beta.1`,
 `0.5.0-beta.3`, `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
 candidates/pre-releases kept for historical provenance.
 
-## 0.8.0-beta.1 — Export (release candidate, not published)
+## 0.8.0-beta.1 — The Comic Export Update (public pre-release)
 
 Get the comic out of the Studio, and a round of fixes from GitHub feedback. The comic format is unchanged.
 
-**Validated with simulated people and synthetic comics only.**
+**Validated with simulated people and synthetic comics only:** two qualification runs, each on its own fresh installation
+of the exact ZIP, 586 tests in 73 units, all passed, none skipped. Export and the other changes have not yet been used by a
+real person or a real Codex conversation.
 
 - **Export** (issue #64). *Export…* in Pages and in the Reader.
   - The whole comic, positions such as `1-4, 7`, or the pages you ticked, in the appointed book order.
@@ -48,8 +50,10 @@ Get the comic out of the Studio, and a round of fixes from GitHub feedback. The 
   exactly as before. Saved previews and approvals are not changed; such a page looks different when it is next drawn.
 - **Several comics and their AI conversations across an upgrade** (issue #71). The Studio is upgraded once per home;
   preflight lists comics in the home folder that were not given. A conversation from before the upgrade is refused
-  before anything changes, and told the active version, the program folder to use and how to reconnect (the HUMAN
-  presses *Connect Codex* and pastes the message into the same conversation). The same after a rollback.
+  before anything changes. From this version on, the refusal names the active version, the program folder to use and
+  how to reconnect (the HUMAN presses *Connect Codex* and pastes the message into the same conversation); a conversation
+  still on 0.7.0-beta.1 gets that version's shorter `NOT_THE_ACTIVE_VERSION`, and with the new program folder
+  `CONNECTION_VERSION_MISMATCH`, which says how to reconnect. The same after a rollback.
 - **Preflight checks the planned snapshot folders** (issue #48): `upgrade preflight --snapshot "<folder>"` says when a
   folder exists already or its path is too long, and by how much, before anything is made.
 - **The welcome screen says what can be opened** (issue #7): a Sandwich Studio comic folder or backup, and how to bring
