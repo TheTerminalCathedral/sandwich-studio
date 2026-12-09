@@ -84,7 +84,7 @@ def open_project(project, port=None, browser=True, home=None):
     try:
         root = Path(project).resolve()
         if not (root / 'sandwich-project.json').is_file(): return stop('This folder is not a Sandwich Studio comic (PROJECT_NOT_FOUND).', 'Put the comic next to the Studio folder, or name its folder when asked.')
-        f = connection.facts(root); say(f'Sandwich Studio {VERSION}', f'Comic: {f["name"]} ({f["project_id"]})', f'Folder: {root}', ''); actions.check_active(root)
+        f = connection.facts(root); say(f'Sandwich Studio {VERSION}', f'Comic: {f["name"]} ({f["project_id"]})', f'Folder: {root}', ''); actions.check_active(root, human=True)
     except (OSError, ValueError) as ex: return stop('Sandwich Studio did not start. Nothing was changed.', problems.explain(ex, project))
     ch = actions.studio_channel(root)
     if ch: return already(ch, browser)

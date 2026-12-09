@@ -196,10 +196,14 @@ def preflight(old, projects, new=None, ignore_own_lease=False, snapshots=None):
         room = snapshot_room(p, [f for f, _ in listed], snapshots[k] if snapshots else None)
         if room.get('snapshot_problem'): b.append(room['snapshot_problem'])
         out.append({'project': p.name, **facts, 'bytes': size, **room, 'font_qualification_renewal_needed': font_renewals(p, new), 'blocked': b}); blocked += [f'{p.name}: {i}' for i in b]
+    given = {Path(p).resolve() for p in projects}; home = old.parent
+    try: rest = sorted(d.name for d in home.iterdir() if d.is_dir() and not d.is_symlink() and d.resolve() not in given and (d / 'sandwich-project.json').is_file())
+    except OSError: rest = []
+    if rest: warnings.append(f'COMICS_NOT_LISTED: {len(rest)} other comic(s) in this home folder: ' + ', '.join(rest[:12]) + '. After the switch they open only with the new version. Add --project (and --snapshot) for each, so that each is checked, saved and verified too (issue #71).')
     a, c = locks(old) if old.is_dir() else {}, locks(new)
     deps = sorted(f'{k}: {a.get(k) or "-"} -> {c.get(k) or "-"}' for k in set(a) | set(c) if a.get(k) != c.get(k))
     return {'overall': 'BLOCKED' if blocked else 'READY', 'blocked': blocked, 'warnings': warnings, 'installed': {k: oi[k] for k in ('version', 'identity', 'verified')},
-            'target': {k: ni[k] for k in ('version', 'identity', 'verified')}, 'dependency_changes': deps, 'projects': out,
+            'target': {k: ni[k] for k in ('version', 'identity', 'verified')}, 'dependency_changes': deps, 'projects': out, 'comics_not_listed': rest,
             'will_change': ['ACTIVE_STUDIO.json in the home folder will name the target version (only with "upgrade select" and the typed confirmation)'],
             'will_not_change': ['the old installation', 'any project file: stories, artwork, revisions, SELECTED and FINAL stay as they are'],
             'confirmation_phrase': confirm_phrase(ni['version']), 'note': 'Read-only check. Nothing was changed, installed, downloaded or stopped.'}

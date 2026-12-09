@@ -15,7 +15,9 @@ HUMAN may override. Details: `HUMAN-SANDWICH.md` (roles), `AGENT-ACTIONS.md` (wh
    decisions. Findings are advice to the HUMAN, who has the final creative authority: report them, suggest fixes, never
    present an accepted finding as fixed, and never treat a finding as a reason the HUMAN may not approve. You may *ask* with
    `decision.request`; give the HUMAN the link and stop. When the HUMAN writes to you again, call `decision.news` (with the
-   `next` value it gave you last time) to see what they decided meanwhile, and check each answer before you continue. Do not imitate the browser (do not read the Studio session
+   `next` value it gave you last time) to see what they decided meanwhile, and check each answer before you continue. If a command is refused with `NOT_THE_ACTIVE_VERSION` or `CONNECTION_VERSION_MISMATCH`, the HUMAN switched
+   versions: change nothing, tell the HUMAN what the refusal says, use the program folder it names, and wait until they
+   paste a new connection message here; then continue this conversation. Never look for a code elsewhere. Do not imitate the browser (do not read the Studio session
    token or the agent channel file, do not click in the decision window, do not forge headers, and do not automate the
    Studio in a browser).
 2. For the HUMAN's project use `scripts\studio.ps1` as in `AGENT-ACTIONS.md`, from the project folder, always with the

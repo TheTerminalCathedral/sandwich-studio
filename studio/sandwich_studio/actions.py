@@ -1071,14 +1071,28 @@ def call(root, name, given, project_id, code=None):
     finally: held.__exit__(None, None, None)
 
 
-def check_active(root):
+def check_active(root, human=False):
     """In a home folder that names an active version, only that version works on the projects beside it."""
     for home in {ws.PRODUCT_ROOT.parent, Path(root).parent}:
         f = home / 'ACTIVE_STUDIO.json'
         if f.is_file() and ws.PRODUCT_ROOT.parent == home:
-            try: name = json.loads(f.read_text(encoding='utf-8'))['active']['folder']
-            except (OSError, ValueError, KeyError, TypeError): raise ActionError('ACTIVE_STUDIO_FILE_DAMAGED: tell the HUMAN')
-            need(name == ws.PRODUCT_ROOT.name, 'NOT_THE_ACTIVE_VERSION: this is ' + ws.PRODUCT_ROOT.name + '; the HUMAN chose ' + str(name) + '. Use the scripts folder there.')
+            try: act = json.loads(f.read_text(encoding='utf-8'))['active']; name = act['folder']; need(isinstance(name, str), 'x')
+            except (OSError, ValueError, KeyError, TypeError, ActionError): raise ActionError('ACTIVE_STUDIO_FILE_DAMAGED: tell the HUMAN')
+            need(name == ws.PRODUCT_ROOT.name, not_active(home, name, act.get('version'), human))
+
+
+def not_active(home, name, version, human=False):
+    """Issue #71: what a conversation from before an upgrade (or a rollback) is told when it uses the program folder that is no
+    longer active. Nothing was opened or changed. The connection stays bound to one comic, one folder and one version, so the
+    HUMAN reconnects in the active version; the conversation itself continues."""
+    script = Path(home) / name / 'scripts' / 'studio.ps1'
+    if human: return (f'NOT_THE_ACTIVE_VERSION: this is Sandwich Studio {VERSION} ({ws.PRODUCT_ROOT.name}); this home now uses {name}. Nothing was opened or changed. '
+                      f'Start the Studio with "{Path(home) / name / "Start-Sandwich-Studio.cmd"}". An AI conversation from before connects again there with "Connect Codex".')
+    return (f'NOT_THE_ACTIVE_VERSION: this program folder is {ws.PRODUCT_ROOT.name} (Sandwich Studio {VERSION}); the HUMAN switched this home to '
+            f'{name}' + (f' (Sandwich Studio {str(version)[:40]})' if version else '') + '. Nothing was opened or changed. From now on use '
+            f'"{script}" for this comic, and read AGENTS.md and AGENT-ACTIONS.md there: operations may have changed. Your connection was made with '
+            f'{VERSION} and is not valid there: ask the HUMAN to open this comic in that version, press "Connect Codex" and paste the message into '
+            'this conversation. You can continue here; nothing of the comic is lost, and nothing needs installing again.')
 
 
 def locate(started_in, project=None):

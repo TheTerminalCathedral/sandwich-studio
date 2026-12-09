@@ -46,6 +46,10 @@ Get the comic out of the Studio, and a round of fixes from GitHub feedback. The 
 - **Tails without a hook** (issue #68). A tail whose tip turns sharply towards its speaker curled back just before its tip.
   Its last stretch now turns at most 45° from the way the tail comes in, so it tapers smoothly; other tails are drawn
   exactly as before. Saved previews and approvals are not changed; such a page looks different when it is next drawn.
+- **Several comics and their AI conversations across an upgrade** (issue #71). The Studio is upgraded once per home;
+  preflight lists comics in the home folder that were not given. A conversation from before the upgrade is refused
+  before anything changes, and told the active version, the program folder to use and how to reconnect (the HUMAN
+  presses *Connect Codex* and pastes the message into the same conversation). The same after a rollback.
 - **Preflight checks the planned snapshot folders** (issue #48): `upgrade preflight --snapshot "<folder>"` says when a
   folder exists already or its path is too long, and by how much, before anything is made.
 - **The welcome screen says what can be opened** (issue #7): a Sandwich Studio comic folder or backup, and how to bring

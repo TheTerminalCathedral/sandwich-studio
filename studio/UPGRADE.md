@@ -87,6 +87,20 @@ the new folder (the old folder's one still starts the old version), and you may 
 one works. If it has one (from an earlier switch), only the version it names can open comics (`NOT_THE_ACTIVE_VERSION`):
 create your first comic with that version, then upgrade as described here, with that comic.
 
+**Several comics, and the AI conversations you already have** (issue #71). The Studio is upgraded once for the whole home
+folder: give every comic in it to preflight, the snapshot, `select` and `verify` (preflight lists, under `comics_not_listed`,
+comics in the home folder that you did not give). After the switch, every comic opens only with the new version.
+- **A conversation from before the upgrade** still knows the old program folder and its connection. Its next command is
+  refused before anything is opened or changed (`NOT_THE_ACTIVE_VERSION`), and the refusal names the active version and
+  the program folder to use from now on.
+- **Reconnect each comic once.** Open that comic in the new Studio, press *Connect Codex* and paste the message into the
+  same conversation: it continues there, with the new program folder. A connection belongs to one comic, one folder
+  and one version; nothing is renewed or widened by itself, and one comic's connection never opens another.
+- **Going back** (`upgrade rollback`) works the same way round. A connection made with the version you go back to works
+  again; one made with the newer version must be made again with *Connect Codex*.
+- Nothing is installed again and no new conversation is needed. An old Studio does not start either: the start says
+  which version is active and which `Start-Sandwich-Studio.cmd` to use.
+
 **Make a backup too.** A snapshot is what `select` checks; a backup is your own copy. Press *Back up* in the Studio, or:
 
 ```powershell
