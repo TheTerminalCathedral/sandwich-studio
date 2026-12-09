@@ -128,6 +128,36 @@ class Triage(Base):
         self.assertRegex(bad['snapshot_problem'], r'\d+ character\(s\) too long'); self.assertFalse(far.exists(), 'nothing is written')
         (self.tmp / 'taken').mkdir(); self.assertIn('SNAPSHOT_DESTINATION_EXISTS', upgrade.snapshot_room(self.proj, rels, self.tmp / 'taken')['snapshot_problem'])
 
+    def test_67_the_agent_reads_what_the_human_decided_since_it_last_looked_once_and_in_order(self):
+        v1 = self.preview('PAGE_001'); v2 = self.preview('PAGE_002')
+        a = agent(self.proj, 'decision.request', kind='PAGE_SELECT', page='PAGE_001', version_id=v1['version_id']); b = agent(self.proj, 'decision.request', kind='PAGE_SELECT', page='PAGE_002', version_id=v2['version_id'])
+        n0 = agent(self.proj, 'decision.news'); self.assertEqual((n0['answers'], n0['open']), ([], 2)); self.assertIn('grants no permission', n0['note'])
+        st = self.studio(); ra = agent(self.proj, 'decision.show', id=a['id'])['request']
+        c, x = st.nav('/human/decision', {'id': a['id'], 'request_sha256': ra['request_sha256'], 'answer': 'DECLINE'}); self.assertEqual(c, 200, x)
+        n1 = agent(self.proj, 'decision.news', since=n0['next']); self.assertEqual([(y['id'], y['answer'], y['how']) for y in n1['answers']], [(a['id'], 'DECLINED', 'on its own')])
+        self.assertEqual(n1['answers'][0]['about'], 'page:PAGE_001'); self.assertNotIn('version_id', json.dumps(n1['answers']), 'only what and how, no project contents')
+        n2 = agent(self.proj, 'decision.news', since=n1['next']); self.assertEqual(n2['answers'], [], 'nothing twice'); self.assertEqual(n2['next'], n1['next'])
+        self.assertEqual(len(agent(self.proj, 'decision.news')['answers']), 1, 'without since: everything kept')
+        self.assertIn('SINCE_INVALID', json.dumps(agent(self.proj, 'decision.news', ok=False, since='yesterday')))
+        self.assertIn('decision.news', (PRODUCT / 'AGENTS.md').read_text(encoding='utf-8')); self.assertIn('`decision.news`', (PRODUCT / 'AGENT-ACTIONS.md').read_text(encoding='utf-8'))
+
+    def test_69_a_new_page_says_which_lines_it_placed_and_which_planned_text_it_did_not(self):
+        from sandwich_studio import documents
+        from sandwich_studio.story import Store
+        S = documents.Store(self.proj); S.create('PAGE_DIRECTION_A', 'PAGE_DIRECTION', 'Synthetic page direction')
+        S.add_version('PAGE_DIRECTION_A', b'# Page 2\nPanel 1: wide shot.\n\n# Page 3\nPanel 1: Caption: Three nights later.\nPanel 2: The sign reads OPEN.\n\n# Page 4\nCaption: not this page.\n', 'v1', 'HUMAN')
+        hints = authoring.unplaced_text(ws.Workspace(self.proj), 'PAGE_003', {'notes': 'Narration over the sea.\nKeep it quiet.'})
+        self.assertEqual([h['where'] for h in hints], ['page plan notes', 'page direction "Synthetic page direction"', 'page direction "Synthetic page direction"'])
+        self.assertEqual([h['line'] for h in hints][1:], ['Panel 1: Caption: Three nights later.', 'Panel 2: The sign reads OPEN.'], 'only the part about this page')
+        self.assertEqual(authoring.unplaced_text(ws.Workspace(self.proj), 'PAGE_002', None), [], 'nothing for a page whose direction asks for no text')
+        from test_story_projects import art; img = self.tmp / 'p3.png'; art(img, 800, 1000)
+        from test_story_projects import EXAMPLE
+        st = Store(self.proj); st.confirm(st.propose(EXAMPLE)['proposal_id'], None, True, 'HUMAN_LOCAL_BROWSER_SESSION')  # SIMULATED HUMAN: a story with dialogue
+        d = st.current()['version']['manifest']['scenes'][0]['dialogue'][0]
+        r = agent(self.proj, 'page.add', page='PAGE_003', title='Three', art_file=img, dialogue=d['id'])
+        self.assertEqual([x['text'] for x in r['dialogue_placed']], [d['text'][:80]]); self.assertEqual(len(r['not_placed']['found']), 2)
+        self.assertIn('Only spoken dialogue from the story becomes balloons', r['not_placed']['note']); self.assertIn("gap.length ? 'warn' : 'ok'", JS)
+
     def test_7_the_welcome_screen_says_what_can_be_opened(self):
         wjs = (PRODUCT / 'sandwich_studio' / 'web' / 'welcome.js').read_text(encoding='utf-8'); self.assertIn('a Sandwich Studio comic folder (it holds a file named sandwich-project.json) or a Sandwich Studio backup (.zip)', wjs)
         self.assertIn('STORY-HANDOFF.md', (PRODUCT / 'sandwich_studio' / 'welcome.py').read_text(encoding='utf-8'))

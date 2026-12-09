@@ -32,6 +32,20 @@ Get the comic out of the Studio, and a round of fixes from GitHub feedback. The 
 - **A faster Inbox** (issue #65). The Inbox read the whole character library again for every open request about a
   picture; it now reads it once. On a synthetic comic with 90 decision records, 10 of them open, listing them went from
   about 0.63 s to 0.2 s. After you answer, the Inbox is refreshed first and says so.
+- **Faster lettering edits by an assistant** (issue #66). Before an agent edit, the page was laid out once more with every
+  font file checked again for each line the text wrap tried: on a page with bold or italic words, more than a thousand
+  file checks for one edit, slow on a busy disk. That layout now checks each font once; the edit itself still checks
+  every font before it saves. On a synthetic page, one such edit went from about 5.6 s to 1.8 s.
+- **What was decided, for the assistant** (issue #67). `decision.news` lists what you decided since your assistant last
+  looked (answers and batches, each once and in order), so it can continue when you come back to the conversation. It
+  is only a record: it grants no permission, and the assistant checks each answer first. The Studio cannot wake a Codex
+  conversation by itself; nothing is sent anywhere.
+- **A new page says which planned text it did not place** (issue #69). Only spoken dialogue becomes balloons. A new
+  page now lists the lines it placed and the captions, narration, sound effects or signs that its page plan notes or
+  the page direction ask for on that page, so that you add them yourself instead of finding a gap later.
+- **Tails without a hook** (issue #68). A tail whose tip turns sharply towards its speaker curled back just before its tip.
+  Its last stretch now turns at most 45° from the way the tail comes in, so it tapers smoothly; other tails are drawn
+  exactly as before. Saved previews and approvals are not changed; such a page looks different when it is next drawn.
 - **Preflight checks the planned snapshot folders** (issue #48): `upgrade preflight --snapshot "<folder>"` says when a
   folder exists already or its path is too long, and by how much, before anything is made.
 - **The welcome screen says what can be opened** (issue #7): a Sandwich Studio comic folder or backup, and how to bring

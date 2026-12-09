@@ -125,7 +125,10 @@ def agent_request(q):
     if q.get('operation') not in READ_ONLY and not (isinstance(q.get('instruction'), str) and 0 < len(q['instruction']) <= 500): raise ValueError('INSTRUCTION_REQUIRED')
     if q.get('operation') == 'SET_LOCK' and q.get('locked') is not True: raise ValueError('UNLOCKING_IS_A_HUMAN_DECISION')
     s = state(); b = next((b for b in s['balloons'] if b['id'] == q.get('balloon_id')), None)
-    if q.get('operation') in GEOMETRY or q.get('operation') in EXPRESSIVE: scene_for(s)  # lay out the present page first, as the editor does when it opens, so the time limit covers the edit only
+    if q.get('operation') in GEOMETRY or q.get('operation') in EXPRESSIVE:  # lay out the present page first, as the editor does when it opens, so the time limit covers the edit only
+        token = FACES_CHECKED.set({})  # issue #66: this layout only reads; each face is checked once in it, not for every line tried. command() checks every face again before it writes
+        try: scene_for(s)
+        finally: FACES_CHECKED.reset(token)
     if 'balloon_id' in q and b is None: raise ValueError('BALLOON_NOT_FOUND')
     if b: q['dialogue_hash'] = b['expressive']['text_sha256']
     if q.get('operation') == 'SET_TEXT_STYLE':

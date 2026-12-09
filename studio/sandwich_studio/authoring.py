@@ -186,6 +186,33 @@ def not_creative(w, src):
     need(not inside, 'CREATIVE_IMAGE_IS_NOT_PAGE_ARTWORK: an image of assets/creative (an experiment or a rejected alternative) becomes page artwork only through an image work order the HUMAN authorizes (name it as an earlier image of a new work order)')
 
 
+UNPLACED_TEXT = re.compile(r'\b(captions?|narrat\w*|voice[- ]?overs?|sfx|sound effects?|title cards?|labels?|signs?|signage|inscriptions?|text box(?:es)?)\b', re.I)
+PAGE_MENTION = re.compile(r'\bpage[\s_#:-]*0*(\d{1,4})\b', re.I)
+
+
+def unplaced_text(w, page_id, plan):
+    """Issue #69: what a page made from the story plan will not show by itself. Only spoken dialogue becomes balloons; a caption,
+    narration, sound effect or sign described in the plan's notes or in a page direction document is not placed. This finds
+    such lines for this page (in a document: in the part about this page), so the HUMAN is told instead of finding a gap.
+    Reads only; a document that cannot be read is skipped."""
+    n = int(re.sub(r'\D', '', page_id) or 0); out = []
+    for line in str((plan or {}).get('notes') or '').splitlines():
+        if UNPLACED_TEXT.search(line): out.append({'where': 'page plan notes', 'line': line.strip()[:200]})
+    from . import documents
+    try: S = documents.Store(w.root); docs = [d for d in S.list() if d['type'] == 'PAGE_DIRECTION' and d['versions']]
+    except (OSError, ValueError, KeyError, TypeError): docs = []
+    for d in docs:
+        try: text = S.read(d['id'], d['current'] or S.versions(d['id'])[-1]['version_id'])['text']  # the current version, else the newest
+        except (OSError, ValueError, KeyError, TypeError): continue
+        here = None
+        for line in text.splitlines():
+            m = PAGE_MENTION.search(line)
+            if m: here = int(m.group(1)) == n or page_id.lower() in line.lower()
+            elif page_id.lower() in line.lower(): here = True
+            if here and UNPLACED_TEXT.search(line): out.append({'where': f"page direction \"{d['title']}\"", 'line': line.strip()[:200]})
+    return out[:12]
+
+
 def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialogue=None, from_plan=False, assign=None, python=None, work_order=None):
     w = open_project(root); need(ws.PAGE_ID.match(page_id or '') is not None, 'PAGE_ID_INVALID'); need(page_id not in w.config['pages'], 'PAGE_EXISTS: never overwritten')
     need(isinstance(title, str) and title.strip() and len(title) <= 120, 'PAGE_TITLE_INVALID')
@@ -197,7 +224,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
     if from_plan:
         plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None); need(plan is not None, 'PAGE_NOT_IN_STORY_PAGE_PLAN')
         ids = list(plan.get('dialogue', []))
-    else: ids = [x for x in (dialogue or '').split(',') if x]
+    else: ids = [x for x in (dialogue or '').split(',') if x]; plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None)
     need(ids and len(ids) == len(set(ids)) and len(ids) <= 40, 'PAGE_DIALOGUE_SELECTION_INVALID'); need(all(i in idx for i in ids), 'PAGE_DIALOGUE_NOT_IN_APPOINTED_STORY')
     prov = comp = None
     if work_order:  # the working art the HUMAN accepted (ART-016): an image work order for exactly this new page
@@ -266,7 +293,13 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
         with safe_files.folder(page.parent): page.mkdir()
     except OSError as ex: raise AuthoringError('PAGE_NOT_CREATED: its folder could not be made. Nothing was changed and your work is safe. ' + problems.explain(ex)) from None
     try:
-        return _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python)
+        out = _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python)
+        try: hints = unplaced_text(w, page_id, plan)
+        except Exception: hints = []  # a hint never turns a page that was made into an error
+        return dict(out, dialogue_placed=[{'balloon': b['id'], 'panel': b['panel'], 'speaker': b['speaker'], 'text': b['text'][:80]} for b in balloons],
+                    not_placed={'found': hints, 'note': ('Only spoken dialogue from the story becomes balloons. These lines describe text that is not placed '
+                                'on the page (a caption, narration, sound effect or sign): add it in the artwork, or as a balloon in the lettering editor.') if hints else
+                                'Only spoken dialogue from the story becomes balloons. Nothing in the page plan or the page direction suggests a caption or other text for this page.'})
     except BaseException as ex:  # the page counts from the last step on, and only then
         try: there = page_id in json.loads((w.root / 'sandwich-project.json').read_bytes().decode('utf-8'))['pages']
         except (OSError, ValueError, KeyError, TypeError): raise AuthoringError('PAGE_STATE_UNKNOWN: creating the page was interrupted and the project file cannot be read now. Your earlier work is safe. Close programs that use the project, run status and look whether the page is there before you try again.') from None

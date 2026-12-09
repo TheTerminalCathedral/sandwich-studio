@@ -170,6 +170,10 @@ and changes guides, nothing inside a comic. Going back is a program switch only.
   entry and role) and on that picture. A request
   made with 0.7.0-beta.1 that is still open may show as changed once after the upgrade, and your assistant can ask again;
   the other way round, after going back, the same can happen to a request made with 0.8.0-beta.1.
+- **Tails.** A tail whose tip turns sharply towards its speaker is drawn without the hook at its tip (issue #68). Saved
+  previews, approvals and FINAL pages keep their files and stay valid; such a page looks different only when it is drawn
+  again. A page import package checked with an earlier version, with such a tail, must be checked again before it is
+  imported (`IMPORT_RENDER_DIFFERS_FROM_REFERENCE`).
 - **Going back.** 0.7.0-beta.1 does not know the step that keeps several findings together. On such a page it lists
   those as carried review decisions that keep nothing, and *Keep on purpose* keeps each again. The draft history stays
   valid: it is checked by its states, not by the names of its steps. Going back is a program switch only.

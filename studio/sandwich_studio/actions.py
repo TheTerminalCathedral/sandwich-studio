@@ -963,6 +963,26 @@ def _dl(c): return [{'id': d['request']['id'], 'kind': d['request']['kind'], 'st
 def _ds(c, id): return dec(c).show(id)
 
 
+@op('decision.news', READ, 'What the HUMAN decided since you last looked (issue #67): answers and batches recorded after the token you pass, oldest first. Pass back "next" the next time; without since: everything. Each answer is checked again with decision.show before you act on it.', ['Inbox: answers'], since='text')
+def _dn(c, since=None):
+    need(since is None or re.fullmatch(r'\d{1,12}(\.\d{1,6})?', since) is not None, 'SINCE_INVALID: pass the "next" value of the last decision.news')
+    from .decisions import subject
+    after = float(since or 0); D = dec(c); answers, batches = [], []
+    listed = D.list()
+    for d in listed:
+        o = d.get('outcome')
+        if not o or round(float(o.get('decided_utc') or 0), 6) <= after: continue  # the same rounding as "next": nothing twice
+        r = d['request']; answers.append({'id': r['id'], 'kind': r['kind'], 'answer': o['answer'], 'requested_by': r.get('requested_by'), 'decided_utc': o['decided_utc'],
+                                          'how': 'directly' if (o.get('via') or {}).get('direct') else 'in a batch' if (o.get('via') or {}).get('batch') else 'on its own', 'about': subject(r)})
+    for b in D.batches():
+        done = b.get('results') or []
+        if b.get('complete') and round(float(b.get('at') or 0), 6) > after:
+            batches.append({'id': b['id'], 'answer': b['answer'], 'at': b['at'], 'results': [{'id': x.get('id'), 'outcome': x.get('outcome'), **({'reason': str(x['reason'])[:200]} if x.get('reason') else {})} for x in done]})
+    answers.sort(key=lambda x: x['decided_utc']); times = [x['decided_utc'] for x in answers] + [x['at'] for x in batches]
+    return {'answers': answers, 'batches': batches, 'next': f'{max(times, default=after):.6f}', 'open': sum(d['state'] == 'OPEN' for d in listed),
+            'note': 'A record of what was decided, nothing more: it grants no permission and decides nothing. Look at the current state (decision.show, page.show) before you continue the work the HUMAN asked for. Skipped items of a batch were not decided.'}
+
+
 # ---- Studio and editor windows ---------------------------------------------------------------------------------------------------------------
 @op('studio.open', READ, 'The address of the open Studio, or the command the HUMAN runs in their own window to open it.', ['opening the Studio'])
 def _open(c):
