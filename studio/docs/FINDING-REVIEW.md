@@ -10,6 +10,9 @@ this version cannot draw) cannot be kept; it is fixed.
 ## In the editor
 
 - **Keep on purpose** next to a finding marks it as intended. It is then shown as *kept on purpose (accepts nothing)*.
+- With several findings, tick them (or *Select all*) and *Keep N selected on purpose*: one step, and each is recorded on
+  its own. One that blocks the page, was already reviewed, or is no longer there is skipped and said so. *Explain* under a
+  finding says in plain words what it means and where it is.
 - **Reopen** shows it as an open finding again.
 - When the finding changes, a balloon it names changes (position, size, text, style, locks), or anything on the page
   that is not another balloon changes (regions, artwork, page style and typography, connections, layers), the

@@ -76,6 +76,7 @@ function existing() {
     list.length ? el('div', {}, el('h3', {}, 'Your comics'), list) : null,
     el('div', {class: 'card'}, el('h3', {}, 'From another place, or from a backup'),
       el('p', {}, 'Paste the folder of your comic, or a Sandwich Studio backup (.zip). In Explorer: right-click it, then "Copy as path". The original is only read.'),
+    el('p', {class: 'muted', id: 'accepted-inputs'}, 'Two things can be opened here: a Sandwich Studio comic folder (it holds a file named sandwich-project.json) or a Sandwich Studio backup (.zip). A folder of comic material made with other programs is not one of them: create a new comic instead, then bring in your story with a story handoff (STORY-HANDOFF.md) and your artwork with New page under Pages.'),
       el('div', {class: 'row'}, path, check), out));
   note('');
 }

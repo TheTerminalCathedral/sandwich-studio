@@ -57,6 +57,29 @@ The page viewer fits the page to the window. Zoom with the wheel, the `+` and `�
 artwork, and every saved revision. The details panel beside the page holds what you can do with it, its history and
 its technical details; you can hide it, and hide the strip of the book too.
 
+*Download* beside the viewer saves the version shown at full quality (the 400 dpi page as the Studio rendered it; the
+artwork as it was brought in). Pictures in Visuals, the Creative Archive and work order results have a *Download* link
+too. Nothing is a screenshot of the Studio.
+
+## Exporting the comic
+
+*Export…* in Pages (beside the strip of the book) and in the Reader opens **Export**. Choose:
+
+- **Which pages:** the whole comic in book order, positions such as `1-4, 7`, or the pages you ticked after *Select pages* (then *Export N…*).
+- **Which version:** the working version (its latest saved preview), approved pages (SELECTED) or final pages, with or
+  without lettering.
+- **As:** PDF, CBZ (a digital comic), PNG images or JPEG images, a quality, and whether to keep the bleed.
+
+The list shows each page before you export: ready, or *left out* and why (no preview saved yet, not approved, not final,
+a number with no page). A page that has no image of what you asked for is left out and listed; the bare artwork is never
+put in place of a lettered page. Findings never stop an export.
+
+The files go into a new folder in `Sandwich exports` beside your comic (an earlier export is never overwritten), named
+in reading order (`001 <title>.png` …). *Download* saves the file wherever your browser asks you; *Show in folder* opens
+the folder. Nothing you made changes (no page, decision or history), and the files hold only the pictures: no records, history or settings. The
+pages are 400 dpi, 6.625 × 10.25 in (with the bleed 6.875 × 10.5 in). A PDF here is an ordinary digital PDF: it is not
+checked for print production, so ask your printer what they need.
+
 ## Deciding
 
 Only you decide. Every decision is confirmed in a small window that the Studio opens on your desktop (*Sandwich Studio -
@@ -69,6 +92,9 @@ your decision*). Nothing is decided until you press OK there. A decision needs n
 - **The Inbox.** Requests from your assistant, and the ones you put there yourself. Each says in plain words what
   happens if you say yes. Filter and search them. Answer one at a time, or tick several (after you have looked at
   them) and *Confirm selected*: Windows asks you once for all of them.
+- **Several pages at once.** In Pages, *Select pages*, tick the pages, and *Look at N and approve…*: you see
+  each page's preview, and one window approves them as SELECTED (not FINAL). A page with findings to accept, or that
+  changed since you looked, is not approved this way; the full before-and-after review stays one click away.
 - **Each one is still its own decision.** It is checked again before it is recorded, with its own record. One that
   changed after you looked is *skipped*, and nothing is decided for it. The Inbox shows what came of each, and the
   batch is kept in `reviews/decision-batches/`.

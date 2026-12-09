@@ -85,9 +85,16 @@ def facts(w, args):
     need(a['current'], 'REFERENCE_FILE_CHANGED: its bytes are not what the catalog says')
     now = by_file(w).get((eid, h, role), {}); last = now.get('status' if ruling in STATUS_OF else 'style')
     need(not last or last['ruling'] != ruling, 'RULING_ALREADY_IN_FORCE')
-    rs = rulings(w)
     return {'entity': eid, 'name': m['name'], 'kind': m.get('kind', 'CHARACTER'), 'sha256': h, 'role': role, 'path': a['path'], 'ruling': ruling, 'note': note,
-            'status_now': a.get('effective_status'), 'base_ruling': rs[-1]['ruling_sha256'] if rs else None}
+            'status_now': a.get('effective_status'), 'base_ruling': file_base(w, eid, h, role)}
+
+
+def file_base(w, eid, h, role):
+    """The last ruling that bears on this request, or None: one on the same slot (this entry and role: selecting another file
+    there changes what is asked) or on this very file. A request is bound to that, not to the whole chain: a ruling about
+    another entry or role does not change what this request asks (issue #63)."""
+    mine = [r for r in rulings(w) if (r['entity'], r['role']) == (eid, role) or r['sha256'] == h]
+    return mine[-1]['ruling_sha256'] if mine else None
 
 
 def record(w, f, decision_request, channel):

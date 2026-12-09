@@ -66,7 +66,8 @@ class Inbox(unittest.TestCase):
         self.assertEqual(D.show(b['id'])['state'], 'STALE'); self.assertEqual(ws.read_json(self.proj / 'reviews/decision-batches' / out['id'] / 'OUTCOMES.json')['results'][1]['outcome'], 'SKIPPED')
         for k, why in decisions.ON_ITS_OWN.items(): self.assertTrue(why.endswith('.'), k)
         fake = {'request': {'kind': 'PAGE_FINAL', 'facts': {'page': 'PAGE_001'}}, 'state': 'OPEN'}; self.assertIn('on its own', D.on_its_own(fake))
-        self.assertEqual(decisions.subject({'kind': 'REFERENCE_RULING', 'facts': {}}), decisions.subject({'kind': 'REFERENCE_RULING', 'facts': {'entity': 'X'}}), 'rulings form one chain: one per batch')
+        self.assertNotEqual(decisions.subject({'kind': 'REFERENCE_RULING', 'facts': {'entity': 'Y', 'role': 'IDENTITY'}}), decisions.subject({'kind': 'REFERENCE_RULING', 'facts': {'entity': 'X', 'role': 'IDENTITY'}}), 'rulings on different slots are separate (issue #63)')
+        self.assertEqual(decisions.subject({'kind': 'REFERENCE_RULING', 'facts': {'entity': 'X', 'role': 'IDENTITY', 'sha256': 'A'}}), decisions.subject({'kind': 'REFERENCE_RULING', 'facts': {'entity': 'X', 'role': 'IDENTITY', 'sha256': 'B'}}), 'one slot: one per batch')
 
     def test_the_human_decides_directly_with_one_window_and_the_record_is_the_same(self):
         s = dm.Store(self.proj); s.create('NOTES', 'NOTE', 'Notes'); v1 = s.add_version('NOTES', b'first\n', 'v1', 'HUMAN')['version_id']; st = self.studio()

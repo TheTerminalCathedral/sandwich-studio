@@ -4,6 +4,39 @@ Sandwich Studio **`0.7.0-beta.1`** is published as a public GitHub pre-release; 
 `0.5.0-beta.3`, `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
 candidates/pre-releases kept for historical provenance.
 
+## 0.8.0-beta.1 — Export (release candidate, not published)
+
+Get the comic out of the Studio, and a round of fixes from GitHub feedback. The comic format is unchanged.
+
+**Validated with simulated people and synthetic comics only.**
+
+- **Export** (issue #64). *Export…* in Pages and in the Reader.
+  - The whole comic, positions such as `1-4, 7`, or the pages you ticked, in the appointed book order.
+  - The working version, approved pages (SELECTED) or final pages, with or without lettering.
+  - PDF, CBZ, PNG images or JPEG images, made from the 400 dpi pages the Studio already rendered and checked, trimmed or
+    with the bleed.
+  - Before you export, each page shows whether it is ready or left out and why. A lettered page is never replaced by the
+    bare artwork. Findings never stop an export.
+  - Into a new folder in `Sandwich exports` beside the comic, never overwriting, with names in reading order. Only the
+    pictures go into the files. *Download* and *Show in folder*. No page, decision or history changes.
+  - A PDF is an ordinary digital PDF; it is not checked for print production.
+- **Download single pictures.** Beside the page viewer (the version shown, at full quality), and in Visuals, the
+  Creative Archive and work order results.
+- **Approve several pages at once** (issue #62). Tick pages in the strip, look at their previews, and approve them as
+  SELECTED with one window. Each is checked again and recorded on its own; a page that changed, or has findings to
+  accept, is not approved this way.
+- **Keep several findings on purpose in one step** (issue #61), each recorded on its own, and *Explain* for each finding
+  in the lettering editor.
+- **Reference rulings no longer form one chain** (issue #63). A ruling no longer makes the open requests about other
+  characters, places or roles stale; one in the same slot (the same entry and role) or on the same picture still does.
+- **A faster Inbox** (issue #65). The Inbox read the whole character library again for every open request about a
+  picture; it now reads it once. On a synthetic comic with 90 decision records, 10 of them open, listing them went from
+  about 0.63 s to 0.2 s. After you answer, the Inbox is refreshed first and says so.
+- **Preflight checks the planned snapshot folders** (issue #48): `upgrade preflight --snapshot "<folder>"` says when a
+  folder exists already or its path is too long, and by how much, before anything is made.
+- **The welcome screen says what can be opened** (issue #7): a Sandwich Studio comic folder or backup, and how to bring
+  in material made with other programs.
+
 ## 0.7.0-beta.1 — The Creative Workspace Update (public pre-release)
 
 A redesigned Studio: a creative workspace in which every step of making a comic can be done by you, without an

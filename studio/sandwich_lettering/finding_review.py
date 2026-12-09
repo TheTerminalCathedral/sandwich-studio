@@ -22,7 +22,8 @@ so it has the draft's history, undo and redo like every other edit:
 import hashlib, json
 
 DECISION = 'INTENTIONAL_FINDING_ONLY'
-OPS = ('REVIEW_KEEP_INTENTIONAL', 'REVIEW_REOPEN')
+OPS = ('REVIEW_KEEP_INTENTIONAL', 'REVIEW_REOPEN', 'REVIEW_KEEP_SELECTED')  # the last: several findings kept in one deliberate step (issue #61)
+MAX_SELECTED = 50
 PAGE_FIELDS = ('registration_hash', 'style', 'font', 'font_pt', 'padding_pt', 'regions', 'expressive_overrides', 'bubble_connections',
                'bubble_layer_order', 'panel_border_layer', 'panel_image_scales', 'panel_dialogue_extension', 'art_rebind_authority')
 
@@ -58,8 +59,13 @@ def decisions(state):
 
 def made_here(history):
     """(finding id, fingerprint) of every keep the HUMAN made in this draft's own history."""
-    return {(p.get('finding_id'), p.get('fingerprint')) for x in history for p in [x.get('provenance') or {}]
-            if p.get('property') == 'finding_review' and p.get('actor') == 'HUMAN' and p.get('decision') == 'REVIEW_KEEP_INTENTIONAL'}
+    out = set()
+    for x in history:
+        p = x.get('provenance') or {}
+        if p.get('property') != 'finding_review' or p.get('actor') != 'HUMAN': continue
+        if p.get('decision') == 'REVIEW_KEEP_INTENTIONAL': out.add((p.get('finding_id'), p.get('fingerprint')))
+        if p.get('decision') == 'REVIEW_KEEP_SELECTED': out |= {(k[0], k[1]) for k in p.get('kept') or [] if isinstance(k, list) and len(k) == 2}
+    return out
 
 
 def decorate(state, scene, history):
@@ -82,6 +88,19 @@ def decorate(state, scene, history):
 def mutate(state, q, scene, origin):
     """Apply a review operation to `state` (in place). `scene` is the current, undecorated scene. Returns the provenance."""
     if origin != 'HUMAN_UI': raise ValueError('FINDING_REVIEW_IS_A_HUMAN_DECISION: only the HUMAN keeps or reopens a finding, in the Studio')
+    if q['operation'] == 'REVIEW_KEEP_SELECTED':  # each selected finding on its own: kept if it is still there and may be kept, else skipped with why
+        sel = q.get('finding_ids')
+        if not (isinstance(sel, list) and 1 <= len(sel) <= MAX_SELECTED and all(isinstance(x, str) for x in sel) and len(set(sel)) == len(sel)): raise ValueError(f'FINDING_SELECTION_INVALID: 1 to {MAX_SELECTED} findings, each once')
+        d = dict(decisions(state) or {}); now = dict(zip(ids(scene['findings']), scene['findings'])); kept, skipped = [], []
+        for fid in sel:
+            f = now.get(fid)
+            if f is None: skipped.append([fid, 'FINDING_NOT_FOUND: the page has no such finding now']); continue
+            if f.get('code') == 'UNSUPPORTED_STATE_FEATURE': skipped.append([fid, 'FINDING_BLOCKS: a technical finding is fixed, not kept']); continue
+            if fid in d: skipped.append([fid, 'FINDING_ALREADY_REVIEWED' if isinstance(d[fid], dict) and d[fid].get('decision') == DECISION else 'FINDING_REVIEW_RECORD_FOREIGN']); continue
+            d[fid] = {'fingerprint': fingerprint(state, f), 'decision': DECISION, 'actor': 'HUMAN_UI', 'page_acceptance': False, 'validator_waiver': False}; kept.append([fid, d[fid]['fingerprint']])
+        if not kept: raise ValueError('FINDING_NOTHING_TO_KEEP: none of the selected findings can be kept now: ' + '; '.join(r for _, r in skipped[:3]))
+        state['lettering_review_decisions'] = d
+        return {'actor': 'HUMAN', 'property': 'finding_review', 'decision': 'REVIEW_KEEP_SELECTED', 'kept': kept, 'skipped': skipped}
     fid = q.get('finding_id')
     if not isinstance(fid, str): raise ValueError('FINDING_NOT_FOUND')
     d = dict(decisions(state) or {}); prov = {'actor': 'HUMAN', 'property': 'finding_review', 'finding_id': fid, 'decision': q['operation']}

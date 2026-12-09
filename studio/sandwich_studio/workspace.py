@@ -121,7 +121,27 @@ class Workspace:
         v = st_mod.Store(self.root).version(version_id) if version_id.startswith('V') else st_mod.Store(self.root).proposal(version_id)
         need(rel in v['files'] and rel.endswith('.md'), 'STORY_FILE_NOT_IN_SOURCE'); return v['files'][rel]
 
+    _masters_memo = None
+
+    def reading(self):
+        """While held, masters() reads the library once and gives the same answer again (issue #65: the Inbox asked for it
+        once per open request). Only for a pass that reads: nothing may change the library while it is held."""
+        import contextlib
+        @contextlib.contextmanager
+        def held():
+            outer = self._masters_memo; self._masters_memo = outer if outer is not None else {}
+            try: yield self
+            finally: self._masters_memo = outer
+        return held()
+
     def masters(self):
+        m = self._masters_memo
+        if m is not None:
+            if 'v' not in m: m['v'] = self._masters()
+            return json.loads(json.dumps(m['v']))  # a copy each time: a caller cannot change what the next one reads
+        return self._masters()
+
+    def _masters(self):
         _, ref = self.bound_source(self.studio['masters'], 'masters catalog')
         cat = read_json(self.path(self.studio['masters']['path'])); out = []
         assigned = {m: [p for p in self.page_ids() if m in self.config['pages'][p].get('masters', [])] for m in cat['masters']}

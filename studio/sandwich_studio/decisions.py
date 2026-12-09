@@ -34,7 +34,8 @@ def subject(r):
     if k in ('PAGE_SELECT', 'PAGE_WITHDRAW', 'PAGE_FINAL', 'LETTERING_UNLOCK'): return 'page:' + str(f.get('page'))
     if k == 'DOCUMENT_APPOINT': return 'document:' + str(f.get('document'))
     if k.startswith('WORK_ORDER_'): return 'work-order:' + str(f.get('id'))
-    return k  # rulings, the numbering and the story each form one chain: one at a time
+    if k == 'REFERENCE_RULING': return f"reference:{f.get('entity')}:{f.get('role')}"  # a ruling is bound to its own slot (issue #63); a file in two slots is still checked per request
+    return k  # the numbering and the story each form one chain: one at a time
 
 
 def confirmed(root, rid, kind, facts):
@@ -150,9 +151,10 @@ class Decisions:
 
     def list(self):
         out = []
-        for rid in self.ids():
-            try: out.append(self.show(rid))
-            except Exception as ex: out.append({'request': {'id': rid, 'kind': 'UNREADABLE', 'facts': {}, 'question': ''}, 'state': 'DAMAGED', 'outcome': None, 'stale_reason': said(ex)[:200]})
+        with self.w.reading():  # the library is read once for all requests, not once for each (issue #65)
+            for rid in self.ids():
+                try: out.append(self.show(rid))
+                except Exception as ex: out.append({'request': {'id': rid, 'kind': 'UNREADABLE', 'facts': {}, 'question': ''}, 'state': 'DAMAGED', 'outcome': None, 'stale_reason': said(ex)[:200]})
         return out
 
     # ---- the HUMAN answer (the server has already checked browser session, origin and the unlocked decision token) ----
@@ -269,6 +271,33 @@ class Decisions:
         s = self.create(kind, args, 'HUMAN', direct=True); r = s['request']; need(r['facts'] == shown_facts, 'DECISION_CHANGED_WHILE_ASKED: nothing was decided; look again')
         return self.answer({'id': r['id'], 'request_sha256': r['request_sha256'], 'answer': 'CONFIRM', 'looked': True}, unlock, via={'direct': True})
 
+    # ---- approve selected pages from Pages (issue #62): the exact versions the HUMAN saw, one window, each recorded on its own ----
+    def pages_shown(self, items):
+        """Before the window: the facts of each selected page version, exactly as approving it would check them. Refused as a
+        whole when a page cannot be approved together (it changed, has findings to accept, or a technical problem)."""
+        need(isinstance(items, list) and 1 <= len(items) <= MAX_BATCH and all(isinstance(i, dict) for i in items), f'PAGE_SELECTION_INVALID: 1 to {MAX_BATCH} pages')
+        need(len({i.get('page') for i in items}) == len(items), 'PAGE_SELECTION_INVALID: a page is listed twice'); out = []
+        from . import review
+        for i in items:
+            need(i.get('shown') is True, f"LOOK_AT_IT_FIRST: {i.get('page')}"); args = {'page': str(i.get('page')), 'version_id': str(i.get('version_id'))}
+            f = self.facts('PAGE_SELECT', args)
+            need(not review.split(review.advisory(self.A.version(args['page'], args['version_id'])[0]['checks'])['warnings'])[0], f"PAGE_ON_ITS_OWN: {args['page']}: it has findings that you accept or not; review it on its own")
+            out.append((args, f))
+        return out
+
+    def pages_approve(self, shown, asked, unlock=None, lock=contextlib.nullcontext):
+        """After the HUMAN confirmed the shown pages: a request per page that is still exactly as shown (filed as the HUMAN's
+        own), then answered on its own like any batch; a page that changed meanwhile is SKIPPED with no request."""
+        skipped, items, pages = [], [], {}
+        with lock():
+            for args, f in shown:
+                try: now = self.facts('PAGE_SELECT', args)
+                except Exception as ex: skipped.append({'id': None, 'page': args['page'], 'outcome': 'SKIPPED', 'reason': said(ex)[:300]}); continue
+                if now != f: skipped.append({'id': None, 'page': args['page'], 'outcome': 'SKIPPED', 'reason': 'The page changed after you looked at it. Nothing was decided for it.'}); continue
+                r = self.create('PAGE_SELECT', args, 'HUMAN', direct=True)['request']; items.append({'id': r['id'], 'request_sha256': r['request_sha256'], 'shown': True}); pages[r['id']] = args['page']
+        out = self.batch({'answer': 'CONFIRM', 'items': items}, asked, unlock, lock) if items else {'id': None, 'results': []}
+        return dict(out, results=[dict(x, page=pages.get(x['id'])) for x in out['results']] + skipped)
+
     def took_effect(self, k, f):
         """After an error: may the story or the work order have moved all the same? (Pages say it themselves.)"""
         try:
@@ -281,7 +310,7 @@ class Decisions:
                 e = numbering.current(self.w); return (e and e['epoch_sha256']) != f['base_epoch']
             if k == 'REFERENCE_RULING':
                 from . import library
-                rs = library.rulings(self.w); return (rs[-1]['ruling_sha256'] if rs else None) != f['base_ruling']
+                return library.file_base(self.w, f['entity'], f['sha256'], f['role']) != f['base_ruling']
             if k.startswith('WORK_ORDER_'): return wo_mod.Orders(self.w).show(f['id'])['state'] in {'WORK_ORDER_AUTHORIZE': ('AUTHORIZED', 'EXECUTING'), 'WORK_ORDER_ACCEPT': ('ACCEPTED',), 'WORK_ORDER_REJECT': ('REJECTED',)}[k]
         except (OSError, ValueError, KeyError, TypeError): return True
         return False

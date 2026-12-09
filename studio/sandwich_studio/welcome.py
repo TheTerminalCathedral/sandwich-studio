@@ -80,7 +80,7 @@ def inspect(home, text):
     p = clean_path(text)
     if is_link(p): raise ValueError('LINK_REFUSED: that path is a link. Paste the real folder or file. Nothing was changed.')
     if p.is_dir():
-        if not (p / 'sandwich-project.json').is_file(): raise ValueError('NOT_A_COMIC: that folder is not a Sandwich Studio comic (it has no sandwich-project.json). Nothing was changed.')
+        if not (p / 'sandwich-project.json').is_file(): raise ValueError('NOT_A_COMIC: that folder is not a Sandwich Studio comic (it has no sandwich-project.json). Nothing was changed. Material made with other programs is not opened here: create a new comic, then bring in your story with a story handoff (STORY-HANDOFF.md) and your artwork with New page under Pages. Moving a whole comic from another program is not supported yet (issue #6).')
         f = {**connection.facts(p), **counts(p)}
         if inside_home(home, p): return {'kind': 'folder', 'action': 'open', 'folder': p.name, **f}
         same = [c for c in comics(home) if c['project_id'] == f['project_id']]

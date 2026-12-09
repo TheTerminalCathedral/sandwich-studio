@@ -151,8 +151,26 @@ def locks(install):
 def nested(a, b): a, b = Path(a).resolve(), Path(b).resolve(); return a == b or a.is_relative_to(b) or b.is_relative_to(a)
 
 
-def preflight(old, projects, new=None, ignore_own_lease=False):
-    """Read-only. overall: READY or BLOCKED, with every reason and everything that would change."""
+SNAPSHOT_LIMIT = 250  # copy_verified refuses a path of this length or longer
+
+
+def snapshot_room(p, rels, to=None):
+    """Read-only (issue #48): how long a snapshot folder path of this project may be, and whether `to` fits. The longest
+    path inside the project is counted, never shown, so no nested name of a comic reaches a report."""
+    deepest = max([len(r) for r in rels] + [0]); room = SNAPSHOT_LIMIT - 1 - deepest - len('.incomplete') - len(os.sep + 'project' + os.sep)
+    out = {'snapshot_folder_max_characters': room}
+    if to is not None:
+        t = Path(to).resolve(); over = len(str(t)) - room; out['snapshot_folder'] = t.name
+        if t.exists(): out['snapshot_problem'] = 'SNAPSHOT_DESTINATION_EXISTS: choose a new folder name'
+        elif over > 0:
+            free = next((t.parent / f'{p.name[:8]}-snap{n}' for n in range(1, 100) if not (t.parent / f'{p.name[:8]}-snap{n}').exists() and len(str(t.parent / f'{p.name[:8]}-snap{n}')) <= room), None)
+            out['snapshot_problem'] = f'SNAPSHOT_PATH_TOO_LONG: the snapshot folder path is {over} character(s) too long for the deepest file of this comic' + (f'; for example use "{free.name}" in the same folder' if free else '; use a folder closer to the drive root')
+    return out
+
+
+def preflight(old, projects, new=None, ignore_own_lease=False, snapshots=None):
+    """Read-only. overall: READY or BLOCKED, with every reason and everything that would change. With `snapshots` (one per
+    project, in the same order), the planned snapshot folders are checked too, as the snapshot itself would check them."""
     new = Path(new or ws.PRODUCT_ROOT).resolve(); old = Path(old).resolve(); blocked, warnings = [], []
     ni, oi = identity(new), identity(old) if old.is_dir() else {'version': None, 'identity': None, 'verified': False, 'problems': ['FOLDER_MISSING'], 'extra_files': []}
     if not ni['verified']: blocked.append('NEW_VERSION_NOT_VERIFIED: ' + '; '.join(ni['problems'][:3]))
@@ -168,14 +186,16 @@ def preflight(old, projects, new=None, ignore_own_lease=False):
         if inside: blocked.append('PROJECT_INSIDE_OLD_INSTALLATION: move these project folders out of the program folder first: ' + ', '.join(x.rsplit('/', 1)[0] for x in inside))
         other = [x for x in oi['extra_files'] if x not in inside]
         if other: warnings.append(f'{len(other)} file(s) in the old installation are not part of its release and are left where they are: ' + ', '.join(other[:8]))
-    need(projects, 'PROJECT_REQUIRED'); out = []
-    for p in projects:
+    need(projects, 'PROJECT_REQUIRED'); out = []; snapshots = list(snapshots or []); need(not snapshots or len(snapshots) == len(projects), 'SNAPSHOT_PER_PROJECT: give one --snapshot for every --project, in the same order')
+    for k, p in enumerate(projects):
         p = Path(p).resolve(); b = [x for root, name in ((old, 'old'), (new, 'new')) if nested(p, root) for x in [f'PROJECT_INSIDE_PRODUCT: the project and the {name} installation overlap']]
         if not (p / 'sandwich-project.json').is_file(): b.append('PROJECT_NOT_FOUND'); out.append({'project': p.name, 'blocked': b}); blocked += b; continue
-        b += [i for i in writers(p) if not (ignore_own_lease and i.startswith('STUDIO_OR_COMMAND_RUNNING'))]; x, facts = inspect(p); b += x; size = sum((p / f).stat().st_size for f, l in walk(p) if not l)
+        b += [i for i in writers(p) if not (ignore_own_lease and i.startswith('STUDIO_OR_COMMAND_RUNNING'))]; x, facts = inspect(p); b += x; listed = list(walk(p)); size = sum((p / f).stat().st_size for f, l in listed if not l)
         free = shutil.disk_usage(p).free
         if free < size * 1.2 + 1e9: warnings.append(f'{p.name}: little free disk space for a snapshot ({size / 1e6:.0f} MB needed)')
-        out.append({'project': p.name, **facts, 'bytes': size, 'font_qualification_renewal_needed': font_renewals(p, new), 'blocked': b}); blocked += [f'{p.name}: {i}' for i in b]
+        room = snapshot_room(p, [f for f, _ in listed], snapshots[k] if snapshots else None)
+        if room.get('snapshot_problem'): b.append(room['snapshot_problem'])
+        out.append({'project': p.name, **facts, 'bytes': size, **room, 'font_qualification_renewal_needed': font_renewals(p, new), 'blocked': b}); blocked += [f'{p.name}: {i}' for i in b]
     a, c = locks(old) if old.is_dir() else {}, locks(new)
     deps = sorted(f'{k}: {a.get(k) or "-"} -> {c.get(k) or "-"}' for k in set(a) | set(c) if a.get(k) != c.get(k))
     return {'overall': 'BLOCKED' if blocked else 'READY', 'blocked': blocked, 'warnings': warnings, 'installed': {k: oi[k] for k in ('version', 'identity', 'verified')},
@@ -598,7 +618,7 @@ def run(a):
     if a.sub == 'verify-package':
         i = identity(a.package); need(i['verified'], 'PACKAGE_NOT_VERIFIED: ' + '; '.join(i['problems'][:3])); need(a.expect_identity.lower() == i['identity'], 'PACKAGE_IDENTITY_MISMATCH'); need(not i['extra_files'], 'PACKAGE_HAS_UNLISTED_FILES: ' + ', '.join(i['extra_files'][:5]))
         return {'verified': True, 'version': i['version'], 'identity': i['identity']}
-    if a.sub == 'preflight': return preflight(a.old, a.project)
+    if a.sub == 'preflight': return preflight(a.old, a.project, snapshots=a.snapshot)
     if a.sub == 'snapshot': return snapshot(a.project, a.to)
     if a.sub == 'verify':
         try: return verify(a.project, a.snapshot)
