@@ -58,7 +58,9 @@ LICENCE_FILES = {
 FROZEN = {'0.4.0-beta.1': ('6c5a3e3279c998cee1d0f921e6d71c1a4eb6a53cf327bc6e5b8c8a4c99989718',
                            '37566f76484d89a535c7859913388ff3f6b48509b4647dda9d280c3ab0ebe1af'),
           '0.7.0-beta.1': ('beb413eb2c449f790333e2a1bf39f20e240b0caaa551ecf3e4eb7ee18dc2ec1d',
-                           'e478b3b314278cbfda62dd1dc2ff3302ad541c0345230cf39a5c0618bf30ef72')}
+                           'e478b3b314278cbfda62dd1dc2ff3302ad541c0345230cf39a5c0618bf30ef72'),
+          '0.8.0-beta.1': ('231c63bdbc6b68d85e12142104fdfc773acd681a5dc3b87b0f843cf7acd23e57',
+                           '1faa1aaaa5bab8f46ad30512968307874cfc3f2fd2c17a7d3d9582c37e0627fe')}
 
 
 def sha(b): return hashlib.sha256(b).hexdigest()
