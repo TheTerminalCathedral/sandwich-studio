@@ -48,7 +48,7 @@ const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag)
 const get = async p => { const r = await fetch(p, {cache: 'no-store'}); const j = await r.json(); if (!r.ok) throw problem(j.error || r.status); return j; };
 const post = async (p, body) => { const r = await fetch(p, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Session': window.STUDIO_SESSION}, body: JSON.stringify(body)}); const j = await r.json(); if (!r.ok) throw Object.assign(problem(j.error || r.status), {decision: j.decision_state}); return j; };
 // A decision is confirmed in a small window that the Studio opens on this desktop; the request waits for the answer.
-const ASKS = p => p === '/human/story' || p === '/human/decision' || p === '/human/decisions' || p === '/human/decide';
+const ASKS = p => p === '/human/story' || p === '/human/decision' || p === '/human/decisions' || p === '/human/decide' || p === '/human/pages-approve';
 const human = async (p, body) => { const asks = ASKS(p) || (p === '/human/page-review' && body.operation !== 'PREPARE_PAGE_REVIEW') || (p === '/human/work-order' && !['PREPARE', 'PREPARE_BATCH'].includes(body.operation)); if (asks) $('#confirm-note').hidden = false;
   try { return await post(p, body); } finally { if (asks) $('#confirm-note').hidden = true; } };
 window.name = window.name || 'sandwich-studio';  // the lettering editor links back to this tab
@@ -88,14 +88,14 @@ let current = null, editorUrl = null, looking = null, closed = false;
 // ---- The workspace shell: destinations in the rail, where you are in the top bar ----
 // Views without their own destination belong to one: the review views to Pages, the AI steps to the AI workspace, the backup to Settings.
 const HOME = {review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
-const PLACE = {overview: 'Overview', decisions: 'Inbox', story: 'Story', masters: 'Visuals', pages: 'Pages', production: 'Production', documents: 'Library', history: 'Archive', ai: 'AI workspace', orders: 'Work orders', lettering: 'Lettering', reader: 'Reader', settings: 'Settings', start: 'Guide',
+const PLACE = {overview: 'Overview', decisions: 'Inbox', story: 'Story', masters: 'Visuals', pages: 'Pages', production: 'Production', documents: 'Library', history: 'Archive', ai: 'AI workspace', orders: 'Work orders', lettering: 'Lettering', export: 'Export', reader: 'Reader', settings: 'Settings', start: 'Guide',
   review: 'Saved revision', look: 'Review', connect: 'Connect Codex', layer1: 'Start Layer 1', chats: 'New AI chats', backup: 'Backup'};
-const PARENT = {lettering: 'pages', production: 'pages', orders: 'ai', review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
+const PARENT = {lettering: 'pages', export: 'pages', production: 'pages', orders: 'ai', review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
 let viewNow = null, viewTyped = false;  // viewTyped: text or an edit that is not saved yet in the open view
 const turns = {}, turn = v => (turns[v] = (turns[v] || 0) + 1);
 function show(view, focus, leave) {
   if (viewTyped && view !== viewNow && !leave && viewNow) { const go = view, f = focus; notice('You have something here that is not saved yet. Save it first, or leave it.', 'warn', el('button', {onclick: ev => { ev.currentTarget.closest('.toast').remove(); viewTyped = false; viewDirty = false; show(go, f, true); }}, 'Leave without saving')); return; }
-  for (const v of ['overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings', 'lettering']) $('#view-' + v).hidden = v !== view;
+  for (const v of ['overview', 'start', 'pages', 'story', 'documents', 'masters', 'history', 'review', 'look', 'connect', 'layer1', 'chats', 'backup', 'reader', 'production', 'orders', 'decisions', 'ai', 'settings', 'lettering', 'export']) $('#view-' + v).hidden = v !== view;
   if (view !== viewNow) { viewDirty = false; viewTyped = false; const n = $('#changed-note'); if (n) n.remove(); }
   const dest = HOME[view] || view; viewNow = view;
   document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.view === dest || b.dataset.view === view; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -103,7 +103,7 @@ function show(view, focus, leave) {
   $('#crumbs').replaceChildren(...(parent ? [el('span', {}, PLACE[parent]), el('span', {'aria-hidden': 'true'}, '/')] : []), el('b', {}, PLACE[view] || view));
   document.title = `${PLACE[view] || view} · ${$('#project').textContent}`;
   if (focus) { $('#main').scrollTop = 0; $('#main').focus({preventScroll: true}); }
-  if (view === 'overview') overview(); if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'production') production(); if (view === 'reader') reader(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view === 'lettering') lettering(); if (view === 'ai') aiHub(); if (view !== 'look') looking = null;
+  if (view === 'overview') overview(); if (view === 'story') story(); if (view === 'documents') documentsView(); if (view === 'masters') masters(); if (view === 'history') historyView(); if (view === 'orders') orders(); if (view === 'production') production(); if (view === 'reader') reader(); if (view === 'decisions') inbox(); if (view === 'start') start(); if (view === 'lettering') lettering(); if (view === 'export') exportView(); if (view === 'ai') aiHub(); if (view !== 'look') looking = null;
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view, true));
 document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => show(b.dataset.goto, true));
@@ -173,6 +173,7 @@ function viewer(sources, {id, label = 'the page', start = 0} = {}) {
   const build = () => { main = img(a, {onload: apply, ...(id ? {id} : {})}); other = mode === 'swipe' && b >= 0 ? img(b, {class: 'vw-img vw-over', onload: apply}) : null; layer.replaceChildren(main, other || ''); root.dataset.mode = mode;
     side.replaceChildren(...(mode === 'side' && b >= 0 ? [el('figure', {class: 'vw-side'}, el('figcaption', {}, S[b].label), el('img', {class: 'vw-img', alt: `${label}: ${S[b].label}`, src: S[b].src}))] : []));
     capA.textContent = S[a].label; capB.textContent = b >= 0 ? S[b].label : ''; swipeRow.hidden = mode !== 'swipe'; pickB.hidden = mode === 'single'; apply(); };
+  const dl = el('a', {class: 'ghost-link vw-download', href: S[a] ? (S[a].full || S[a].src) : '#', download: S[a] ? (S[a].name || 'page.png') : null, title: 'Save this version at full quality (400 dpi), as it is', onclick: ev => { if (!S[a]) ev.preventDefault(); else { ev.currentTarget.href = S[a].full || S[a].src; ev.currentTarget.download = S[a].name || 'page.png'; } }}, 'Download');
   const capA = el('span', {class: 'vw-cap'}), capB = el('span', {class: 'vw-cap'}), side = el('div', {class: 'vw-sides'});
   const pickA = pick(a, k => { a = k; build(); }, 'Which version'), pickB = pick(b, k => { b = k; build(); }, 'Compared with');
   const modeSeg = el('div', {class: 'seg', role: 'group', 'aria-label': 'Compare'}, ...[['single', 'One'], ['side', 'Side by side'], ['swipe', 'Slider']].map(([m, t]) => el('button', {'aria-pressed': m === mode ? 'true' : 'false', disabled: m !== 'single' && S.length < 2 ? '' : null, onclick: ev => { mode = m; modeSeg.querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', q === ev.currentTarget ? 'true' : 'false')); build(); }}, t)));
@@ -190,7 +191,7 @@ function viewer(sources, {id, label = 'the page', start = 0} = {}) {
   const full = el('button', {class: 'ghost', onclick: () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen().catch(() => notice('Full screen is not available in this browser window.'))}, 'Full screen');
   root.append(el('div', {class: 'vw-bar'}, S.length > 1 ? pickA : el('span', {class: 'muted small'}, S[a] ? S[a].label : ''), pickB, S.length > 1 ? modeSeg : '', el('span', {class: 'grow'}),
       el('button', {class: 'ghost icon', 'aria-label': 'Zoom out', onclick: () => zoomTo(scale() / 1.25)}, '−'), pct, el('button', {class: 'ghost icon', 'aria-label': 'Zoom in', onclick: () => zoomTo(scale() * 1.25)}, '+'),
-      el('button', {class: 'ghost', onclick: () => { zoom = 0; apply(); }}, 'Fit'), el('button', {class: 'ghost', onclick: () => zoomTo(1)}, '100%'), full, el('a', {class: 'ghost-link', href: S[a] ? S[a].src : '#', target: '_blank', rel: 'noopener', onclick: ev => { if (S[a]) ev.currentTarget.href = S[a].src; else ev.preventDefault(); }}, 'Open the picture')),
+      el('button', {class: 'ghost', onclick: () => { zoom = 0; apply(); }}, 'Fit'), el('button', {class: 'ghost', onclick: () => zoomTo(1)}, '100%'), full, el('a', {class: 'ghost-link', href: S[a] ? S[a].src : '#', target: '_blank', rel: 'noopener', onclick: ev => { if (S[a]) ev.currentTarget.href = S[a].src; else ev.preventDefault(); }}, 'Open the picture'), dl),
     swipeRow, el('div', {class: 'vw-body'}, stage, side));
   stage.append(layer); if (S.length) build(); else stage.append(el('p', {class: 'muted', style: 'padding:24px'}, 'There is no picture to show yet.'));
   return root;
@@ -201,13 +202,14 @@ function pageContext(pg) { const h = pg.lettering.head; return `Comic: ${$('#pro
 function pageSources(pg) {
   const id = pg.id, head = pg.lettering.head, ok = pg.saved_revisions.filter(r => r.verified), out = [];
   const now = head && ok.filter(r => r.state_hash === head.hash && r.head_revision === head.revision).pop(), last = now || ok[ok.length - 1];
-  if (last) out.push({key: 'now', label: now ? `Now (revision ${head.revision})` : `Latest saved preview (revision ${last.head_revision})`, src: `/page/${id}/export/${last.state_hash}/REVIEW.png`, note: now ? '' : 'Newer edits are saved, but have no preview yet.'});
+  const T = (pg.title || id).replace(/[^A-Za-z0-9 ._-]+/g, '').slice(0, 60);
+  if (last) out.push({key: 'now', label: now ? `Now (revision ${head.revision})` : `Latest saved preview (revision ${last.head_revision})`, src: `/page/${id}/export/${last.state_hash}/REVIEW.png`, full: `/page/${id}/export/${last.state_hash}/COMPOSITE_400DPI.png`, name: `${T} revision ${last.head_revision}.png`, note: now ? '' : 'Newer edits are saved, but have no preview yet.'});
   const ap = pg.approval || {}, fin = pg.final || {};
-  if (ap.version_id && ap.status === 'HUMAN_REVIEW_APPROVED') out.push({key: 'approved', label: `Approved (revision ${ap.approved_editor_revision})`, src: `/page/${id}/version/${ap.version_id}/REVIEW.png`});
-  if (fin.status === 'FINAL_APPOINTED' && fin.version_id && fin.version_id !== ap.version_id) out.push({key: 'final', label: 'Final', src: `/page/${id}/version/${fin.version_id}/REVIEW.png`});
-  out.push({key: 'art', label: 'Artwork without lettering', src: '/asset?path=' + encodeURIComponent(pg.artwork.path)});
-  if (pg.artwork.replaced && pg.artwork.initial) out.push({key: 'art-0', label: 'Earlier artwork', src: '/asset?path=' + encodeURIComponent(pg.artwork.initial.path)});
-  for (const r of ok.slice().reverse()) if (!last || r.state_hash !== last.state_hash) out.push({key: 'rev-' + r.head_revision, label: `Saved revision ${r.head_revision}`, src: `/page/${id}/export/${r.state_hash}/REVIEW.png`});
+  if (ap.version_id && ap.status === 'HUMAN_REVIEW_APPROVED') out.push({key: 'approved', label: `Approved (revision ${ap.approved_editor_revision})`, src: `/page/${id}/version/${ap.version_id}/REVIEW.png`, full: `/page/${id}/version/${ap.version_id}/COMPOSITE_400DPI.png`, name: `${T} approved.png`});
+  if (fin.status === 'FINAL_APPOINTED' && fin.version_id && fin.version_id !== ap.version_id) out.push({key: 'final', label: 'Final', src: `/page/${id}/version/${fin.version_id}/REVIEW.png`, full: `/page/${id}/version/${fin.version_id}/COMPOSITE_400DPI.png`, name: `${T} final.png`});
+  out.push({key: 'art', label: 'Artwork without lettering', src: '/asset?path=' + encodeURIComponent(pg.artwork.path), name: `${T} artwork.${pg.artwork.path.split('.').pop()}`});
+  if (pg.artwork.replaced && pg.artwork.initial) out.push({key: 'art-0', label: 'Earlier artwork', src: '/asset?path=' + encodeURIComponent(pg.artwork.initial.path), name: `${T} earlier artwork.${pg.artwork.initial.path.split('.').pop()}`});
+  for (const r of ok.slice().reverse()) if (!last || r.state_hash !== last.state_hash) out.push({key: 'rev-' + r.head_revision, label: `Saved revision ${r.head_revision}`, src: `/page/${id}/export/${r.state_hash}/REVIEW.png`, full: `/page/${id}/export/${r.state_hash}/COMPOSITE_400DPI.png`, name: `${T} revision ${r.head_revision}.png`});
   return out;
 }
 
@@ -232,7 +234,7 @@ function drawStrip({p, rec}) {  // what the Studio last sent, filtered here: sea
     ...(p.pages.length && !shown.length ? [el('p', {class: 'muted small'}, 'No page matches what you chose to show.')] : []),
     ...shown.map(pg => el('div', {class: 'card strip-page' + (pg.id === current ? ' sel' : ''), 'data-page': pg.id, role: 'button', tabindex: '0', 'aria-current': pg.id === current ? 'true' : null, onclick: () => page(pg.id), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); page(pg.id); } }},
     el('div', {class: 'strip-thumb'}, thumbs[pg.id] ? el('img', {src: thumbs[pg.id], alt: '', loading: 'lazy'}) : el('span', {}, pg.order)),
-    el('div', {class: 'strip-text'}, el('h3', {}, `${pg.order}. ${pg.title}`),
+    el('div', {class: 'strip-text'}, stripPick ? el('label', {class: 'strip-pick small', onclick: ev => ev.stopPropagation(), onkeydown: ev => ev.stopPropagation()}, el('input', {type: 'checkbox', class: 'strip-pick-box', 'data-page': pg.id, checked: stripPick.has(pg.id) ? '' : null, 'aria-label': `Select ${pg.title}`, onchange: ev => { if (ev.target.checked) stripPick.add(pg.id); else stripPick.delete(pg.id); pickBar(); }}), ' Select') : '', el('h3', {}, `${pg.order}. ${pg.title}`),
     el('div', {}, el('span', {class: 'st ' + (STATE_CLASS[pg.review_state] || ''), 'data-state': pg.review_state}, words(pg.review_state)), pg.decisions && pg.decisions.newer_working_version ? el('span', {class: 'muted small'}, ' · newer draft waiting') : ''),
     rec[pg.id] ? el('div', {class: 'recorded-states small'}, 'Recorded: ', ...rec[pg.id].states.map(s => el('span', {class: 'state'}, s))) : '',
     pg.story_source && pg.story_source.state !== 'NOT_FROM_STORY' && pg.story_source.state !== 'CURRENT' ? el('div', {class: 'bad small', 'data-story-state': pg.story_source.state}, 'The story changed after this page was made') : '',
@@ -240,11 +242,41 @@ function drawStrip({p, rec}) {  // what the Studio last sent, filtered here: sea
     pg.problem ? el('div', {class: 'bad small', 'data-problem': pg.id}, 'This page could not be read. Your other pages are not affected. ' + pg.problem) : pg.artwork.current ? '' : el('div', {class: 'bad small'}, 'The artwork file has changed since it was added to this page'),
     pg.incomplete_previews ? el('div', {class: 'tag'}, 'An interrupted preview is kept but not used') : ''))));
 }
+// ---- Approve selected pages (issue #62): choose pages in the strip, see exactly which version of each, approve them with one window ----
+let stripPick = null;
+function pickBar() {
+  const b = $('#strip-pickbar'); if (!b) return; b.hidden = !stripPick; if (!stripPick) { b.replaceChildren(); return; }
+  const n = stripPick.size; b.replaceChildren(el('span', {class: 'muted small', role: 'status'}, n ? `${n} selected` : 'Tick the pages you want to approve or export'), el('button', {class: 'primary', id: 'strip-approve', disabled: n ? null : '', onclick: () => approveSelected([...stripPick])}, n ? `Look at ${n} and approve…` : 'Look and approve…'), el('button', {id: 'strip-export-picked', disabled: n ? null : '', onclick: () => exportView({pages: [...stripPick]})}, n ? `Export ${n}…` : 'Export…'));
+}
+async function approveSelected(ids) {
+  show('pages', true); current = null; const box = $('#page-detail'), msg = el('div', {role: 'status'}), rows = el('div', {class: 'approve-list'}), go = el('button', {class: 'primary', id: 'pages-approve', disabled: ''}, 'Approve');
+  box.replaceChildren(el('div', {class: 'page-head'}, el('div', {}, el('div', {class: 'ov-label'}, 'Pages'), el('h2', {}, 'Approve selected pages'), el('p', {class: 'muted'}, 'Each page is shown as the exact version that would be approved. Windows asks you once for all of them; each one is checked again and recorded on its own. Approving is not FINAL. The full before-and-after review stays one click away.'))), rows, el('div', {class: 'row'}, go, el('button', {class: 'ghost', onclick: () => { stripPick = null; pickBar(); if (lastProject) drawStrip(lastProject); page(ids[0]); }}, 'Cancel')), msg);
+  const ok = []; let pending = 0;
+  const sync = () => { const n = ok.filter(x => x.shown).length; go.disabled = !n || pending > 0; go.textContent = n ? `Approve ${n} page${n === 1 ? '' : 's'}` : 'Approve'; };
+  for (const id of ids) {
+    const row = el('div', {class: 'card approve-row', 'data-page': id}, el('b', {}, titles[id] || id), el('span', {class: 'muted small'}, ' Preparing…')); rows.append(row);
+    let r; try { r = await human('/human/review', {page: id}); } catch (e) { row.replaceChildren(el('b', {}, titles[id] || id), el('p', {class: 'bad'}, 'Cannot be approved now: ' + e.message)); continue; }
+    const no = !r.after ? (r.state === 'NO_DRAFT' ? 'This page has no lettering yet.' : 'The latest edits have no preview yet: save a preview in the lettering editor first.') : r.state === 'ALREADY_APPROVED' ? 'This exact version is already approved.' : r.blockers.length ? 'It has a technical problem that must be fixed first.' : r.warnings.length ? 'It has findings that you accept or not: review it on its own.' : !r.can_approve ? (why_not(r) || 'It cannot be approved here now.') : null;
+    const item = {page: id, version_id: r.after && r.after.version_id, shown: false}; if (!no) { ok.push(item); pending++; }
+    const img = r.after ? el('img', {class: 'art', alt: `${titles[id] || id}: the version to approve`, src: r.after.image, onload: ev => { if (!no && ev.target.naturalWidth > 1) { item.shown = true; pending--; sync(); } }, onerror: () => { if (!no) { pending--; msg.className = 'bad'; msg.textContent = 'A picture could not be shown; that page is left out.'; sync(); } }}) : el('div', {class: 'strip-thumb'}, el('span', {}, '—'));
+    row.replaceChildren(el('div', {class: 'approve-art'}, img), el('div', {}, el('h3', {}, titles[id] || id), r.after ? el('p', {class: 'muted small'}, `Revision ${r.after.revision}${r.notes.length ? ` · ${r.notes.length} note(s), shown here, not accepted` : ''}`) : '',
+      no ? el('p', {class: 'warn'}, 'Not included: ' + no) : el('p', {class: 'ok small'}, 'Included'), el('div', {class: 'row'}, el('button', {class: 'ghost', onclick: () => look(id)}, 'Full before-and-after review'))));
+  }
+  sync();
+  go.onclick = async () => { msg.className = 'muted'; msg.textContent = '';
+    try { const out = await task('pages-approve', 'Approving pages', () => human('/human/pages-approve', {items: ok.filter(x => x.shown)}), {button: go, stage: 'Waiting for your answer in the decision window'}); if (!out) return;
+      thumbs = {}; stripPick = null; pickBar(); await project().catch(() => {});
+      msg.className = 'card ok'; msg.replaceChildren(el('b', {}, `${out.results.filter(x => x.outcome === 'CONFIRMED').length} approved.`), el('ul', {}, ...out.results.map(x => el('li', {'data-outcome': x.outcome}, `${titles[x.page] || x.page} — ${OUTCOME_WORDS[x.outcome] || x.outcome}`, x.reason ? el('span', {class: 'muted'}, ' (' + why(x.reason) + ')') : ''))), el('p', {class: 'muted small'}, out.id ? `Recorded as ${out.id}. Each approval is also kept with its page.` : 'Nothing was recorded.'));
+      notice(`${out.results.filter(x => x.outcome === 'CONFIRMED').length} page(s) approved. Not FINAL.`, 'ok'); go.disabled = true;
+    } catch (e) { tell(msg, e, 'Nothing was approved: '); } };
+}
+const why_not = r => r.approval && r.approval.output_note ? why(r.approval.output_note) : null;
 function pagesChrome() {  // the strip's own controls; drawn once
   if ($('#strip-tools')) return;
   const f = el('select', {id: 'strip-filter', 'aria-label': 'Show pages', onchange: ev => { stripFilter = ev.target.value; localStorage.setItem('sandwich-strip-filter', stripFilter); if (lastProject) drawStrip(lastProject); }}, ...STRIP_FILTERS.map(([k, t]) => el('option', {value: k, selected: k === stripFilter}, t)));
   const s = el('input', {type: 'search', id: 'strip-search', placeholder: 'Find a page', 'aria-label': 'Find a page', oninput: ev => { stripSearch = ev.target.value; clearTimeout(stripTimer); stripTimer = setTimeout(() => { if (lastProject) drawStrip(lastProject); }, 150); }});
-  $('#page-strip').prepend(el('div', {id: 'strip-tools', class: 'strip-tools'}, el('div', {class: 'row'}, el('button', {class: 'primary', id: 'page-new', onclick: () => newPage()}, 'New page'), el('button', {class: 'ghost', onclick: () => { show('production', true); setTimeout(() => { const b = $('#arrange-book'); if (b) b.scrollIntoView(); }, 600); }}, 'Arrange the book')), f, s));
+  const sel = el('button', {class: 'ghost', id: 'strip-select', 'aria-pressed': 'false', onclick: () => { stripPick = stripPick ? null : new Set(); sel.setAttribute('aria-pressed', stripPick ? 'true' : 'false'); sel.textContent = stripPick ? 'Stop selecting' : 'Select pages'; pickBar(); if (lastProject) drawStrip(lastProject); }}, 'Select pages');
+  $('#page-strip').prepend(el('div', {id: 'strip-tools', class: 'strip-tools'}, el('div', {class: 'row'}, el('button', {class: 'primary', id: 'page-new', onclick: () => newPage()}, 'New page'), el('button', {class: 'ghost', onclick: () => { show('production', true); setTimeout(() => { const b = $('#arrange-book'); if (b) b.scrollIntoView(); }, 600); }}, 'Arrange the book')), el('div', {class: 'row'}, sel, el('button', {class: 'ghost', id: 'strip-export', onclick: () => exportView()}, 'Export…')), el('div', {id: 'strip-pickbar', class: 'row', hidden: ''}), f, s));
   const t = el('button', {class: 'ghost icon', id: 'strip-toggle', 'aria-label': 'Hide the page strip', 'aria-expanded': 'true', onclick: () => { const w = $('#pages-ws'); w.classList.toggle('no-strip'); const off = w.classList.contains('no-strip'); t.setAttribute('aria-expanded', off ? 'false' : 'true'); t.setAttribute('aria-label', off ? 'Show the page strip' : 'Hide the page strip'); localStorage.setItem('sandwich-strip', off ? 'off' : 'on'); }}, '⟨');
   $('#pages-ws').prepend(t); if (localStorage.getItem('sandwich-strip') === 'off') t.click();
 }
@@ -305,7 +337,7 @@ async function newPage() {
   const sync = () => { go.disabled = !(art && title.value.trim() && boxes.some(b => b.checked)); }; title.oninput = sync;
   go.onclick = async () => { msg.className = 'muted'; msg.textContent = '';
     try { const r = await task('page-new', 'Making the page', () => post('/human/page-new', {page: pid.value.trim(), title: title.value.trim(), art_asset: art, dialogue: boxes.filter(b => b.checked).map(b => b.value).join(',')}), {button: go, stage: 'Placing the lines and drawing the first preview'}); if (!r) return;
-      thumbs = {}; notice(`The page ${pid.value} is made. It is a draft: open it in the lettering editor to place the lines.`, 'ok'); await project(); await page(pid.value.trim()); } catch (e) { tell(msg, e, 'The page was not made: '); } };
+      thumbs = {}; const gap = (r.not_placed && r.not_placed.found) || []; notice(`The page ${pid.value} is made. It is a draft: open it in the lettering editor to place the lines.` + (gap.length ? ` Not placed: ${gap.length} line(s) in the ${[...new Set(gap.map(g => g.where))].join(' and ')} describe a caption or other text (${gap.slice(0, 2).map(g => '“' + g.line.slice(0, 60) + '”').join(', ')}${gap.length > 2 ? ', …' : ''}). Only spoken dialogue becomes balloons: add it yourself.` : ''), gap.length ? 'warn' : 'ok'); await project(); await page(pid.value.trim()); } catch (e) { tell(msg, e, 'The page was not made: '); } };
   box.replaceChildren(el('div', {class: 'page-head'}, el('h2', {}, 'New page'), el('p', {class: 'muted'}, 'From your own artwork and lines of the story. It is a draft; nothing is approved.')),
     el('div', {class: 'new-page'}, el('div', {class: 'card'}, el('h3', {}, '1. Artwork'), el('div', {class: 'row'}, el('button', {onclick: () => file.click()}, 'Choose a file…'), file), pic),
       el('div', {class: 'card'}, el('h3', {}, '2. Name'), el('div', {class: 'row'}, pid, title)),
@@ -673,7 +705,7 @@ async function archiveView(box, filter = {}) {  // the Creative Archive: histori
   const refilter = () => archiveView(box, {category: cat.value || null, collection: coll.value.trim() || null, excluded: exc.checked}); cat.onchange = refilter; exc.onchange = refilter; coll.onchange = refilter;
   const kc = el('select', {id: 'archive-keep-category'}, ...a.categories.map(c => el('option', {value: c}, ARCHIVE_WORDS[c] || c))), kt = el('input', {id: 'archive-keep-title', size: 30, maxlength: 160, placeholder: 'title'});
   const ki = el('input', {id: 'archive-keep-items', size: 36, placeholder: 'items: WO-…, DR-…, DOC:NAME@version, PAGE:…, assets/…png'}), kr = el('input', {id: 'archive-keep-rationale', size: 30, maxlength: 4000, placeholder: 'why (your words, optional)'}), krt = el('input', {id: 'archive-keep-rights', size: 24, maxlength: 1000, placeholder: 'source and rights (optional)'});
-  const picture = i => i.kind === 'IMAGE' ? el('a', {href: '/asset?path=' + encodeURIComponent(i.path), target: '_blank'}, el('img', {src: '/asset?path=' + encodeURIComponent(i.path), alt: i.name || '', loading: 'lazy', style: 'max-height:140px;max-width:180px;margin:2px'})) : el('span', {class: 'mono'}, `${i.kind.toLowerCase().replace('_', ' ')} ${i.id || i.document || i.page || ''}${i.label ? ' ' + i.label : ''} `);
+  const picture = i => i.kind === 'IMAGE' ? el('span', {class: 'arch-pic'}, el('a', {href: '/asset?path=' + encodeURIComponent(i.path), target: '_blank'}, el('img', {src: '/asset?path=' + encodeURIComponent(i.path), alt: i.name || '', loading: 'lazy', style: 'max-height:140px;max-width:180px;margin:2px'})), el('a', {class: 'ghost-link small', href: '/asset?path=' + encodeURIComponent(i.path), download: ((i.name || 'archive picture') + '').replace(/[^A-Za-z0-9 ._-]+/g, '') + (/\.(png|jpe?g)$/i.test(i.name || '') ? '' : '.' + i.path.split('.').pop())}, 'Download')) : el('span', {class: 'mono'}, `${i.kind.toLowerCase().replace('_', ' ')} ${i.id || i.document || i.page || ''}${i.label ? ' ' + i.label : ''} `);
   const card = x => { const note = el('input', {class: 'archive-note', size: 26, maxlength: 4000, placeholder: 'note'}), into = el('input', {class: 'archive-into', size: 12, placeholder: 'MAKING_OF'});
     return el('section', {class: 'card', 'data-archive': x.id}, el('h4', {}, x.title), el('div', {class: 'mono muted'}, `${x.id} · ${ARCHIVE_WORDS[x.category] || x.category} · ${x.status} · ${x.at ? new Date(x.at * 1000).toISOString().slice(0, 16).replace('T', ' ') : ''}${x.excluded ? ' · EXCLUDED' : ''}${x.collections.length ? ' · in ' + x.collections.join(', ') : ''}`),
       x.requested ? el('p', {class: 'muted'}, 'Kept by an agent at your request (your words as the agent passed them on; the Studio cannot verify them): ', el('q', {}, x.requested.claimed_human_instruction)) : x.kept_by === 'AGENT_NO_REQUEST_RECORDED' ? el('p', {class: 'muted'}, 'Kept by an agent; no request from you was recorded.') : '',
@@ -738,7 +770,7 @@ async function masters() {
       x.roles && x.roles.length ? el('div', {class: 'mono small', 'data-roles': x.id}, 'Roles: ' + x.roles.map(r => `${r.role} ${r.status}${r.files > 1 ? ' ×' + r.files : ''}`).join(' · ')) : '',
       ...(x.issues || []).map(i => el('div', {class: 'bad'}, i)),
       ...(x.related_sources || []).map(r => r.problem ? el('div', {class: 'bad'}, 'A related source cannot be read: ' + r.problem) : el('details', {class: 'related-source'}, el('summary', {}, `${r.document} ${r.label} · ${r.heading}${r.version_is_current ? '' : ' (not the CURRENT version)'}${r.intact ? '' : ' · CHANGED'}`), el('pre', {style: 'white-space:pre-wrap'}, r.text || ''))),
-      x.assets.length ? el('div', {class: 'vis-refs'}, ...x.assets.map(a => el('figure', {'data-file': a.sha256, class: 'vis-ref'}, el('a', {href: assetSrc(a), target: '_blank', rel: 'noopener'}, el('img', {class: 'art', alt: `${x.name}${a.role ? ', ' + a.role.toLowerCase() : ''}`, loading: 'lazy', src: assetSrc(a)})),
+      x.assets.length ? el('div', {class: 'vis-refs'}, ...x.assets.map(a => el('figure', {'data-file': a.sha256, class: 'vis-ref'}, el('a', {href: assetSrc(a), target: '_blank', rel: 'noopener'}, el('img', {class: 'art', alt: `${x.name}${a.role ? ', ' + a.role.toLowerCase() : ''}`, loading: 'lazy', src: assetSrc(a)})), el('a', {class: 'ghost-link small', href: assetSrc(a), download: `${x.name} ${(a.label || a.role || 'picture')}.${(a.path || 'x.png').split('.').pop()}`.replace(/[^A-Za-z0-9 ._-]+/g, '')}, 'Download'),
         el('figcaption', {}, el('div', {}, el('b', {}, a.label || (a.role ? a.role.charAt(0) + a.role.slice(1).toLowerCase() : 'Picture')), ' ', a.effective_status ? el('span', {class: 'st ' + (/APPROVED|SELECTED/.test(a.effective_status) ? 'approved' : /REJECTED/.test(a.effective_status) ? 'problem' : 'draft')}, a.effective_status.toLowerCase()) : ''),
           el('div', {class: 'muted small'}, `${a.current ? '' : 'CHANGED · '}${a.slot_current ? 'latest choice for ' + a.role.toLowerCase() : ''}`),
           a.ruling ? el('div', {class: 'muted small'}, `your ruling: ${a.ruling.ruling.toLowerCase()}${a.ruling.note ? ' — ' + a.ruling.note : ''}`) : a.authority ? el('div', {class: 'muted small'}, `imported label, not your decision yet${a.authority.decision_ref ? ' — ' + a.authority.decision_ref : ''}`) : '',
@@ -892,7 +924,7 @@ async function orders() {
         w.currentness.closed ? el('div', {class: 'muted'}, `${w.currentness.closed}: its preparation is no longer checked.`) : el('div', {class: w.currentness.current ? 'muted' : 'bad'}, w.currentness.current ? (o.scope.book_page ? 'The page map, direction, previous page and approved composition have not changed since this work order was prepared.' : o.scope.creative ? 'The style authority and the references have not changed since this work order was prepared.' : 'The story and page have not changed since this work order was prepared.') : (o.scope.book_page ? 'STALE: the page map, direction, previous page or approved composition has changed since this work order was prepared.' : o.scope.creative ? 'STALE: the style authority or a reference has changed since this work order was prepared.' : 'STALE: the story or page has changed since this work order was prepared.')),
         el('div', {class: 'mono'}, `story ${o.source.story_version || '—'} · page head ${short(o.source.page_head_hash)} · allowed output ${o.allowed_outputs.join(', ')}`),
         el('div', {}, o.deliverables.join(' ')), o.result_language ? el('div', {class: 'muted wo-lang'}, `Result language: ${o.result_language.language} (${{TASK: 'this task', PROJECT: 'this project', DEFAULT: 'default'}[o.result_language.from] || ''})`) : '', w.result ? el('div', {class: 'wo-result'}, 'Result (exactly the submitted files): ', ...Object.keys(w.result.files).map(f => /\.(png|jpe?g)$/i.test(f)
-          ? el('img', {class: 'art', alt: f, style: 'max-height:240px', src: `/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`})
+          ? el('span', {class: 'wo-pic'}, el('img', {class: 'art', alt: f, style: 'max-height:240px', src: `/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`}), el('a', {class: 'ghost-link small', href: `/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`, download: `${o.id} ${f}`}, 'Download'))
           : el('button', {onclick: async ev => { const r = await fetch(`/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`); ev.target.replaceWith(el('pre', {}, await r.text())); }}, 'Show ' + f))) : '',
         el('table', {}, ...w.events.map(e => el('tr', {}, el('td', {}, e.n), el('td', {}, e.state), el('td', {}, e.actor), el('td', {class: 'mono'}, e.at), el('td', {class: 'mono'}, (e.problems || []).join('; ') || (e.effect ? JSON.stringify(e.effect) : '')))) ),
         el('div', {class: 'row'}, copy, ...actions), task); }));
@@ -1000,7 +1032,7 @@ async function reader() {
   const go = n => { k = Math.min(r.pages.length - 1, Math.max(0, n)); const p = r.pages[k]; localStorage.setItem('sandwich-reader-page', p.page); img.src = p.image || ''; img.alt = p.title; img.style.cssText = full ? 'width:100%' : 'max-height:85vh;max-width:100%';
     cap.textContent = `${p.book_page ? 'Book page ' + p.book_page + ' · ' : ''}${p.title} (${p.page}) · ${p.problem || p.shows} · ${k + 1} of ${r.pages.length}`; };
   box.replaceChildren(el('h2', {}, 'Reader'), el('p', {class: 'muted'}, r.note), el('div', {class: 'row'}, el('button', {id: 'reader-prev', onclick: () => go(k - 1)}, '← Previous'), el('button', {id: 'reader-next', onclick: () => go(k + 1)}, 'Next →'),
-    el('button', {id: 'reader-fit', onclick: () => { full = !full; localStorage.setItem('sandwich-reader-full', full ? '1' : '0'); go(k); }}, 'Fit / full width'), el('button', {onclick: () => window.open(img.src, '_blank')}, 'Open the picture'), el('button', {id: 'reader-full', onclick: () => document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen().catch(() => notice('Full screen is not available in this browser window.'))}, 'Full screen')), cap, img,
+    el('button', {id: 'reader-fit', onclick: () => { full = !full; localStorage.setItem('sandwich-reader-full', full ? '1' : '0'); go(k); }}, 'Fit / full width'), el('button', {onclick: () => window.open(img.src, '_blank')}, 'Open the picture'), el('button', {id: 'reader-export', class: 'primary', onclick: () => exportView({})}, 'Export…'), el('button', {id: 'reader-full', onclick: () => document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen().catch(() => notice('Full screen is not available in this browser window.'))}, 'Full screen')), cap, img,
     el('div', {class: 'reader-strip', role: 'group', 'aria-label': 'Pages of the book'}, ...r.pages.map((x, n) => el('button', {class: 'reader-thumb', 'aria-label': `Go to ${x.title}`, onclick: () => go(n)}, x.image ? el('img', {src: x.image, alt: '', loading: 'lazy'}) : el('span', {}, n + 1)))));
   box.onkeydown = null; document.onkeydown = ev => { if ($('#view-reader').hidden || ev.altKey || ev.ctrlKey || ev.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return; if (ev.key === 'ArrowRight') go(k + 1); if (ev.key === 'ArrowLeft') go(k - 1); }; go(k);
 }
@@ -1074,6 +1106,49 @@ async function aiHub() {
       el('div', {class: 'row'}, el('button', {onclick: () => show('orders', true)}, 'Open work orders')))));
 }
 
+
+// ---- Export: the comic, or some of its pages, as PDF, CBZ, PNG or JPEG, from the pictures the Studio already rendered ----
+// It changes nothing in the comic. A page without an image of what you asked for is listed and left out, never replaced.
+let exportPreset = {}, exportChoice = {what: 'all', version: 'CURRENT', lettering: true, format: 'PDF', quality: 92, bleed: false, positions: ''};
+const VERSION_WORDS = {CURRENT: 'The working version (the latest saved preview)', SELECTED: 'Approved pages (SELECTED)', FINAL: 'Final pages'};
+const FORMAT_WORDS = {PDF: 'PDF', CBZ: 'CBZ (digital comic)', PNG: 'PNG images', JPEG: 'JPEG images'};
+async function exportView(preset) {
+  if (preset) exportPreset = preset;
+  if (viewNow !== 'export') { show('export', true); return; }
+  const t = turn('export'), box = $('#view-export'), c = exportChoice, msg = el('div', {role: 'status'}), list = el('div', {id: 'export-plan'}), result = el('div', {id: 'export-result', 'aria-live': 'polite'});
+  if (exportPreset.pages) { c.what = 'chosen'; c.pages = exportPreset.pages; } exportPreset = {};
+  const radio = (name, value, label, extra) => el('label', {class: 'export-opt'}, el('input', {type: 'radio', name, value, checked: c[name] === value ? '' : null, onchange: () => { c[name] = value; draw(); }}), ' ', label, extra || '');
+  const range = el('input', {id: 'export-range', size: 14, placeholder: 'for example 1-4, 7', 'aria-label': 'Pages in reading order, for example 1-4, 7', value: c.positions, oninput: ev => { c.positions = ev.target.value; c.what = 'range'; const o = box.querySelector('input[name=what][value=range]'); if (o) o.checked = true; clearTimeout(range.t); range.t = setTimeout(draw, 400); }});
+  const go = el('button', {class: 'primary', id: 'export-go'}, 'Export');
+  const query = () => new URLSearchParams({version: c.version, lettering: c.lettering ? '1' : '0', ...(c.what === 'range' && c.positions.trim() ? {positions: c.positions.trim()} : {}), ...(c.what === 'chosen' && c.pages ? {pages: c.pages.join(',')} : {})});
+  async function draw() {
+    let p; try { p = await get('/api/export/plan?' + query()); } catch (e) { list.replaceChildren(); tell(msg, e); go.disabled = true; return; }
+    if (t !== turns.export) return; msg.textContent = ''; msg.className = '';
+    list.replaceChildren(el('p', {class: p.missing ? 'warn' : 'muted'}, `${p.ready} page${p.ready === 1 ? '' : 's'} ready${p.missing ? `, ${p.missing} left out (see below)` : ''}. ${p.note}`),
+      el('table', {class: 'export-table'}, el('tr', {}, ...['#', 'Book page', 'Page', 'What is exported'].map(h => el('th', {}, h))), ...p.pages.map(r => el('tr', {'data-page': r.page || '', class: r.missing ? 'missing' : ''}, el('td', {}, r.position), el('td', {}, r.book_page ?? '—'), el('td', {}, r.title),
+        el('td', {class: r.missing ? 'bad' : r.note ? 'warn' : 'ok'}, r.missing ? 'Left out: ' + r.missing : r.note ? r.note : 'Ready')))));
+    go.disabled = !p.ready; go.textContent = p.ready ? `Export ${p.ready} page${p.ready === 1 ? '' : 's'} as ${FORMAT_WORDS[c.format]}` : 'Nothing to export';
+  }
+  go.onclick = async () => { result.replaceChildren();
+    try { const r = await task('export', 'Exporting', () => post('/human/export', {format: c.format, version: c.version, lettering: c.lettering, bleed: c.bleed, quality: c.quality, ...(c.what === 'range' && c.positions.trim() ? {positions: c.positions.trim()} : {}), ...(c.what === 'chosen' && c.pages ? {pages: c.pages} : {})}), {button: go, stage: 'Making the files from the rendered pages'}); if (!r) return;
+      const dl = `/export-file?folder=${encodeURIComponent(r.folder)}&name=${encodeURIComponent(r.download)}`;
+      result.replaceChildren(el('div', {class: 'card ok'}, el('h3', {}, `Exported ${r.pages} page${r.pages === 1 ? '' : 's'}`), el('p', {}, 'Saved in ', el('b', {}, `${r.where}\\${r.folder}`), ' next to your comic. No page, decision or history changed.'),
+        el('div', {class: 'row'}, el('a', {class: 'button primary', id: 'export-download', href: dl, download: r.download}, 'Download ' + r.download), el('button', {id: 'export-show', onclick: () => post('/human/show-export', {folder: r.folder, name: r.download}).catch(e => notice(e.message, 'bad'))}, 'Show in folder')),
+        r.files.length > 1 ? more(`The ${r.files.length - 1} image file(s) in the folder`, el('ul', {}, ...r.files.slice(0, -1).map(f => el('li', {}, el('a', {href: `/export-file?folder=${encodeURIComponent(r.folder)}&name=${encodeURIComponent(f)}`, download: f}, f))))) : '',
+        r.missing.length ? el('p', {class: 'warn'}, `${r.missing.length} page(s) were left out: ` + r.missing.map(x => `${x.position}. ${x.title}`).join(', ') + '.') : '',
+        r.notes.length ? el('p', {class: 'muted'}, r.notes.map(x => `${x.position}. ${x.title}: ${x.note}`).join(' ')) : '', el('p', {class: 'muted small'}, r.print_note)));
+      notice(`Exported ${r.pages} page(s) to ${r.where}\\${r.folder}.`, 'ok');
+    } catch (e) { tell(result, e, 'Nothing was exported: '); } };
+  const q = el('select', {id: 'export-quality', 'aria-label': 'Picture quality', onchange: ev => { c.quality = Number(ev.target.value); }}, ...[[100, 'Best (largest files)'], [92, 'High'], [85, 'Smaller files']].map(([v, tx]) => el('option', {value: v, selected: c.quality === v ? '' : null}, tx)));
+  box.replaceChildren(el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'ov-label'}, 'Pages'), el('h2', {}, 'Export'), el('p', {class: 'lead'}, 'Your comic, or some of its pages, as files you can read, share or print elsewhere. They are made from the pages the Studio rendered, at 400 dpi. Nothing you made changes: no page, decision or history.'))),
+    el('div', {class: 'export-form'},
+      el('fieldset', {}, el('legend', {}, 'Which pages'), radio('what', 'all', 'The whole comic, in book order'), radio('what', 'range', 'Pages ', range), c.pages ? radio('what', 'chosen', `The ${c.pages.length} page(s) you chose`) : ''),
+      el('fieldset', {}, el('legend', {}, 'Which version'), ...Object.entries(VERSION_WORDS).map(([v, tx]) => radio('version', v, tx)), el('label', {class: 'export-opt'}, el('input', {type: 'checkbox', id: 'export-lettering', checked: c.lettering ? '' : null, onchange: ev => { c.lettering = ev.target.checked; draw(); }}), ' With lettering')),
+      el('fieldset', {}, el('legend', {}, 'As'), ...Object.entries(FORMAT_WORDS).map(([v, tx]) => radio('format', v, tx)), el('label', {class: 'export-opt'}, 'Quality (PDF and JPEG) ', q),
+        el('label', {class: 'export-opt'}, el('input', {type: 'checkbox', id: 'export-bleed', checked: c.bleed ? '' : null, onchange: ev => { c.bleed = ev.target.checked; }}), ' Keep the bleed (the extra edge a printer trims)'))),
+    el('div', {class: 'row'}, go, el('span', {class: 'muted small'}, 'PDF here is an ordinary digital PDF, not checked for print production.')), msg, result, list);
+  draw();
+}
 
 // ---- Overview: where this comic stands and what to do next (read only; every part can fail on its own) ----
 let overviewTurn = 0;
@@ -1284,7 +1359,7 @@ async function decisionCard(d, focused, picks) {
   function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); hint.hidden = isReady();
     if (pick) { pick.disabled = !isReady(); if (pick.disabled) pick.checked = false; const p = picks.get(r.id); if (p && p.ready) p.ready(); } }
   const body = () => ({id: r.id, request_sha256: r.request_sha256, ...(byPicture ? {shown: shown && !broken} : {looked: !!(looked && looked.checked)})});
-  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try { await human('/human/decision', {...body(), answer, ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : 'Declined.', 'ok'); await project().catch(() => {}); inbox(); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
+  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try { await human('/human/decision', {...body(), answer, ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : 'Declined.', 'ok'); msg.className = 'ok'; msg.textContent = 'Recorded. Updating the Inbox…'; await inbox(); project().catch(() => {}); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
   yes.onclick = send('CONFIRM'); no.onclick = send('DECLINE');
   const card = el('article', {class: 'card dcard' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind, 'data-group': group},
     pick ? el('div', {class: 'dcard-pick'}, pick) : el('div', {class: 'dcard-pick'}),

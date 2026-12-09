@@ -76,11 +76,30 @@ that everything is closed.
 
 Repeat `--project` for every project you use. `font_qualification_renewal_needed` lists pages for section 4.
 
+Add `--snapshot "<folder>"` once per project, in the same order, to check the snapshot folders you plan to use before
+anything is made: preflight then says `SNAPSHOT_DESTINATION_EXISTS`, or `SNAPSHOT_PATH_TOO_LONG` with how many
+characters too long and a shorter free name to use instead. Without it, each project still shows
+`snapshot_folder_max_characters`, the longest snapshot folder path that fits.
+
 **No comic yet?** Preflight and `select` need at least one project (`PROJECT_REQUIRED`). With no comic there is nothing to
 protect. If the home folder has no `ACTIVE_STUDIO.json`, no switch is needed: double-click `Start-Sandwich-Studio.cmd` in
 the new folder (the old folder's one still starts the old version), and you may remove the old folder yourself once the new
 one works. If it has one (from an earlier switch), only the version it names can open comics (`NOT_THE_ACTIVE_VERSION`):
 create your first comic with that version, then upgrade as described here, with that comic.
+
+**Several comics, and the AI conversations you already have** (issue #71). The Studio is upgraded once for the whole home
+folder: give every comic in it to preflight, the snapshot, `select` and `verify` (preflight lists, under `comics_not_listed`,
+comics in the home folder that you did not give). After the switch, every comic opens only with the new version.
+- **A conversation from before the upgrade** still knows the old program folder and its connection. Its next command is
+  refused before anything is opened or changed (`NOT_THE_ACTIVE_VERSION`), and the refusal names the active version and
+  the program folder to use from now on.
+- **Reconnect each comic once.** Open that comic in the new Studio, press *Connect Codex* and paste the message into the
+  same conversation: it continues there, with the new program folder. A connection belongs to one comic, one folder
+  and one version; nothing is renewed or widened by itself, and one comic's connection never opens another.
+- **Going back** (`upgrade rollback`) works the same way round. A connection made with the version you go back to works
+  again; one made with the newer version must be made again with *Connect Codex*.
+- Nothing is installed again and no new conversation is needed. An old Studio does not start either: the start says
+  which version is active and which `Start-Sandwich-Studio.cmd` to use.
 
 **Make a backup too.** A snapshot is what `select` checks; a backup is your own copy. Press *Back up* in the Studio, or:
 
@@ -156,6 +175,22 @@ After renewing with a new version, the old version asks for its own renewal if y
 
 **What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
 and changes guides, nothing inside a comic. Going back is a program switch only.
+
+**What 0.7.0-beta.1 can read after 0.8.0-beta.1.** The same comic format.
+- **Added records.** Exports are written beside the comic in `Sandwich exports`, never inside it. Pages approved
+  together are ordinary page approvals with a batch record (`reviews/decision-batches/`), which 0.7.0-beta.1 already
+  reads. Findings kept together are one step in a page's lettering history (`REVIEW_KEEP_SELECTED`).
+- **Rulings on pictures.** A request to rule on a picture now depends only on the rulings in its own slot (the same
+  entry and role) and on that picture. A request
+  made with 0.7.0-beta.1 that is still open may show as changed once after the upgrade, and your assistant can ask again;
+  the other way round, after going back, the same can happen to a request made with 0.8.0-beta.1.
+- **Tails.** A tail whose tip turns sharply towards its speaker is drawn without the hook at its tip (issue #68). Saved
+  previews, approvals and FINAL pages keep their files and stay valid; such a page looks different only when it is drawn
+  again. A page import package checked with an earlier version, with such a tail, must be checked again before it is
+  imported (`IMPORT_RENDER_DIFFERS_FROM_REFERENCE`).
+- **Going back.** 0.7.0-beta.1 does not know the step that keeps several findings together. On such a page it lists
+  those as carried review decisions that keep nothing, and *Keep on purpose* keeps each again. The draft history stays
+  valid: it is checked by its states, not by the names of its steps. Going back is a program switch only.
 
 **What 0.6.0-beta.3 can read after 0.7.0-beta.1.** The same comic format.
 - **Added records.** 0.7.0-beta.1 adds records that 0.6.0-beta.3 does not use: decisions confirmed together

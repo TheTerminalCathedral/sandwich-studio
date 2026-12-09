@@ -23,13 +23,13 @@ def edit(op, origin, base=None):
     h = base or s.head(); q = {'operation': op, 'balloon_id': bid, 'base_hash': h['hash'], 'revision': h['revision'], **EDITS[op]}
     try:
         if origin == 'HUMAN_UI': s.command({'operation': 'GET_STATE'}, 'HUMAN_UI'); q['dialogue_hash'] = b0['expressive']['text_sha256']  # what the open editor shows first
-        else: q = s.agent_request(dict(q, instruction='SYNTHETIC TEST INSTRUCTION'))
-        CHECKS[0] = 0; FILES.clear(); start = CLOCK[0]
+        else: CHECKS[0] = 0; q = s.agent_request(dict(q, instruction='SYNTHETIC TEST INSTRUCTION'))
+        asked = CHECKS[0]; CHECKS[0] = 0; FILES.clear(); start = CLOCK[0]
         IN_EDIT[0] = True; s.command(q, origin); error = None
-    except Exception as ex: error = str(ex)
+    except Exception as ex: error = str(ex); asked = locals().get('asked')
     finally: IN_EDIT[0] = False
     face = [n for f, n in FILES.items() if f in FACE_FILES]
-    return {'op': op, 'error': error, 'checks': CHECKS[0], 'face_files': len(face), 'revision': s.head()['revision']}
+    return {'op': op, 'error': error, 'checks': CHECKS[0], 'request_checks': asked if origin != 'HUMAN_UI' else None, 'face_files': len(face), 'revision': s.head()['revision']}
 out = {}
 if task['do'] == 'edits':
     out['edits'] = [edit(op, task['origin']) for op in ('MOVE', 'RESIZE')]
@@ -69,7 +69,7 @@ class TimeLimit(unittest.TestCase):
     def tearDownClass(cls): shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def run_task(self, name, **task):
-        p = self.tmp / name; shutil.copytree(self.demo, p)
+        p = self.tmp / name; shutil.copytree(task.get('source') or self.demo, p)
         r = subprocess.run([PY, '-c', DRIVER, str(p), str(PRODUCT), json.dumps(task)], capture_output=True, text=True, encoding='utf-8', timeout=600, cwd=str(PRODUCT))
         self.assertEqual(r.returncode, 0, r.stderr[-3000:]); return json.loads(r.stdout)
 
@@ -85,6 +85,17 @@ class TimeLimit(unittest.TestCase):
         self.assertEqual([e['error'] for e in ui['edits'] + ag['edits']], [None] * 4); self.assertEqual((ui['revision'], ag['revision']), (2, 2))
         self.assertEqual(ui['state'], ag['state'], 'the HUMAN and the agent get the same lettering for the same edits')
         self.assertEqual([e['face_files'] for e in ui['edits']], [e['face_files'] for e in ag['edits']], 'both ways check the same face files')
+
+    def test_66_an_agent_edit_lays_out_the_present_page_without_checking_the_fonts_for_every_line(self):
+        from test_agent_parity import agent  # a page after a short sequence of agent edits, with bold and regular text, as in the report
+        p = self.tmp / 'styled'; shutil.copytree(self.demo, p); r = agent(p, 'lettering.show', page='PAGE_001'); ids = [b['id'] for b in r['balloons']]
+        for k in range(8):
+            h = r['head']; op, extra = [('lettering.resize', {'width_pt': 110 + 3 * k}), ('lettering.move', {'x_pt': 60 + k, 'y_pt': 60 + k}), ('lettering.tail_tip', {'x_pt': 120 + k, 'y_pt': 200}), ('lettering.text_style', {'style': 'BOLD' if k < 4 else 'REGULAR'})][k % 4]
+            r = agent(p, op, page='PAGE_001', balloon=ids[k % len(ids)], state_hash=h['hash'], revision=h['revision'], **extra)
+        out = self.run_task('agent request', do='edits', origin='AGENT_INSTRUCTED', cost=0.01, source=str(p))
+        for e in out['edits']:
+            self.assertIsNone(e['error'], e); self.assertLess(e['request_checks'], 100, f"the layout before an agent edit checks each face once (issue #66): {e['request_checks']} file checks")
+            self.assertGreater(e['face_files'], 0, 'the edit itself still checks the font files before it writes')
 
     def test_a_real_time_limit_still_refuses_and_saves_nothing(self):
         out = self.run_task('very slow', do='edits', origin='HUMAN_UI', cost=1.0)  # one second per file check: far over 3 seconds

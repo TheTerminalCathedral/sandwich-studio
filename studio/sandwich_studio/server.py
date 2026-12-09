@@ -409,15 +409,26 @@ class Handler(BaseHTTPRequestHandler):
             if p == '/api/connect': return self.json(connection.ready(W, {'last_used_utc': CONNECT['last'], 'studio_open': True}))
             if p == '/api/editor': return self.json(editor_status())
             if p == '/api/changes': return self.json({'token': change_token()})  # whether anything in the comic changed since the browser last looked; reads only file sizes and times
+            if p == '/api/export/plan':  # read only: which page image each chosen page would be exported from, or why it is missing
+                from . import export; g = lambda k: (q.get(k) or [''])[0]
+                with LOCK: return self.json(export.plan(W, A, g('version') or 'CURRENT', g('lettering') != '0', [x for x in g('pages').split(',') if x] or None, g('positions') or None))
+            if p == '/export-file':  # a finished export, to save where the HUMAN chooses (never a file of the comic)
+                from . import export; g = lambda k: (q.get(k) or [''])[0]
+                f = export.export_file(HOME_FOLDER(), g('folder'), g('name')); typ = {'.pdf': 'application/pdf', '.zip': 'application/zip', '.cbz': 'application/vnd.comicbook+zip', '.png': 'image/png', '.jpg': 'image/jpeg'}.get(f.suffix.lower(), 'application/octet-stream')
+                self.send_response(200); self.send_header('Content-Type', typ); self.send_header('Content-Disposition', 'attachment; filename="' + re.sub(r'[^A-Za-z0-9 ._()-]', '_', f.name) + '"'); self.send_header('Content-Length', str(f.stat().st_size)); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers()
+                with open(f, 'rb') as src:
+                    while chunk := src.read(1 << 20): self.wfile.write(chunk)
+                return None
             if p == '/api/decisions':
                 with LOCK: return self.json(decisions_mod.Decisions(W, A).list())
             if p == '/api/decisions/inbox':  # the same requests, with what the Inbox needs to show: whether each can join a batch, and what it is about
                 with LOCK:
                     D = decisions_mod.Decisions(W, A); out = []
-                    for s in D.list():
-                        try: own = D.on_its_own(s) if s['state'] == 'OPEN' else None
-                        except Exception as ex: own = said(ex)[:200]
-                        out.append(s | {'on_its_own': own, 'about': decisions_mod.subject(s['request']) if s['request'].get('kind') in decisions_mod.KINDS else None})
+                    with W.reading():  # the library is read once for all requests, not once for each (issue #65)
+                        for s in D.list():
+                            try: own = D.on_its_own(s) if s['state'] == 'OPEN' else None
+                            except Exception as ex: own = said(ex)[:200]
+                            out.append(s | {'on_its_own': own, 'about': decisions_mod.subject(s['request']) if s['request'].get('kind') in decisions_mod.KINDS else None})
                     return self.json({'requests': out, 'batches': D.batches()})
             if p == '/api/work-order/codex-task':  # text to copy; reads only
                 with LOCK: return self.json(codex_task.build(wo_mod.Orders(W), q.get('id', [''])[0]))
@@ -583,6 +594,14 @@ class Handler(BaseHTTPRequestHandler):
                 with EDITOR_LOCK, LOCK:
                     made = backup.make(W.root, home=HOME_FOLDER(), in_studio=True)
                     return self.json({k: v for k, v in made.items() if k not in ('backup', 'path')} | {'folder': 'Sandwich backups', 'file': Path(made['backup']).name})
+            if self.path == '/human/export':  # the comic or chosen pages as PDF, CBZ, PNG or JPEG, into a new folder in "Sandwich exports" beside the comic; the comic is only read
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                from . import export
+                pages = body.get('pages'); pages = [str(x) for x in pages][:500] if isinstance(pages, list) else None
+                with LOCK: return self.json(export.make(W, A, HOME_FOLDER(), body.get('format'), body.get('version') or 'CURRENT', body.get('lettering') is not False, pages, body.get('positions') or None, body.get('bleed') is True, int(body.get('quality') or 92)))
+            if self.path == '/human/show-export':  # opens the folder of an export in Explorer, on the HUMAN's own desktop; nothing changes
+                from . import export
+                f = export.export_file(HOME_FOLDER(), body.get('folder'), body.get('name')); os.startfile(str(f.parent)) if os.name == 'nt' else None; return self.json({'shown': True})
             if self.path == '/human/other-comic':  # the first page in a new window: create or continue another comic; this one stays open
                 flags = getattr(subprocess, 'CREATE_NEW_CONSOLE', 0)
                 q = subprocess.Popen([sys.executable, '-m', 'sandwich_studio', 'open', '--home', str(HOME_FOLDER()), '--welcome'], cwd=str(ws.PRODUCT_ROOT), creationflags=flags)
@@ -616,7 +635,7 @@ class Handler(BaseHTTPRequestHandler):
                     if op == 'WITHDRAW_PAGE_APPROVAL': return self.json(A.apply(page, body, 'WITHDRAW', 'HUMAN_UI'))
                     if op == 'APPOINT_FINAL_PAGE': return self.json(A.appoint_final(page, body, 'HUMAN_UI'))
                 raise ValueError('OPERATION_NOT_AUTHORIZED')
-            if self.path in ('/human/story', '/human/work-order', '/human/decision', '/human/decisions', '/human/decide', '/human/numbering-proposal', '/human/document-appoint-request', '/human/reference-ruling-request') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+            if self.path in ('/human/story', '/human/work-order', '/human/decision', '/human/decisions', '/human/pages-approve', '/human/decide', '/human/numbering-proposal', '/human/document-appoint-request', '/human/reference-ruling-request') and PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
             if self.path == '/human/story':  # appointing a story source is a HUMAN decision (browser channel only)
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 if body.get('operation') != 'CONFIRM_STORY_PROPOSAL': raise ValueError('OPERATION_NOT_AUTHORIZED')
@@ -691,6 +710,19 @@ class Handler(BaseHTTPRequestHandler):
                 def locked():
                     with EDITOR_LOCK, LOCK: yield
                 return self.json(json.loads(json.dumps(decisions_mod.Decisions(W, A).batch(body, asked, unlock_lettering, locked), default=str)))
+            if self.path == '/human/pages-approve':  # the HUMAN approves the exact page versions they selected and saw in Pages, with one window (issue #62)
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                D = decisions_mod.Decisions(W, A)
+                with LOCK:
+                    shown = D.pages_shown(body.get('items'))
+                    lines = [f"{k + 1}. Page {a['page']} \"{native.plain(W.page(a['page'])['title'], 60)}\": revision {f['editor_revision']}, version {f['version_id'][:16]}{native.plain('; ' + '; '.join(entered(False, {'shown': True}, None, A.version(a['page'], a['version_id'])[0]['checks'])), 80) if entered(False, {'shown': True}, None, A.version(a['page'], a['version_id'])[0]['checks']) else ''}" for k, (a, f) in enumerate(shown)]
+                n = len(shown); what = f'Approve these {n} pages as SELECTED' if n > 1 else 'Approve this page as SELECTED'
+                lines += ['', 'Each page is checked again before it is recorded. A page that has changed since is skipped, and nothing is decided for it. This is not FINAL.']
+                ask_human(what, *lines); asked = '\n'.join([what + '?', '', *lines])
+                @contextlib.contextmanager
+                def locked():
+                    with EDITOR_LOCK, LOCK: yield
+                return self.json(json.loads(json.dumps(D.pages_approve(shown, asked, None, locked), default=str)))
             if self.path == '/human/decide':  # the HUMAN decides directly what they are looking at: one window; the request and its answer are filed together
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 kind, args = body.get('kind'), body.get('arguments')

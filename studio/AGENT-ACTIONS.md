@@ -83,6 +83,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `decision.kinds` | What can be asked, and the arguments each kind needs. | - |
 | `decision.list` | Decision requests and their answers. | - |
 | `decision.show` | One decision request and its answer. | id* |
+| `decision.news` | What the HUMAN decided since you last looked (issue #67): answers and batches recorded after the token you pass, oldest first. Pass back "next" the next time; without since: everything. Each answer is checked again with decision.show before you act on it. | since |
 | `doctor.run` | Check the installation and this project. | - |
 | `document.consequences` | Which linked pages would no longer match their dialogue if this version were appointed. | document*, version_id* |
 | `document.diff` | The line differences between two versions of a document. | document*, from_version*, to_version* |
@@ -289,6 +290,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
 | Work orders | Mark reviewed, Authorize, Accept, Reject | `decision.request` | HUMAN decides; agent asks |
 | Inbox | look | `decision.list`, `decision.show`, `decision.kinds` | both |
+| Inbox | what was decided since the agent last looked: when the HUMAN comes back to the conversation, call it first and check each answer with `decision.show` | `decision.news since=<next>` | agent reads |
 | Inbox | answer, dismiss, the window on the desktop | - | HUMAN only |
 | Inbox | Confirm selected, Decline selected: several with one window, each checked and recorded on its own | - | HUMAN only |
 | Library, Visuals, Production | Make current, the rulings, Renumber the book: decided where you look at it, one window; Decide later puts it in the Inbox | `decision.request` (an agent asks) | HUMAN decides; agent asks |

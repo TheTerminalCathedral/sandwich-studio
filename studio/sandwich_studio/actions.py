@@ -963,6 +963,26 @@ def _dl(c): return [{'id': d['request']['id'], 'kind': d['request']['kind'], 'st
 def _ds(c, id): return dec(c).show(id)
 
 
+@op('decision.news', READ, 'What the HUMAN decided since you last looked (issue #67): answers and batches recorded after the token you pass, oldest first. Pass back "next" the next time; without since: everything. Each answer is checked again with decision.show before you act on it.', ['Inbox: answers'], since='text')
+def _dn(c, since=None):
+    need(since is None or re.fullmatch(r'\d{1,12}(\.\d{1,6})?', since) is not None, 'SINCE_INVALID: pass the "next" value of the last decision.news')
+    from .decisions import subject
+    after = float(since or 0); D = dec(c); answers, batches = [], []
+    listed = D.list()
+    for d in listed:
+        o = d.get('outcome')
+        if not o or round(float(o.get('decided_utc') or 0), 6) <= after: continue  # the same rounding as "next": nothing twice
+        r = d['request']; answers.append({'id': r['id'], 'kind': r['kind'], 'answer': o['answer'], 'requested_by': r.get('requested_by'), 'decided_utc': o['decided_utc'],
+                                          'how': 'directly' if (o.get('via') or {}).get('direct') else 'in a batch' if (o.get('via') or {}).get('batch') else 'on its own', 'about': subject(r)})
+    for b in D.batches():
+        done = b.get('results') or []
+        if b.get('complete') and round(float(b.get('finished') or b.get('at') or 0), 6) > after:  # when it finished: a batch seen half done is listed once it is done
+            batches.append({'id': b['id'], 'answer': b['answer'], 'at': b.get('finished') or b['at'], 'results': [{'id': x.get('id'), 'outcome': x.get('outcome'), **({'reason': str(x['reason'])[:200]} if x.get('reason') else {})} for x in done]})
+    answers.sort(key=lambda x: x['decided_utc']); times = [x['decided_utc'] for x in answers] + [x['at'] for x in batches]
+    return {'answers': answers, 'batches': batches, 'next': f'{max(times, default=after):.6f}', 'open': sum(d['state'] == 'OPEN' for d in listed),
+            'note': 'A record of what was decided, nothing more: it grants no permission and decides nothing. Look at the current state (decision.show, page.show) before you continue the work the HUMAN asked for. Skipped items of a batch were not decided.'}
+
+
 # ---- Studio and editor windows ---------------------------------------------------------------------------------------------------------------
 @op('studio.open', READ, 'The address of the open Studio, or the command the HUMAN runs in their own window to open it.', ['opening the Studio'])
 def _open(c):
@@ -1051,14 +1071,28 @@ def call(root, name, given, project_id, code=None):
     finally: held.__exit__(None, None, None)
 
 
-def check_active(root):
+def check_active(root, human=False):
     """In a home folder that names an active version, only that version works on the projects beside it."""
     for home in {ws.PRODUCT_ROOT.parent, Path(root).parent}:
         f = home / 'ACTIVE_STUDIO.json'
         if f.is_file() and ws.PRODUCT_ROOT.parent == home:
-            try: name = json.loads(f.read_text(encoding='utf-8'))['active']['folder']
-            except (OSError, ValueError, KeyError, TypeError): raise ActionError('ACTIVE_STUDIO_FILE_DAMAGED: tell the HUMAN')
-            need(name == ws.PRODUCT_ROOT.name, 'NOT_THE_ACTIVE_VERSION: this is ' + ws.PRODUCT_ROOT.name + '; the HUMAN chose ' + str(name) + '. Use the scripts folder there.')
+            try: act = json.loads(f.read_text(encoding='utf-8'))['active']; name = act['folder']; need(isinstance(name, str), 'x')
+            except (OSError, ValueError, KeyError, TypeError, ActionError): raise ActionError('ACTIVE_STUDIO_FILE_DAMAGED: tell the HUMAN')
+            need(name == ws.PRODUCT_ROOT.name, not_active(home, name, act.get('version'), human))
+
+
+def not_active(home, name, version, human=False):
+    """Issue #71: what a conversation from before an upgrade (or a rollback) is told when it uses the program folder that is no
+    longer active. Nothing was opened or changed. The connection stays bound to one comic, one folder and one version, so the
+    HUMAN reconnects in the active version; the conversation itself continues."""
+    script = Path(home) / name / 'scripts' / 'studio.ps1'
+    if human: return (f'NOT_THE_ACTIVE_VERSION: this is Sandwich Studio {VERSION} ({ws.PRODUCT_ROOT.name}); this home now uses {name}. Nothing was opened or changed. '
+                      f'Start the Studio with "{Path(home) / name / "Start-Sandwich-Studio.cmd"}". An AI conversation from before connects again there with "Connect Codex".')
+    return (f'NOT_THE_ACTIVE_VERSION: this program folder is {ws.PRODUCT_ROOT.name} (Sandwich Studio {VERSION}); the HUMAN switched this home to '
+            f'{name}' + (f' (Sandwich Studio {str(version)[:40]})' if version else '') + '. Nothing was opened or changed. From now on use '
+            f'"{script}" for this comic, and read AGENTS.md and AGENT-ACTIONS.md there: operations may have changed. Your connection was made with '
+            f'{VERSION} and is not valid there: ask the HUMAN to open this comic in that version, press "Connect Codex" and paste the message into '
+            'this conversation. You can continue here; nothing of the comic is lost, and nothing needs installing again.')
 
 
 def locate(started_in, project=None):
