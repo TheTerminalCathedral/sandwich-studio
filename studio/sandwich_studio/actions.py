@@ -976,8 +976,8 @@ def _dn(c, since=None):
                                           'how': 'directly' if (o.get('via') or {}).get('direct') else 'in a batch' if (o.get('via') or {}).get('batch') else 'on its own', 'about': subject(r)})
     for b in D.batches():
         done = b.get('results') or []
-        if b.get('complete') and round(float(b.get('at') or 0), 6) > after:
-            batches.append({'id': b['id'], 'answer': b['answer'], 'at': b['at'], 'results': [{'id': x.get('id'), 'outcome': x.get('outcome'), **({'reason': str(x['reason'])[:200]} if x.get('reason') else {})} for x in done]})
+        if b.get('complete') and round(float(b.get('finished') or b.get('at') or 0), 6) > after:  # when it finished: a batch seen half done is listed once it is done
+            batches.append({'id': b['id'], 'answer': b['answer'], 'at': b.get('finished') or b['at'], 'results': [{'id': x.get('id'), 'outcome': x.get('outcome'), **({'reason': str(x['reason'])[:200]} if x.get('reason') else {})} for x in done]})
     answers.sort(key=lambda x: x['decided_utc']); times = [x['decided_utc'] for x in answers] + [x['at'] for x in batches]
     return {'answers': answers, 'batches': batches, 'next': f'{max(times, default=after):.6f}', 'open': sum(d['state'] == 'OPEN' for d in listed),
             'note': 'A record of what was decided, nothing more: it grants no permission and decides nothing. Look at the current state (decision.show, page.show) before you continue the work the HUMAN asked for. Skipped items of a batch were not decided.'}

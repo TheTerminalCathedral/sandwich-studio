@@ -139,23 +139,28 @@ class Triage(Base):
         n2 = agent(self.proj, 'decision.news', since=n1['next']); self.assertEqual(n2['answers'], [], 'nothing twice'); self.assertEqual(n2['next'], n1['next'])
         self.assertEqual(len(agent(self.proj, 'decision.news')['answers']), 1, 'without since: everything kept')
         self.assertIn('SINCE_INVALID', json.dumps(agent(self.proj, 'decision.news', ok=False, since='yesterday')))
+        rb = agent(self.proj, 'decision.show', id=b['id'])['request']; c, x = st.nav('/human/decisions', {'answer': 'DECLINE', 'items': [{'id': b['id'], 'request_sha256': rb['request_sha256'], 'looked': True}]}); self.assertEqual(c, 200, x)
+        w = ws.Workspace(self.proj); batch = decisions.Decisions(w, approvals.Approvals(w)).batches()[-1]; self.assertGreater(batch['finished'], batch['at'])
+        n3 = agent(self.proj, 'decision.news', since=f"{batch['at']:.6f}")  # a look while the batch was being answered: after it began, before it finished
+        self.assertEqual([y['id'] for y in n3['batches']], [batch['id']], 'a batch seen half done is listed once it is done (review of #67)')
+        self.assertEqual(agent(self.proj, 'decision.news', since=n3['next'])['batches'], [], 'and only once')
         self.assertIn('decision.news', (PRODUCT / 'AGENTS.md').read_text(encoding='utf-8')); self.assertIn('`decision.news`', (PRODUCT / 'AGENT-ACTIONS.md').read_text(encoding='utf-8'))
 
     def test_69_a_new_page_says_which_lines_it_placed_and_which_planned_text_it_did_not(self):
         from sandwich_studio import documents
         from sandwich_studio.story import Store
         S = documents.Store(self.proj); S.create('PAGE_DIRECTION_A', 'PAGE_DIRECTION', 'Synthetic page direction')
-        S.add_version('PAGE_DIRECTION_A', b'# Page 2\nPanel 1: wide shot.\n\n# Page 3\nPanel 1: Caption: Three nights later.\nPanel 2: The sign reads OPEN.\n\n# Page 4\nCaption: not this page.\n', 'v1', 'HUMAN')
+        S.add_version('PAGE_DIRECTION_A', b'# Page 2\nPanel 1: wide shot.\n\n# Page 3\nPanel 1: Caption: Three nights later.\nPanel 2: The sign reads OPEN.\nPanel 3: as on page 2, a caption: The fog lifts.\n\n# Page 4\nCaption: not this page.\nThis continues on page 3 with a caption elsewhere.\n', 'v1', 'HUMAN')
         hints = authoring.unplaced_text(ws.Workspace(self.proj), 'PAGE_003', {'notes': 'Narration over the sea.\nKeep it quiet.'})
-        self.assertEqual([h['where'] for h in hints], ['page plan notes', 'page direction "Synthetic page direction"', 'page direction "Synthetic page direction"'])
-        self.assertEqual([h['line'] for h in hints][1:], ['Panel 1: Caption: Three nights later.', 'Panel 2: The sign reads OPEN.'], 'only the part about this page')
+        self.assertEqual([h['where'] for h in hints], ['page plan notes'] + ['page direction "Synthetic page direction"'] * 3)
+        self.assertEqual([h['line'] for h in hints][1:], ['Panel 1: Caption: Three nights later.', 'Panel 2: The sign reads OPEN.', 'Panel 3: as on page 2, a caption: The fog lifts.'], 'only the part about this page: a passing mention of another page starts no new part')
         self.assertEqual(authoring.unplaced_text(ws.Workspace(self.proj), 'PAGE_002', None), [], 'nothing for a page whose direction asks for no text')
         from test_story_projects import art; img = self.tmp / 'p3.png'; art(img, 800, 1000)
         from test_story_projects import EXAMPLE
         st = Store(self.proj); st.confirm(st.propose(EXAMPLE)['proposal_id'], None, True, 'HUMAN_LOCAL_BROWSER_SESSION')  # SIMULATED HUMAN: a story with dialogue
         d = st.current()['version']['manifest']['scenes'][0]['dialogue'][0]
         r = agent(self.proj, 'page.add', page='PAGE_003', title='Three', art_file=img, dialogue=d['id'])
-        self.assertEqual([x['text'] for x in r['dialogue_placed']], [d['text'][:80]]); self.assertEqual(len(r['not_placed']['found']), 2)
+        self.assertEqual([x['text'] for x in r['dialogue_placed']], [d['text'][:80]]); self.assertEqual(len(r['not_placed']['found']), 3)
         self.assertIn('Only spoken dialogue from the story becomes balloons', r['not_placed']['note']); self.assertIn("gap.length ? 'warn' : 'ok'", JS)
 
     def test_7_the_welcome_screen_says_what_can_be_opened(self):

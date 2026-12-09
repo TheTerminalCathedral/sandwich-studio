@@ -187,7 +187,7 @@ def not_creative(w, src):
 
 
 UNPLACED_TEXT = re.compile(r'\b(captions?|narrat\w*|voice[- ]?overs?|sfx|sound effects?|title cards?|labels?|signs?|signage|inscriptions?|text box(?:es)?)\b', re.I)
-PAGE_MENTION = re.compile(r'\bpage[\s_#:-]*0*(\d{1,4})\b', re.I)
+PAGE_MENTION = re.compile(r'^[\s#*>|_=-]*(?:page[\s_#:-]*0*(\d{1,4})\b|page_0*(\d{1,4})\b)', re.I)  # a heading: a line that starts with the page; a passing 'as on page 2' is no section
 
 
 def unplaced_text(w, page_id, plan):
@@ -207,8 +207,7 @@ def unplaced_text(w, page_id, plan):
         here = None
         for line in text.splitlines():
             m = PAGE_MENTION.search(line)
-            if m: here = int(m.group(1)) == n or page_id.lower() in line.lower()
-            elif page_id.lower() in line.lower(): here = True
+            if m: here = int(m.group(1) or m.group(2)) == n
             if here and UNPLACED_TEXT.search(line): out.append({'where': f"page direction \"{d['title']}\"", 'line': line.strip()[:200]})
     return out[:12]
 

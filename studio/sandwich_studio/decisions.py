@@ -261,7 +261,7 @@ class Decisions:
             try:
                 s = ws.read_json(d / 'SELECTION.json'); need(ws.digest({k: v for k, v in s.items() if k != 'selection_sha256'}) == s['selection_sha256'], 'DECISION_BATCH_CORRUPT')
                 o = ws.read_json(d / 'OUTCOMES.json') if (d / 'OUTCOMES.json').is_file() else None
-                out.append({'id': bid, 'answer': s['answer'], 'at': s['created_utc'], 'items': s['items'], 'results': o and o['results'], 'complete': bool(o and o.get('selection_sha256') == s['selection_sha256'])})
+                out.append({'id': bid, 'answer': s['answer'], 'at': s['created_utc'], 'finished': o and o.get('finished_utc'), 'items': s['items'], 'results': o and o['results'], 'complete': bool(o and o.get('selection_sha256') == s['selection_sha256'])})
             except (OSError, ValueError, KeyError, TypeError) as ex: out.append({'id': bid, 'problem': said(ex)[:200]})
         return out
 
