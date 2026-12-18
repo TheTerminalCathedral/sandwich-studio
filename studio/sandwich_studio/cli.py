@@ -137,8 +137,8 @@ def agent(a):
 
 def run(a):
     if hasattr(a, 'connection'):  # before the project is opened; one folder, named once
-        from . import connection
-        a.project = str(Path(a.project).resolve()); connection.check(a.project, a.connection)
+        from . import actions, connection
+        a.project = str(Path(a.project).resolve()); actions.check_active(a.project); connection.check(a.project, a.connection)
     if a.cmd in ('version', 'upgrade', 'project-note'):  # standard library only: these also work before the new version is installed
         from . import upgrade
         return upgrade.run(a)

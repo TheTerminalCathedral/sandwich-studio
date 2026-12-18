@@ -66,5 +66,44 @@ class MultiComicUpgrade(unittest.TestCase):
             self.assertTrue(self.ask(self.b, codes[self.b])['ok'], 'after a rollback a connection made with that version works again')
             with self.assertRaisesRegex(connection.ConnectError, 'CONNECTION_VERSION_MISMATCH'): self.ask(self.a, new_a)
 
+    def test_direct_cli_with_connection_checks_active_version(self):
+        """Issue #75: direct CLI commands with --connection must refuse an inactive program folder before opening the project."""
+        from sandwich_studio import cli as cli_mod
+        with self.program(self.old, OLD_V):
+            code = connection.make(ws.Workspace(self.a))
+        snaps = [self.home / f'snap-cli-{k}' for k in range(3)]
+        for p, s in zip((self.a, self.b, self.c), snaps): up.snapshot(p, s)
+        with mock.patch.object(ws, 'PRODUCT_ROOT', self.new), mock.patch.object(doctor, 'run', lambda *x: {'overall': 'READY', 'blocking': []}):
+            up.select(home=self.home, old=self.old, projects=[self.a, self.b, self.c], snaps=snaps, expect=self.new_id, confirm=up.confirm_phrase(NEW_V))
+        before = content(self.a)
+        with self.program(self.old, OLD_V):
+            # Inactive program folder with old valid connection must be refused with NOT_THE_ACTIVE_VERSION
+            for argv in (
+                ['work-order', 'prepare', '--project', str(self.a), '--operation', 'PAGE_LETTERING_REVIEW_NOTES', '--page', 'PAGE_001', '--connection', code],
+                ['character', 'add', '--project', str(self.a), '--id', 'CHAR_TEST', '--name', 'Test', '--connection', code],
+                ['project-note', '--project', str(self.a), '--connection', code],
+            ):
+                err = []
+                with mock.patch('sys.stderr') as se:
+                    se.write.side_effect = err.append
+                    rc = cli_mod.main(argv)
+                self.assertEqual(rc, 2, argv)
+                self.assertIn('NOT_THE_ACTIVE_VERSION', ''.join(err), argv)
+            self.assertEqual(content(self.a), before, 'nothing changed through inactive direct CLI')
+        # Positive control: active program folder with a valid new connection succeeds
+        with self.program(self.new, NEW_V):
+            new_code = connection.make(ws.Workspace(self.a))
+            out = []
+            with mock.patch('sys.stdout') as so:
+                so.write.side_effect = out.append
+                rc = cli_mod.main(['character', 'add', '--project', str(self.a), '--id', 'CHAR_TEST', '--name', 'Test', '--connection', new_code])
+            self.assertEqual(rc, 0, ''.join(out))
+        # AGENTS.md points to workorder.* operations instead of direct CLI work-order start/submit
+        agents_text = (Path(__file__).resolve().parents[1] / 'AGENTS.md').read_text(encoding='utf-8')
+        self.assertNotIn('`work-order start`', agents_text)
+        self.assertNotIn('`work-order show`', agents_text)
+        self.assertIn('`workorder.start`', agents_text)
+        self.assertIn('`workorder.validate`', agents_text)
+
 
 if __name__ == '__main__': unittest.main()
