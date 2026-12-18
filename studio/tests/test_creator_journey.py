@@ -54,7 +54,7 @@ class Binding(Base):
     def test_without_a_code_only_the_name_is_told_and_nothing_is_touched(self):
         before = everything(self.proj); o = raw(self.proj, 'status'); self.assertTrue(o['ok']); self.assertFalse(o['result']['connected']); self.assertEqual(o['result']['project_id'], PID); self.assertNotIn('pages', o['result'])
         for words in (['run', 'lettering.show', 'page=PAGE_001'], ['run', 'project.set_language', f'project_id={PID}', 'language=fr', 'instruction=x'], ['run', 'page.list']):
-            o = raw(self.proj, *words); self.assertEqual(o['error'], 'CONNECTION_REQUIRED'); self.assertIn('Connect Codex', o['detail'] + o['next']); self.assertIn('Nothing was changed', o['detail'])
+            o = raw(self.proj, *words); self.assertEqual(o['error'], 'CONNECTION_REQUIRED'); self.assertIn('Connect AI Assistant', o['detail'] + o['next']); self.assertIn('Nothing was changed', o['detail'])
         self.assertEqual(everything(self.proj), before)
 
     def test_a_wrong_but_valid_project_is_refused_before_anything_is_written(self):

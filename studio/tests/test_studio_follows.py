@@ -23,7 +23,7 @@ class Shown(unittest.TestCase):
         self.assertIn("const n = $('#changed-note'); if (n) n.remove();", JS, 'the note goes with its view')
         self.assertIn("if (viewTyped && view !== viewNow && !leave && viewNow)", JS, 'leaving unsaved text asks first'); self.assertIn("'Leave without saving'", JS)
         ed = JS[JS.index('async function storyEditor('):JS.index("const save = el('button', {class: 'primary', id: 'story-save'}")]; self.assertGreaterEqual(ed.count('viewTyped = true'), 5, 'edits with buttons are unsaved edits too')
-        for x in ("task('work-order-'", "'Lettering'", "id: 'lettering-frame'", "'Open in its own tab'", "'Ask Codex…'", "id: 'reader-full'", "class: 'arch-grid'"): self.assertIn(x, JS)
+        for x in ("task('work-order-'", "'Lettering'", "id: 'lettering-frame'", "'Open in its own tab'", "'Ask AI Assistant…'", "id: 'reader-full'", "class: 'arch-grid'"): self.assertIn(x, JS)
 
 
 class Served(unittest.TestCase):

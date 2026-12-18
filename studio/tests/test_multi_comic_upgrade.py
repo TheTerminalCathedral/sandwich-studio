@@ -47,7 +47,7 @@ class MultiComicUpgrade(unittest.TestCase):
                 for op, given in (('decision.list', {}), ('lettering.move', {'page': 'PAGE_001', 'balloon': 'X', 'state_hash': '0' * 64, 'revision': '0', 'x_pt': '1', 'y_pt': '1', 'instruction': 'move it'})):
                     with self.assertRaises(actions.ActionError) as e: self.ask(p, codes[p], op, **given)
                     m = str(e.exception); self.assertTrue(m.startswith('NOT_THE_ACTIVE_VERSION'), m)
-                    for x in (self.new.name, NEW_V, str(self.new / 'scripts' / 'studio.ps1'), 'Nothing was opened or changed', 'press "Connect Codex"', 'paste the message into this conversation', 'You can continue here'): self.assertIn(x, m)
+                    for x in (self.new.name, NEW_V, str(self.new / 'scripts' / 'studio.ps1'), 'Nothing was opened or changed', 'press "Connect AI Assistant"', 'paste the message into this conversation', 'You can continue here'): self.assertIn(x, m)
                 self.assertEqual(content(p), before[p], 'nothing changed through the inactive version')
             h = actions.not_active(self.home, self.new.name, NEW_V, human=True); self.assertIn('Start-Sandwich-Studio.cmd', h); self.assertNotIn('ask the HUMAN', h)
         with self.program(self.new, NEW_V):  # the same conversation, now with the new program folder but its old connection

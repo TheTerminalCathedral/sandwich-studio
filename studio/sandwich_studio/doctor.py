@@ -64,9 +64,12 @@ def run(project=None, port=47870):
     font_dir = PRODUCT_ROOT / 'examples' / 'synthetic-connected-project' / 'fonts' / 'comic-neue'
     fonts = all((font_dir / f).is_file() for f in ('ComicNeue-Regular.ttf', 'ComicNeue-Bold.ttf', 'OFL.txt'))
     out.append(check('bundled lettering font (Comic Neue, OFL-1.1)', 'READY' if fonts else 'MISSING_PREREQUISITE', str(font_dir.relative_to(PRODUCT_ROOT)), None if fonts else 'Reinstall the product from a clean copy.'))
-    codex = shutil.which('codex')  # presence only: no Codex command is run (a version flag is not part of its documented interface)
+    codex = shutil.which('codex')  # presence only: no CLI command is run
     out.append(check('codex CLI', 'READY' if codex else 'OPTIONAL_FEATURE_UNAVAILABLE', ('found on PATH: ' + Path(codex).name) if codex else 'not found on PATH',
-                     None if codex else 'Codex is the intended day-to-day agent (INSTALL-CODEX.md). The Studio itself works without it.', required=False))
+                     None if codex else 'Optional: OpenAI Codex CLI (INSTALL-CODEX.md). Sandwich Studio works with Antigravity, Codex, or on its own.', required=False))
+    agy = shutil.which('agy')  # presence only: Antigravity App GUI works without agy on PATH
+    out.append(check('antigravity CLI (agy)', 'READY' if agy else 'OPTIONAL_FEATURE_UNAVAILABLE', ('found on PATH: ' + Path(agy).name) if agy else 'not found on PATH',
+                     None if agy else 'Optional: Google Antigravity CLI (INSTALL-ANTIGRAVITY.md). Antigravity App GUI and Studio work without it.', required=False))
     try:
         with tempfile.NamedTemporaryFile(prefix='sandwich-doctor-', delete=True) as f: f.write(b'x')
         out.append(check('temporary folder writable', 'READY', tempfile.gettempdir()))

@@ -1141,11 +1141,11 @@ def not_active(home, name, version, human=False):
     HUMAN reconnects in the active version; the conversation itself continues."""
     script = Path(home) / name / 'scripts' / 'studio.ps1'
     if human: return (f'NOT_THE_ACTIVE_VERSION: this is Sandwich Studio {VERSION} ({ws.PRODUCT_ROOT.name}); this home now uses {name}. Nothing was opened or changed. '
-                      f'Start the Studio with "{Path(home) / name / "Start-Sandwich-Studio.cmd"}". An AI conversation from before connects again there with "Connect Codex".')
+                      f'Start the Studio with "{Path(home) / name / "Start-Sandwich-Studio.cmd"}". An AI conversation from before connects again there with "Connect AI Assistant".')
     return (f'NOT_THE_ACTIVE_VERSION: this program folder is {ws.PRODUCT_ROOT.name} (Sandwich Studio {VERSION}); the HUMAN switched this home to '
             f'{name}' + (f' (Sandwich Studio {str(version)[:40]})' if version else '') + '. Nothing was opened or changed. From now on use '
             f'"{script}" for this comic, and read AGENTS.md and AGENT-ACTIONS.md there: operations may have changed. Your connection was made with '
-            f'{VERSION} and is not valid there: ask the HUMAN to open this comic in that version, press "Connect Codex" and paste the message into '
+            f'{VERSION} and is not valid there: ask the HUMAN to open this comic in that version, press "Connect AI Assistant" and paste the message into '
             'this conversation. You can continue here; nothing of the comic is lost, and nothing needs installing again.')
 
 

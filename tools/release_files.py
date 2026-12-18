@@ -5,9 +5,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 # A * stays within one folder: 'tests/*.py' does not accept tests/more/x.py.
 ALLOW = ['README.md', '.gitignore', '.gitattributes', 'Start-Sandwich-Studio.cmd', 'LICENSE', 'NOTICE', 'LICENSE_POLICY.md',
-         'ATTRIBUTION.md', 'AGENTS.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'HUMAN-SANDWICH.md', 'WORKFLOW.md',
+         'ATTRIBUTION.md', 'AGENTS.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'INSTALL-ANTIGRAVITY.md', 'HUMAN-SANDWICH.md', 'WORKFLOW.md',
          'STORY-HANDOFF.md', 'PROJECTS.md', 'AGENT-ACTIONS.md', 'OPERATIONS.md', 'UPGRADE.md', 'RELEASING.md', 'SECURITY.md',
          'PRIVACY.md', 'THIRD_PARTY_NOTICES.md', 'package.json', 'package-lock.json', 'requirements.txt',
+         '.agents/skills/sandwich-studio/SKILL.md',
          'docs/*.md', 'scripts/*.ps1', 'tools/*.py', 'tests/*.py',
          'tests/word_fingerprints.json', 'sandwich_lettering/*.py', 'sandwich_lettering/*.cjs', 'sandwich_lettering/web/*',
          'sandwich_lettering/inherited/*', 'sandwich_studio/*.py', 'sandwich_studio/web/*']

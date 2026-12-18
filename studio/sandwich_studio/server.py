@@ -167,7 +167,7 @@ def _open_editor(page_id):
     _reap(p); raise ValueError('LETTERING_EDITOR_START_TIMEOUT')
 
 
-DOCS = {n: n for n in ('README.md', 'HUMAN-SANDWICH.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'AGENTS.md', 'AGENT-ACTIONS.md', 'WORKFLOW.md', 'STORY-HANDOFF.md',
+DOCS = {n: n for n in ('README.md', 'HUMAN-SANDWICH.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'INSTALL-ANTIGRAVITY.md', 'AGENTS.md', 'AGENT-ACTIONS.md', 'WORKFLOW.md', 'STORY-HANDOFF.md',
                        'PROJECTS.md', 'OPERATIONS.md', 'UPGRADE.md', 'RELEASING.md', 'SECURITY.md', 'PRIVACY.md', 'THIRD_PARTY_NOTICES.md',
                        'LICENSE_POLICY.md', 'ATTRIBUTION.md')} | {'WORKSPACE.md': 'docs/WORKSPACE.md'}  # the Creative Workspace: where everything is
 CREATOR = 'Dan Almer Jensen / TheTerminalCathedral'
