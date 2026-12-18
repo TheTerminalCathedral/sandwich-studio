@@ -64,11 +64,12 @@ if(current)draw();
 
 /* Phase 2B: whole-balloon face controls — same HUMAN expressive action as the shared editor; only qualified faces are enabled. */
 const weightControls=document.createElement('p');weightControls.id='face-controls';
-weightControls.innerHTML='<button id="whole-bold" type="button">Bold</button> <button id="whole-italic" type="button">Italic</button> <button id="whole-regular" type="button">Regular</button><small style="display:block" id="face-note">This balloon only.</small>';
+weightControls.innerHTML='<button id="whole-bold" type="button">Bold</button> <button id="whole-italic" type="button">Italic</button> <button id="whole-regular" type="button">Regular</button> <label style="display:inline">Style <select id="single-balloon-style"><option value="NORMAL">Normal</option><option value="JAGGED">Jagged</option><option value="WHISPER">Whisper</option><option value="CAPTION">Caption box (no tail)</option></select></label><small style="display:block" id="face-note">This balloon only.</small>';
 $('editor').prepend(weightControls);
 for(const [id,style] of [['whole-bold','BOLD'],['whole-italic','ITALIC'],['whole-regular','REGULAR']])$(id).onclick=()=>{const b=balloon();if(b)act('SET_TEXT_STYLE',{start:0,end:[...b.text].length,style})};
+$('single-balloon-style').onchange=()=>{const b=balloon();if(b)act('SET_BALLOON_STYLE',{style:$('single-balloon-style').value})};
 const drawBeforeFaces=draw;
-draw=function(){drawBeforeFaces();const b=balloon();if(!b||!current.scene.typography)return;const t=current.scene.typography.find(t=>t.id===b.id),faces=current.catalog[t.font_family[0]].faces;for(const [id,style] of [['whole-bold','BOLD'],['whole-italic','ITALIC']]){const ok=faces[style]?.qualification==='QUALIFIED_FOR_TEST_USE';$(id).disabled=!ok;$(id).title=ok?'Qualified '+style+' face · this balloon only':'This exact face is not qualified.'}};
+draw=function(){drawBeforeFaces();const b=balloon();if(!b||!current.scene.typography)return;const t=current.scene.typography.find(t=>t.id===b.id),faces=current.catalog[t.font_family[0]].faces;$('single-balloon-style').value=b.expressive.balloon_style||'NORMAL';for(const [id,style] of [['whole-bold','BOLD'],['whole-italic','ITALIC']]){const ok=faces[style]?.qualification==='QUALIFIED_FOR_TEST_USE';$(id).disabled=!ok;$(id).title=ok?'Qualified '+style+' face · this balloon only':'This exact face is not qualified.'}};
 
 /* Phase 2C: compact-balloon proposal dialog, loaded exactly like the shared editor loads it. */
 const compactScript=document.createElement('script');compactScript.async=false;compactScript.src='/compact.js';document.body.append(compactScript);

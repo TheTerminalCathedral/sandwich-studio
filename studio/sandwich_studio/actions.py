@@ -55,7 +55,7 @@ def catalog():
     return {'version': VERSION, 'operations': out, 'human_decisions': 'An agent can only ask: decision.request. Kinds and bindings: decision.kinds.', 'errors': 'One code, then an explanation. A stale or refused operation is reported to the HUMAN, not retried with a wider scope.'}
 
 
-def choices(name, k): return ('NORMAL', 'JAGGED', 'WHISPER') if name == 'lettering.balloon_style' and k == 'style' else CHOICES.get(k)
+def choices(name, k): return ('NORMAL', 'JAGGED', 'WHISPER', 'CAPTION') if name == 'lettering.balloon_style' and k == 'style' else CHOICES.get(k)
 
 
 def coerce(name, given):
@@ -745,7 +745,7 @@ def span(a):
 
 
 edit('lettering.text_style', 'SET_TEXT_STYLE', 'REGULAR, BOLD, ITALIC or BOLD_ITALIC for a balloon or for part of it (the exact words, or start/end characters).', ['Bold', 'Italic', 'Regular'], lambda a: span(a), **B, style='text*', words='text', start='int', end='int')
-edit('lettering.balloon_style', 'SET_BALLOON_STYLE', 'NORMAL, JAGGED or WHISPER.', [], lambda a: bal(a, style=a['style']), **B, style='text*')
+edit('lettering.balloon_style', 'SET_BALLOON_STYLE', 'NORMAL, JAGGED, WHISPER or CAPTION.', [], lambda a: bal(a, style=a['style']), **B, style='text*')
 edit('lettering.font_size', 'SET_FONT_SIZE', 'Text size of one balloon in points (6-24); without it: the page default.', [], lambda a: bal(a, scope='balloon', value=micro(a['size_pt']) if 'size_pt' in a else None), **B, size_pt='num')
 edit('lettering.font_family', 'SET_FONT_FAMILY', 'Font family id (lettering.show: faces) of one balloon; without it: the default.', [], lambda a: bal(a, scope='balloon', value=a.get('family')), **B, family='text')
 

@@ -112,5 +112,44 @@ class LetteringEditing(unittest.TestCase):
         placed = agent(self.proj, 'lettering.auto_place', **self.at(resized, 'PAGE_010'))
         self.assertEqual(self.b(placed, short_b['id'])['width_pt'], 110.0, 'auto_place preserves manual width')
 
+    def test_caption_box_has_no_tail_and_preserves_speech_balloons(self):
+        """Issue #73: CAPTION renders a rectangular tail-free box, works without a speaker target, exports previews, and preserves NORMAL/JAGGED/WHISPER."""
+        s0 = self.show()
+        bid0, bid1 = s0['balloons'][0]['id'], s0['balloons'][1]['id']
+        # Preservation control: switch bid1 to JAGGED/WHISPER and verify it still renders with a tail
+        for sty in ('JAGGED', 'WHISPER', 'NORMAL'):
+            st_res = agent(self.proj, 'lettering.balloon_style', **self.at(), balloon=bid1, style=sty)
+            self.assertEqual(self.b(st_res, bid1)['balloon_style'], sty)
+        before_other_svg = None
+        from sandwich_lettering import engine as eng
+        eng.load(self.proj, P, 0)
+        w = ws.Workspace(self.proj); d = w.page_dir(P)
+        st_before = w._snapshot(d, json.loads((d / 'draft' / 'head.json').read_text(encoding='utf-8'))['hash'])
+        sc_before = eng.xp.scene(st_before)
+        before_other = next(i for i in sc_before['items'] if i['id'] == bid1)
+        self.assertIsNotNone(before_other['tail'])
+        # Switch bid0 to CAPTION
+        cap = agent(self.proj, 'lettering.balloon_style', **self.at(), balloon=bid0, style='CAPTION')
+        self.assertEqual(self.b(cap, bid0)['balloon_style'], 'CAPTION')
+        st_cap = w._snapshot(d, json.loads((d / 'draft' / 'head.json').read_text(encoding='utf-8'))['hash'])
+        sc_cap = eng.xp.scene(st_cap)
+        cap_item = next(i for i in sc_cap['items'] if i['id'] == bid0)
+        other_after = next(i for i in sc_cap['items'] if i['id'] == bid1)
+        self.assertIsNone(cap_item['tail'], 'caption box has no tail')
+        self.assertIsNone(cap_item['locality'], 'caption box has no tail locality')
+        self.assertEqual(len(cap_item['polygon']), 4, 'caption box is a 4-corner rectangle')
+        self.assertEqual(other_after['tail']['path'], before_other['tail']['path'], 'other speech balloons are preserved byte-identically')
+        # Caption box works even when its target_id is None / absent from regions
+        st_no_target = json.loads(json.dumps(st_cap))
+        next(b for b in st_no_target['balloons'] if b['id'] == bid0)['target_id'] = None
+        sc_no_target = eng.xp.scene(st_no_target)
+        self.assertIsNone(next(i for i in sc_no_target['items'] if i['id'] == bid0)['tail'])
+        # Preview export succeeds through untouched raster.cjs
+        exp = agent(self.proj, 'lettering.save_preview', **self.at())
+        self.assertTrue(exp['revision'] >= 1)
+        # Undo restores NORMAL speech balloon with tail
+        undone = agent(self.proj, 'lettering.undo', **self.at())
+        self.assertEqual(self.b(undone, bid0)['balloon_style'], 'NORMAL')
+
 
 if __name__ == '__main__': unittest.main()

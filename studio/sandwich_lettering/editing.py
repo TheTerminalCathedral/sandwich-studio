@@ -19,7 +19,7 @@ import copy, math
 
 COMPONENTS = ('position', 'width', 'tail_tip', 'tail_attachment', 'body_scale')
 STYLES = ('REGULAR', 'BOLD', 'ITALIC', 'BOLD_ITALIC')
-BALLOON_STYLES = ('NORMAL', 'JAGGED', 'WHISPER')
+BALLOON_STYLES = ('NORMAL', 'JAGGED', 'WHISPER', 'CAPTION')
 EXPRESSIVE_OPS = ('SET_TEXT_STYLE', 'SET_BALLOON_STYLE', 'SET_FONT_SIZE', 'SET_FONT_FAMILY')
 CHANGES = ('reset', 'font_family', 'font_size_micropt', 'text_style', 'balloon_style', 'lock')
 MAX_BATCH = 64
