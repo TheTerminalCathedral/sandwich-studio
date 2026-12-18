@@ -158,7 +158,7 @@ def tail(shape, origin, target, override=None, attachment=None, avoid=None):
 # reported as UNSUPPORTED_STATE_FEATURE (HARD_INVALID), so a state feature this core does not know is never dropped silently.
 STATE_FIELDS_USED = {'schema', 'balloons', 'regions', 'registration', 'registration_hash', 'style', 'font', 'font_pt', 'padding_pt',
                      'expressive_overrides', 'bubble_connections', 'bubble_layer_order', 'panel_border_layer', 'panel_image_scales',
-                     'panel_dialogue_extension', 'art_rebind_authority'}
+                     'panel_dialogue_extension', 'panel_dialogue_revision', 'art_rebind_authority'}
 STATE_FIELDS_CARRIED = {'art_human_approved', 'automatic_shrink', 'balloon', 'candidate_id', 'candidate_source', 'dialogue_successor',
                         'lettering_accepted', 'lettering_review_decisions', 'local_panel_acceptances', 'maximum_regions', 'page',
                         'preferred_regions', 'semantic_approval', 'silent_page', 'status', 'tail', 'tail_corridors'}

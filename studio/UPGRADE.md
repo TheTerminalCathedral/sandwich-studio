@@ -156,6 +156,16 @@ the new one and changes no lettering, revision, SELECTED or FINAL:
 
 After renewing with a new version, the old version asks for its own renewal if you go back.
 
+### Page dialogue revisions and rollback to 0.8.0-beta.1
+
+Starting in 0.9.0-beta.1, editing dialogue on an existing page writes a page-scoped `DIALOGUE_REVISION/v1` record
+referenced by `panel_dialogue_revision` in the new draft revision (preserving `DIALOGUE_BINDING.json`,
+`INITIAL_STATE.json`, and all earlier draft revisions). Existing 0.5.0-beta.1 through 0.8.0-beta.1 pages without
+`panel_dialogue_revision` load, validate, and render identically. If you roll back to 0.8.0-beta.1 after writing a
+`DIALOGUE_REVISION/v1` on a page, the older 0.8.0-beta.1 lettering core does not recognize `panel_dialogue_revision`
+and refuses to open that draft with `UNSUPPORTED_STATE_FEATURE` (failing closed without silent data loss). Pages
+without `panel_dialogue_revision`, and earlier revisions before the dialogue revision, remain readable.
+
 ## 5. Something went wrong, or you want to go back
 
 - **Before `select`**: nothing has changed. Keep using the old version.

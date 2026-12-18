@@ -1248,7 +1248,7 @@ addEventListener('hashchange', fromLink);
 // ---- The Inbox (issue #50): what waits for you, grouped, searchable; answer one, or an exact selection with one confirmation ----
 // Each request is still answered on its own: checked again at that moment and recorded with its own outcome. What depends on
 // seeing a result first, or would change a whole chain, is answered on its own; the Studio says why.
-const INBOX_GROUP = {PAGE_SELECT: 'pages', PAGE_WITHDRAW: 'pages', PAGE_FINAL: 'pages', LETTERING_UNLOCK: 'pages', STORY_APPOINT: 'story', DOCUMENT_APPOINT: 'story', PAGE_NUMBERING: 'story', REFERENCE_RULING: 'visuals', WORK_ORDER_AUTHORIZE: 'orders', WORK_ORDER_ACCEPT: 'orders', WORK_ORDER_REJECT: 'orders'};
+const INBOX_GROUP = {PAGE_SELECT: 'pages', PAGE_WITHDRAW: 'pages', PAGE_FINAL: 'pages', LETTERING_UNLOCK: 'pages', DIALOGUE_REVISION: 'pages', STORY_APPOINT: 'story', DOCUMENT_APPOINT: 'story', PAGE_NUMBERING: 'story', REFERENCE_RULING: 'visuals', WORK_ORDER_AUTHORIZE: 'orders', WORK_ORDER_ACCEPT: 'orders', WORK_ORDER_REJECT: 'orders'};
 const INBOX_FILTERS = [['all', 'All'], ['pages', 'Pages'], ['story', 'Story and library'], ['visuals', 'Visuals'], ['orders', 'Work orders']];
 const RULING_VERB = {APPROVE: 'Approve', SELECT: 'Select', REJECT: 'Reject', STYLE_COMPATIBLE: 'Mark as fitting the style:', STYLE_INCOMPATIBLE: 'Mark as not fitting the style:'};
 const OUTCOME_WORDS = {CONFIRMED: 'Confirmed', DECLINED: 'Declined', SKIPPED: 'Skipped: it changed after you looked, so nothing was decided for it', REFUSED: 'Refused by its own check: nothing was decided for it', UNKNOWN: 'Not certain whether it took effect: look at it before you decide again', RECORDED: 'Already recorded'};
@@ -1267,6 +1267,7 @@ function askedWhat(r) {  // the question in ordinary words, and what happens if 
     case 'WORK_ORDER_ACCEPT': return [`Accept the result of work order ${f.id}?`, 'It becomes a candidate. It selects, finalizes and appoints nothing.'];
     case 'WORK_ORDER_REJECT': return [`Reject work order ${f.id}?`, 'It is closed. Its history is kept.'];
     case 'LETTERING_UNLOCK': return [`Unlock the ${f.component} of a balloon on ${pageName(f.page)}?`, 'The balloon can be changed again. Close the lettering editor first.'];
+    case 'DIALOGUE_REVISION': return [`Apply dialogue revision on ${pageName(f.page)}?`, 'Creates a new working draft revision with updated balloons. Appointed script, INITIAL_STATE, SELECTED and FINAL stay unchanged.'];
     default: return [`Do you want to ${r.question}?`, ''];
   }
 }
@@ -1354,6 +1355,16 @@ async function decisionCard(d, focused, picks) {
     f.numbered_documents.length ? el('p', {}, `Your assistant says these are already written for the new numbering: ${f.numbered_documents.join(', ')}. If you confirm, they are used for it as they are.`) : ''); shown = true; }
   else if (r.kind === 'REFERENCE_RULING') { media = picture('/asset?path=' + encodeURIComponent(f.path), f.name); kids.push(el('div', {class: 'muted'}, `${f.name} (${f.kind.toLowerCase()}) · ${f.role || 'no role'} · now ${f.status_now || '—'}`), f.note ? el('p', {class: 'muted'}, 'Reason: ' + f.note) : ''); }
   else if (r.kind === 'LETTERING_UNLOCK') { kids.push(el('div', {}, `Balloon ${f.balloon_id}: “${f.text}”.`)); shown = true; }
+  else if (r.kind === 'DIALOGUE_REVISION') {
+    const df = f.diff || {added: [], replaced: [], removed: [], unchanged_count: 0};
+    const lines = [
+      ...(df.added || []).map(x => `+ [${x.entry_id}] P${x.panel} ${x.speaker || '(caption)'}: ${x.text}`),
+      ...(df.replaced || []).map(x => `~ [${x.entry_id}] "${x.before.text}" -> "${x.after.text}"`),
+      ...(df.removed || []).map(x => `- [${x.entry_id}] P${x.panel} ${x.speaker || '(caption)'}: ${x.text}`),
+    ];
+    kids.push(el('div', {class: 'muted'}, `Proposal ${f.proposal_id} · ${df.unchanged_count || 0} balloon(s) unchanged`), el('pre', {class: 'mono small'}, lines.join('\n') || '(no changes)'));
+    shown = true;
+  }
   else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono muted'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {class: 'muted'}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []));
     const imgs = Object.keys(f.result_files || {}).filter(n => /\.(png|jpe?g)$/i.test(n)), texts = Object.keys(f.result_files || {}).filter(n => !/\.(png|jpe?g)$/i.test(n)), src = n => `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`;
     if (imgs.length) kids.push(el('div', {class: 'thumbs'}, ...imgs.map(n => watch(el('img', {class: 'art', alt: n, style: 'max-height:320px', src: src(n)})))));

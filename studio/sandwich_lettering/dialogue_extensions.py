@@ -21,9 +21,55 @@ from pathlib import Path
 from . import panel_borders as pb
 
 EXTENSION = 'DIALOGUE_EXTENSION/v1'
+REVISION = 'DIALOGUE_REVISION/v1'
 SUCCESSOR = 'ARTWORK_SUCCESSOR/v1'
 MAX_RECORD = 1024 * 1024
 ENTRY_KEYS = {'entry_id', 'panel', 'reading_order', 'speaker', 'text'}
+
+
+def _check_entry_text(text, speaker, code):
+    need(isinstance(speaker, str) and isinstance(text, str) and text, code + '_MALFORMED')
+    need(not any(ord(c) < 32 or 127 <= ord(c) < 160 or 0x202A <= ord(c) <= 0x202E or 0x2066 <= ord(c) <= 0x2069 for c in text + speaker), code + '_MALFORMED')
+
+
+def apply_revision_ops(entries, ops, code='DIALOGUE_REVISION'):
+    """Apply validated add / replace / remove operations to a list of dialogue entries without mutating inputs."""
+    need(isinstance(ops, list) and len(ops) > 0, code + '_MALFORMED')
+    cur = [dict(e) for e in entries]
+    for item in ops:
+        need(isinstance(item, dict), code + '_MALFORMED')
+        op = item.get('op')
+        if op == 'add':
+            x = item.get('entry')
+            need(isinstance(x, dict) and set(x) == ENTRY_KEYS, code + '_MALFORMED')
+            need(type(x['panel']) is int and x['panel'] >= 1 and type(x['reading_order']) is int and x['reading_order'] >= 1 and isinstance(x['entry_id'], str) and x['entry_id'], code + '_MALFORMED')
+            _check_entry_text(x['text'], x['speaker'], code)
+            need(all(e['entry_id'] != x['entry_id'] for e in cur), code + '_DUPLICATE_ENTRY')
+            cur.append(dict(x))
+        elif op == 'replace':
+            eid = item.get('entry_id')
+            idx = next((i for i, e in enumerate(cur) if e['entry_id'] == eid), None)
+            need(idx is not None, code + '_ENTRY_NOT_FOUND')
+            updated = dict(cur[idx])
+            changed = False
+            if 'text' in item:
+                _check_entry_text(item['text'], updated['speaker'], code); updated['text'] = item['text']; changed = True
+            if 'speaker' in item:
+                _check_entry_text(updated['text'], item['speaker'], code); updated['speaker'] = item['speaker']; changed = True
+            if 'panel' in item:
+                need(type(item['panel']) is int and item['panel'] >= 1, code + '_MALFORMED'); updated['panel'] = item['panel']; changed = True
+            if 'reading_order' in item:
+                need(type(item['reading_order']) is int and item['reading_order'] >= 1, code + '_MALFORMED'); updated['reading_order'] = item['reading_order']; changed = True
+            need(changed, code + '_MALFORMED')
+            cur[idx] = updated
+        elif op == 'remove':
+            eid = item.get('entry_id')
+            idx = next((i for i, e in enumerate(cur) if e['entry_id'] == eid), None)
+            need(idx is not None, code + '_ENTRY_NOT_FOUND')
+            cur.pop(idx)
+        else:
+            raise ValueError(code + '_MALFORMED')
+    return cur
 
 
 def need(ok, why):
@@ -64,25 +110,33 @@ def successor(state, root):
 
 
 def expected(state, root, page_dir, base):
-    """The exact dialogue the state must carry: the bound script, plus the entries of an appointed extension."""
+    """The exact dialogue the state must carry: the bound script, plus any appointed extension and/or page dialogue revision."""
+    entries = list(base)
     ref = state.get('panel_dialogue_extension')
-    if not ref: return base
-    a = record(root, ref, EXTENSION, 'DIALOGUE_EXTENSION')
-    need(a.get('source_script_rewritten') is False, 'DIALOGUE_EXTENSION_REWRITES_SCRIPT')
-    need(a.get('base_dialogue_binding_sha256') == hashlib.sha256((Path(page_dir) / 'DIALOGUE_BINDING.json').read_bytes()).hexdigest().upper(), 'DIALOGUE_EXTENSION_BASE_CHANGED')
-    bound_file(root, a.get('authorization'), 'DIALOGUE_EXTENSION_AUTHORIZATION')
-    entries = a.get('entries'); need(isinstance(entries, list) and entries, 'DIALOGUE_EXTENSION_MALFORMED')
-    ids = {e['entry_id'] for e in base}
-    for x in entries:
-        need(isinstance(x, dict) and set(x) == ENTRY_KEYS, 'DIALOGUE_EXTENSION_MALFORMED')
-        need(type(x['panel']) is int and type(x['reading_order']) is int and isinstance(x['speaker'], str) and isinstance(x['text'], str) and x['text'] and isinstance(x['entry_id'], str) and x['entry_id'], 'DIALOGUE_EXTENSION_MALFORMED')
-        need(x['entry_id'] not in ids, 'DIALOGUE_EXTENSION_REPLACES_ENTRY'); ids.add(x['entry_id'])
-        need(not any(ord(c) < 32 or 127 <= ord(c) < 160 or 0x202A <= ord(c) <= 0x202E or 0x2066 <= ord(c) <= 0x2069 for c in x['text'] + x['speaker']), 'DIALOGUE_EXTENSION_MALFORMED')
-    src = state['registration']['source']['sha256']
-    if a.get('source_sha256') != src:  # authorized against an earlier artwork: only through a successor naming this extension
-        s = successor(state, root)
-        need(s is not None and s['parent_source_sha256'] == a.get('source_sha256') and s.get('dialogue_extension') == ref, 'DIALOGUE_EXTENSION_SOURCE_CHANGED')
-    return list(base) + list(entries)
+    if ref:
+        a = record(root, ref, EXTENSION, 'DIALOGUE_EXTENSION')
+        need(a.get('source_script_rewritten') is False, 'DIALOGUE_EXTENSION_REWRITES_SCRIPT')
+        need(a.get('base_dialogue_binding_sha256') == hashlib.sha256((Path(page_dir) / 'DIALOGUE_BINDING.json').read_bytes()).hexdigest().upper(), 'DIALOGUE_EXTENSION_BASE_CHANGED')
+        bound_file(root, a.get('authorization'), 'DIALOGUE_EXTENSION_AUTHORIZATION')
+        ext_entries = a.get('entries'); need(isinstance(ext_entries, list) and ext_entries, 'DIALOGUE_EXTENSION_MALFORMED')
+        ids = {e['entry_id'] for e in entries}
+        for x in ext_entries:
+            need(isinstance(x, dict) and set(x) == ENTRY_KEYS, 'DIALOGUE_EXTENSION_MALFORMED')
+            need(type(x['panel']) is int and type(x['reading_order']) is int and isinstance(x['speaker'], str) and isinstance(x['text'], str) and x['text'] and isinstance(x['entry_id'], str) and x['entry_id'], 'DIALOGUE_EXTENSION_MALFORMED')
+            need(x['entry_id'] not in ids, 'DIALOGUE_EXTENSION_REPLACES_ENTRY'); ids.add(x['entry_id'])
+            need(not any(ord(c) < 32 or 127 <= ord(c) < 160 or 0x202A <= ord(c) <= 0x202E or 0x2066 <= ord(c) <= 0x2069 for c in x['text'] + x['speaker']), 'DIALOGUE_EXTENSION_MALFORMED')
+        src = state['registration']['source']['sha256']
+        if a.get('source_sha256') != src:  # authorized against an earlier artwork: only through a successor naming this extension
+            s = successor(state, root)
+            need(s is not None and s['parent_source_sha256'] == a.get('source_sha256') and s.get('dialogue_extension') == ref, 'DIALOGUE_EXTENSION_SOURCE_CHANGED')
+        entries = entries + list(ext_entries)
+    rev_ref = state.get('panel_dialogue_revision')
+    if rev_ref:
+        rv = record(root, rev_ref, REVISION, 'DIALOGUE_REVISION')
+        need(rv.get('source_script_rewritten') is False, 'DIALOGUE_REVISION_REWRITES_SCRIPT')
+        need(rv.get('base_dialogue_binding_sha256') == hashlib.sha256((Path(page_dir) / 'DIALOGUE_BINDING.json').read_bytes()).hexdigest().upper(), 'DIALOGUE_REVISION_BASE_CHANGED')
+        entries = apply_revision_ops(entries, rv.get('ops'), 'DIALOGUE_REVISION')
+    return entries
 
 
 def decorate(state, result, root):

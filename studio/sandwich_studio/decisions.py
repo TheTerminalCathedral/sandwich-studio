@@ -12,7 +12,8 @@ SCHEMA = 'SANDWICH_DECISION_REQUEST/v1'
 ID = re.compile(r'^DR-[0-9]{4}-[0-9A-F]{8}$')
 KINDS = {'PAGE_SELECT': 'approve this exact page version as SELECTED', 'PAGE_WITHDRAW': 'withdraw the active SELECTED approval', 'PAGE_FINAL': 'appoint this exact SELECTED page as FINAL',
          'STORY_APPOINT': 'appoint this story proposal as the project story source', 'WORK_ORDER_AUTHORIZE': 'authorize this work order', 'WORK_ORDER_ACCEPT': 'accept this work order result as a candidate',
-         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT', 'PAGE_NUMBERING': 'confirm this new book page numbering', 'REFERENCE_RULING': 'record this ruling on a reference file'}
+         'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT', 'PAGE_NUMBERING': 'confirm this new book page numbering', 'REFERENCE_RULING': 'record this ruling on a reference file',
+         'DIALOGUE_REVISION': 'apply this page dialogue revision as a new draft'}
 ATTESTATION = 'CONFIRMED_IN_A_NATIVE_WINDOW_FOR_THIS_EXACT_DECISION; a safeguard, not proof of identity'
 MAX_OPEN = 20
 # A batch: one HUMAN confirmation, in one window, of an exact displayed selection. Every item is answered on its own as
@@ -24,14 +25,15 @@ ON_ITS_OWN = {'PAGE_FINAL': 'FINAL is a separate decision about one page: confir
               'STORY_APPOINT': 'A story source changes what every page is checked against: read its differences and confirm it on its own.',
               'WORK_ORDER_ACCEPT': 'Accepting a result depends on looking at the result first: confirm it on its own.',
               'PAGE_NUMBERING': 'A new numbering moves pages: confirm it on its own.',
-              'LETTERING_UNLOCK': 'An unlock is confirmed on its own.'}
+              'LETTERING_UNLOCK': 'An unlock is confirmed on its own.',
+              'DIALOGUE_REVISION': 'A dialogue revision changes the page draft: review the dialogue diff and confirm it on its own.'}
 DIRECT = ('DOCUMENT_APPOINT', 'REFERENCE_RULING', 'PAGE_NUMBERING')  # what the HUMAN may decide directly, without a request first
 
 
 def subject(r):
     """What a decision is about. Two decisions about the same thing depend on each other: never in one batch."""
     k, f = r['kind'], r['facts']
-    if k in ('PAGE_SELECT', 'PAGE_WITHDRAW', 'PAGE_FINAL', 'LETTERING_UNLOCK'): return 'page:' + str(f.get('page'))
+    if k in ('PAGE_SELECT', 'PAGE_WITHDRAW', 'PAGE_FINAL', 'LETTERING_UNLOCK', 'DIALOGUE_REVISION'): return 'page:' + str(f.get('page'))
     if k == 'DOCUMENT_APPOINT': return 'document:' + str(f.get('document'))
     if k.startswith('WORK_ORDER_'): return 'work-order:' + str(f.get('id'))
     if k == 'REFERENCE_RULING': return f"reference:{f.get('entity')}:{f.get('role')}"  # a ruling is bound to its own slot (issue #63); a file in two slots is still checked per request
@@ -133,6 +135,12 @@ class Decisions:
                                 avail_panels = [f'P{i}' for i in range(1, n_panels + 1)]
                     except Exception: pass
             return {'id': args['id'], 'operation': s['order']['operation'], 'page': s['order']['scope']['page'], 'order_sha256': s['order']['order_sha256'], 'state': s['state'], 'result_files': (s['result'] or {}).get('files'), **({'available_panels': avail_panels} if avail_panels else {})}
+        if kind == 'DIALOGUE_REVISION':
+            from . import dialogue_revisions as dr_mod
+            prop = dr_mod.show_proposal(self.w, args.get('page'), args.get('proposal_id'))
+            h = self.w.page(args['page'])['lettering']['head']
+            need(h is not None and h['hash'] == prop['base_head'] and h['revision'] == prop['base_revision'], 'DRAFT_CHANGED_SINCE_PROPOSAL')
+            return {'page': args['page'], 'proposal_id': prop['proposal_id'], 'proposal_sha256': prop['proposal_sha256'], 'base_head': prop['base_head'], 'base_revision': prop['base_revision'], 'diff': prop['diff'], 'note': prop.get('note')}
         d = self.w.page_dir(page); h = ws.read_json(d / 'draft' / 'head.json'); s = self.w._snapshot(d, h['hash']); b = next((b for b in s['balloons'] if b['id'] == args.get('balloon_id')), None)
         need(b is not None, 'BALLOON_NOT_FOUND'); need(b['locks'].get(args.get('component')) is True, 'COMPONENT_IS_NOT_LOCKED')
         return {'page': page, 'balloon_id': b['id'], 'component': args['component'], 'text': b['text'], 'head': h['hash'], 'revision': h['revision']}
@@ -386,6 +394,9 @@ class Decisions:
                                                               **{x: body.get(x) for x in ('approver', 'layout_reference', 'final_qa_reference')}}, 'HUMAN_UI')
         elif k == 'STORY_APPOINT': result = story_mod.Store(self.w.root).confirm(f['proposal_id'], f['base_version'], True, 'HUMAN_LOCAL_BROWSER_SESSION')
         elif k == 'LETTERING_UNLOCK': need(unlock is not None, 'UNLOCK_NOT_AVAILABLE'); result = unlock(f, rid)
+        elif k == 'DIALOGUE_REVISION':
+            from . import dialogue_revisions as dr_mod
+            result = dr_mod.apply_proposal(self.w, f['page'], f['proposal_id'], f['proposal_sha256'], request_id=rid)
         elif k == 'PAGE_NUMBERING':
             from . import numbering
             result = numbering.confirm(self.w, f, rid, 'HUMAN_LOCAL_BROWSER_SESSION')

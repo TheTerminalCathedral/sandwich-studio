@@ -321,6 +321,14 @@ def _prep(c, page, state_hash, revision):
     v = c.A.prepare(page, state_hash, revision); return {'version_id': v['version_id'], **{k: review.advisory(v['checks'])[k] for k in ('blockers', 'warnings')}, 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png", 'next': 'decision.request kind=PAGE_SELECT; the HUMAN then sees before and after in the Studio and decides there'}
 
 
+@op('page.propose_dialogue_revision', EDIT, 'Prepare and validate a page-scoped dialogue revision proposal (add, replace, or remove entries) without modifying the draft or appointed script. Ask the HUMAN in the Inbox with decision.request kind=DIALOGUE_REVISION.', ['Pages: Edit dialogue'], page='text*', ops_json='text*', note='text')
+def _propose_dialogue_revision(c, page, ops_json, note=None):
+    from . import dialogue_revisions as dr_mod
+    try: ops = json.loads(ops_json)
+    except ValueError: raise ValueError('OPS_JSON_INVALID: pass a JSON array of add/replace/remove operations')
+    return dr_mod.propose(c.w, page, ops, actor='AGENT', note=note)
+
+
 @op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story. With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text', work_order='text')
 def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogue=None, panels=None, assign=None, work_order=None):
     from . import authoring

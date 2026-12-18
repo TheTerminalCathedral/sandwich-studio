@@ -684,6 +684,15 @@ class Handler(BaseHTTPRequestHandler):
                 with EDITOR_LOCK:  # no editor can start while the draft is checked or written
                     require_no_editor()
                     with LOCK: return self.json((artwork_mod.preview(W, body.get('page'), body.get('candidate'), NODE) if self.path.endswith('preview') else artwork_mod.apply(W, body.get('page'), body, NODE)))
+            if self.path in ('/human/dialogue-revision-preview', '/human/dialogue-revision-apply'):
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                from . import dialogue_revisions as dr_mod
+                if self.path.endswith('preview'):
+                    with LOCK: return self.json(dr_mod.preview(W, body.get('page'), body.get('ops'), actor='HUMAN', note=body.get('note')))
+                with EDITOR_LOCK:
+                    require_no_editor()
+                    with LOCK: return self.json(dr_mod.apply(W, body.get('page'), body.get('ops'), actor='HUMAN', note=body.get('note')))
             if self.path == '/human/close-lettering': stop_editor(); return self.json(editor_status())
             if self.path == '/human/page-review':
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT: this project records its decisions itself')
