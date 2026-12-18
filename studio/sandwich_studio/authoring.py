@@ -254,8 +254,22 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
             k, _, v = part.partition('='); need(k in ids and v in boxes, 'ASSIGN_INVALID: use DIALOGUE_ID=P2'); amap[k] = v
     font = w.config['lettering']['font']; style = w.config['lettering']['style']
     from fontTools.ttLib import TTFont
-    cmap = TTFont(w.path(font['path'])).getBestCmap(); corpus = ''.join(idx[i]['text'] for i in ids)
+    import uharfbuzz as hb
+    from sandwich_lettering import editing
+    font_path = w.path(font['path'])
+    ttf = TTFont(font_path); cmap = ttf.getBestCmap(); upm = ttf['head'].unitsPerEm
+    corpus = ''.join(idx[i]['text'] for i in ids)
     missing = sorted({ch for ch in corpus if ord(ch) not in cmap and ch not in '\n'}); need(not missing, 'FONT_MISSING_GLYPHS: ' + ''.join(missing)[:40])
+    style_doc = ws.read_json(w.path(style['path']))
+    text_size_pt = float((style_doc.get('recommended_text_size') or {}).get('value_pt', 9.0))
+    pad_pt = float(style_doc.get('recommended_padding_pt', 3.8))
+    hb_font = hb.Font(hb.Face(font_path.read_bytes())); hb_font.scale = (upm, upm); hb.ot_font_set_funcs(hb_font)
+    def _measure_pt(txt):
+        best = 0.0
+        for ln in (txt.splitlines() or [txt]):
+            buf = hb.Buffer(); buf.add_str(ln); buf.guess_segment_properties(); hb.shape(hb_font, buf)
+            best = max(best, sum(p.x_advance for p in buf.glyph_positions) * text_size_pt / upm)
+        return best
     W_, H_ = size; ax, ay, aw, ah = PAGE_FORMAT['art_rect_bleed_pt']; s = min(aw / W_, ah / H_); ox = ax + (aw - W_ * s) / 2; oy = ay + (ah - H_ * s) / 2
     reg = {'schema': 'SANDWICH_PAGE_REGISTRATION/v0.1', 'status': 'USER_ARTWORK', 'currentness': 'CURRENT_AT_CREATION', 'source': a, 'source_dimensions': [W_, H_],
            'art_rect_bleed_pt': [round(ox, 4), round(oy, 4), round(W_ * s, 4), round(H_ * s, 4)],
@@ -274,7 +288,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
             regions.append({'id': f'{panel}_{sp}_TARGET'.replace('-', '_'), 'panel': panel, 'kind': 'SPEAKER_TARGET', 'bbox_pt': [round(cx - bw / 2, 4), round(ph * .62, 4), round(bw, 4), round(min(30.0, ph * .2), 4)],
                             'authority': 'DEFAULT_PLACEHOLDER_NOT_REVIEWED'})
         for j, (n, d) in enumerate(items):
-            width = max(60.0, min(150.0, pw - 16)); x = 8 + (j % 2) * max(0.0, min(pw - width - 16, pw / 2)); y = 8 + (j // 2) * 46.0
+            width = editing.default_width_pt(_measure_pt(d['text']), pw, pad_pt); x = 8 + (j % 2) * max(0.0, min(pw - width - 16, pw / 2)); y = 8 + (j // 2) * 46.0
             bid = f'{page_id}_{panel}_B{n}'; who = chars[d['speaker']]['name']
             entries.append({'entry_id': bid, 'panel': int(panel[1:]), 'reading_order': n, 'speaker': who, 'text': d['text']})
             src_entries.append({'entry_id': bid, 'story_dialogue_id': d['id'], 'speaker_id': d['speaker'], 'text': d['text']})

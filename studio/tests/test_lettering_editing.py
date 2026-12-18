@@ -86,5 +86,31 @@ class LetteringEditing(unittest.TestCase):
         self.assertIn('REFLOW_OPTION_INVALID', agent(self.proj, 'lettering.apply_reflow', ok=False, **self.at(page=NEW), balloon=bid, option=99))
         r = agent(self.proj, 'lettering.resize', **self.at(page=NEW), balloon=bid, width_pt=120); self.assertEqual(next(b for b in r['balloons'] if b['id'] == bid)['width_pt'], 120.0, 'a new width computes new line breaks')
 
+    def test_short_balloons_start_sized_to_text_and_manual_width_is_preserved(self):
+        """Issue #86: short speech balloons start narrower than long balloons, with no overflow, and auto_place preserves manual widths."""
+        pkg = self.tmp / 'short_story'
+        shutil.copytree(EXAMPLE, pkg)
+        mpath = pkg / 'story-handoff.json'
+        m = json.loads(mpath.read_text(encoding='utf-8'))
+        d0, d1 = m['scenes'][0]['dialogue'][0], m['scenes'][0]['dialogue'][1]
+        d0['text'] = 'Hey!'
+        d1['text'] = 'This is a much longer speech line that needs a wider balloon body to fit comfortably.'
+        mpath.write_text(json.dumps(m), encoding='utf-8')
+        s = Store(self.proj); pid = s.propose(pkg)['proposal_id']; s.confirm(pid, None, True, 'HUMAN_LOCAL_BROWSER_SESSION')
+        agent(self.proj, 'character.from_story')
+        art = self.tmp / 'art10.png'; art.write_bytes(picture(size=(1000, 1400)))
+        agent(self.proj, 'page.add', page='PAGE_010', title='Ten', art_file=art, dialogue=f"{d0['id']},{d1['id']}", panels='0,0,1000,700;0,700,1000,700', assign=f"{d0['id']}=P1,{d1['id']}=P2")
+        shown = self.show(page='PAGE_010')
+        short_b = next(b for b in shown['balloons'] if b['text'] == 'Hey!')
+        long_b = next(b for b in shown['balloons'] if b['text'].startswith('This is a much longer'))
+        self.assertLess(short_b['width_pt'], 80.0, 'short 4-char balloon should not start at 150 pt')
+        self.assertGreater(long_b['width_pt'], short_b['width_pt'] + 40.0, 'longer balloon should be much wider than short balloon')
+        self.assertEqual(shown['hard_findings'], 0, 'fitted short balloon must not trigger TEXT_OVERFLOW or hard findings')
+        # Manual width edit must be preserved when auto_place runs
+        resized = agent(self.proj, 'lettering.resize', **self.at(shown, 'PAGE_010'), balloon=short_b['id'], width_pt=110)
+        self.assertEqual(self.b(resized, short_b['id'])['width_pt'], 110.0)
+        placed = agent(self.proj, 'lettering.auto_place', **self.at(resized, 'PAGE_010'))
+        self.assertEqual(self.b(placed, short_b['id'])['width_pt'], 110.0, 'auto_place preserves manual width')
+
 
 if __name__ == '__main__': unittest.main()
