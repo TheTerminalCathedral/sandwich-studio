@@ -64,6 +64,7 @@ def main(argv):
     ag = sub.add_parser('agent', help='project operations for Codex and other agents (use scripts/studio.ps1)'); ag.add_argument('--started-in', required=True); ag.add_argument('--project', help='project folder name, when several are here'); ag.add_argument('--connection', help='the code from Connect Codex in the Studio')
     agx = ag.add_subparsers(dest='sub', required=True); agx.add_parser('status', help='where this project stands and what is waiting'); agx.add_parser('list', help='every operation')
     x = agx.add_parser('describe', help='one operation'); x.add_argument('operation'); x = agx.add_parser('run', help='run one operation: key=value ...'); x.add_argument('operation'); x.add_argument('arguments', nargs='*'); x.add_argument('--json-file', help='arguments as a JSON file instead')
+    x = agx.add_parser('wait-news', help='wait for a HUMAN decision when opt-in wakeup is ON (issue #67)'); x.add_argument('--since', default='0'); x.add_argument('--timeout', type=int, default=300)
     v = sub.add_parser('version', help='name and verify an installed or unpacked version (reads only)'); v.add_argument('--install', help='product folder (default: this one)')
     pn = sub.add_parser('project-note', help='write SANDWICH-STUDIO.md into a project so a fresh Codex can find its way (never overwrites)'); pn.add_argument('--project', required=True); pn.add_argument('--connection', help='the code from Connect Codex in the Studio: it names the project this may change'); pn.add_argument('--create-agents', action='store_true', help='also create AGENTS.md, only if the project has none')
     up = sub.add_parser('upgrade', help='side-by-side upgrade of the program; see UPGRADE.md').add_subparsers(dest='sub', required=True)
@@ -81,7 +82,7 @@ def main(argv):
         if '--from-launcher' in argv:  # scripts/studio.ps1: words arrive exactly, and nobody else names the start folder
             try: given = json.loads(__import__('base64').b64decode(os.environ.get('SANDWICH_AGENT_ARGS', '')).decode('utf-8')); argv = ['agent', '--started-in', os.environ['SANDWICH_AGENT_STARTED'], *[str(x) for x in given]] if argv == ['agent', '--from-launcher'] and isinstance(given, list) else ['agent']
             except (ValueError, KeyError): argv = ['agent']
-        if sum(x.startswith('--s') for x in argv) != 1: argv = ['agent']  # nobody else names the start folder
+        if sum(x.startswith('--s') and x != '--since' for x in argv) != 1: argv = ['agent']  # nobody else names the start folder
         for word in ('--project', '--connection'):
             if word in argv[:-1]: k = argv.index(word); v = argv[k:k + 2]; del argv[k:k + 2]; argv[1:1] = v
         try: a = ap.parse_args(argv)
@@ -127,6 +128,8 @@ def agent(a):
                 pid = given or pid
             f = connection.facts(root)
             if a.sub == 'status' and not code: out = {'ok': True, 'operation': 'project.status', 'project_id': f['project_id'], 'result': {'connected': False, **f, 'studio_version': actions.VERSION, 'what_next': connection.HOW}}  # names the project; opens nothing
+            elif a.sub == 'wait-news':
+                out = actions.wait_news(root, code, since=a.since, timeout=a.timeout)
             else:
                 out = actions.call(root, 'project.status' if a.sub == 'status' else a.operation, args, pid, code)
                 if a.sub == 'status': out['result'] = {'connected': True, **out['result']}

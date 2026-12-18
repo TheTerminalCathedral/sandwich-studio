@@ -15,6 +15,13 @@ KINDS = {'PAGE_SELECT': 'approve this exact page version as SELECTED', 'PAGE_WIT
          'WORK_ORDER_REJECT': 'reject this work order', 'LETTERING_UNLOCK': 'unlock this lettering property', 'DOCUMENT_APPOINT': 'appoint this document version as CURRENT', 'PAGE_NUMBERING': 'confirm this new book page numbering', 'REFERENCE_RULING': 'record this ruling on a reference file',
          'DIALOGUE_REVISION': 'apply this page dialogue revision as a new draft'}
 ATTESTATION = 'CONFIRMED_IN_A_NATIVE_WINDOW_FOR_THIS_EXACT_DECISION; a safeguard, not proof of identity'
+_ON_COMMIT = []  # local in-process wakeup listeners (issue #67); never crosses network or grants authority
+
+
+def _fire_commit(kind, rid, answer, at):
+    for fn in list(_ON_COMMIT):
+        try: fn(kind, rid, answer, at)
+        except Exception: pass
 MAX_OPEN = 20
 # A batch: one HUMAN confirmation, in one window, of an exact displayed selection. Every item is answered on its own as
 # before (checked again at that moment, with its own outcome); the batch record says what was selected and what came of it.
@@ -250,6 +257,7 @@ class Decisions:
         except (OSError, ValueError) as ex:
             if ans == 'DECLINE': raise ap.NotRecorded('DECISION_NOT_RECORDED: your answer was not recorded and nothing was decided. ' + problems.explain(ex)) from None
             return dict(self.show(rid), result=json.loads(json.dumps(result, default=str)), decision_state='RECORDED', answer_record='NOT_WRITTEN', answer_note='Your decision is recorded. Only the answer of this request could not be filed. ' + problems.explain(ex))
+        _fire_commit('DECISION', rid, ans_label, o['decided_utc'])
         return self.show(rid)
 
     def withdraw(self, rid, actor, reason=None, superseded_by=None):
@@ -337,6 +345,7 @@ class Decisions:
         out = {'schema': BATCH_SCHEMA, 'id': bid, 'selection_sha256': sel['selection_sha256'], 'results': results, 'finished_utc': time.time()}
         try:
             with lock(): ap.atomic(d / 'OUTCOMES.json', ws.canonical(out))
+            _fire_commit('BATCH', bid, ans, out['finished_utc'])
         except OSError as ex: out['note'] = 'Every answer is recorded with its request; only the summary of this batch could not be filed. ' + problems.explain(ex)
         return out
 

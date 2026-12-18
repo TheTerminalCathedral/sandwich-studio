@@ -1103,6 +1103,31 @@ def studio_channel(root):
     except (OSError, http.client.HTTPException, ValueError, KeyError, AttributeError): return None
 
 
+def wait_news(root, code, since='0', timeout=300):
+    """Opt-in local long-poll for HUMAN decision commits (issue #67). Strictly read-only:
+    returns a zero-authority invalidation hint and never alters project state."""
+    from . import connection
+    root = Path(root).resolve(); check_active(root); connection.check(root, code)
+    since_s = str(since if since is not None else '0')
+    need(bool(re.fullmatch(r'\d{1,12}(\.\d{1,6})?', since_s)), 'SINCE_INVALID')
+    timeout_s = max(1, min(600, int(timeout)))
+    ch = studio_channel(root)
+    if not ch:
+        return {'woke': False, 'reason': 'STUDIO_NOT_RUNNING', 'enabled': False, 'note': 'Studio is not open on this comic. Use decision.news when the HUMAN returns.'}
+    c = http.client.HTTPConnection('127.0.0.1', ch[0], timeout=timeout_s + 15)
+    try:
+        q = f'/agent/wait-news?since={since_s}&timeout={timeout_s}'
+        c.request('GET', q, headers={'Host': f'127.0.0.1:{ch[0]}', 'X-Agent': ch[1], 'X-Connection': str(code or '')})
+        r = c.getresponse(); out = json.loads(r.read())
+    except (OSError, http.client.HTTPException, ValueError):
+        return {'woke': False, 'reason': 'STUDIO_CLOSED', 'enabled': False, 'note': 'Studio closed while waiting.'}
+    finally:
+        c.close()
+    if r.status != 200:
+        raise ValueError(out.get('error') or 'WAIT_NEWS_FAILED')
+    return out
+
+
 def call(root, name, given, project_id, code=None):
     """One request from the agent command: through the open Studio if there is one, otherwise here. The connection is checked
     before anything else: a wrong project is not opened, recovered, locked or written."""
