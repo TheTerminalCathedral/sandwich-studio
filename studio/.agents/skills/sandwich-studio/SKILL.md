@@ -57,9 +57,10 @@ Only start a work order when `workorder.show` confirms `state == AUTHORIZED` and
      fixed aspect-ratio presets (e.g., `2:3` rather than exact US Comic `0.6463`, a +3.14% gap).
    - **For `PANEL_REPAIR` (and `PAGE_REWORK` on fixed-aspect generators):**
      1. Run `workorder.prepare_crop id=<WID>` to produce a model-friendly aspect-ratio crop
-        (or neutral grey padded canvas for `PAGE_REWORK`) inside `cache/agent-results/<WID>/`.
-     2. Pass that prepared image + character references to `image-generator`.
-     3. Run `workorder.stitch_crop id=<WID> generated=<returned_image_path>` to verify aspect
+        (or neutral grey padded canvas for `PAGE_REWORK`) inside `cache/agent-crops/<WID>/`.
+     2. Pass that prepared image + character references to `image-generator`, then copy the
+        returned image into `cache/agent-crops/<WID>/`.
+     3. Run `workorder.stitch_crop id=<WID> generated=cache/agent-crops/<WID>/<file>` to verify aspect
         ratio, resample cleanly with Lanczos, unpad/stitch back to the exact bound page pixel
         dimensions, and write the ready PNG into `cache/agent-results/<WID>/`.
    - **For `PAGE_ARTWORK_FROM_DIRECTION`, `COMPOSITION_PROPOSAL`, and `CREATIVE_IMAGE`:**

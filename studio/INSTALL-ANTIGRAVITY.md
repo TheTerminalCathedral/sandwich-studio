@@ -77,18 +77,19 @@ presets (for example `2:3`, which is +3.14% wider than the US Comic `477:738` pa
   pixel dimensions and untouched pixels are preserved with zero distortion:
   1. `workorder.prepare_crop id=<WID>` — prepares a model-friendly aspect-ratio crop (for
      `PANEL_REPAIR`) or neutral-grey padded canvas (for `PAGE_REWORK`) inside
-     `cache/agent-results/<WID>/`.
-  2. Call `image-generator` with that prepared image and any bound character references.
-  3. `workorder.stitch_crop id=<WID> generated="<artifact_image_path>"` — checks aspect ratio,
+     `cache/agent-crops/<WID>/`.
+  2. Call `image-generator` with that prepared image and any bound character references, then
+     copy the returned image into `cache/agent-crops/<WID>/`.
+  3. `workorder.stitch_crop id=<WID> generated="cache/agent-crops/<WID>/<file>"` — checks aspect ratio,
      resamples cleanly with Lanczos, unpads/stitches back onto a copy of the bound page artwork at
-     exact pixel dimensions, and writes the submission PNG.
+     exact pixel dimensions, and writes the submission PNG into `cache/agent-results/<WID>/`.
   4. Run `workorder.submit` and `workorder.validate`.
 
 ## 5. Opt-In Decision Wakeup (Issue #67)
 
 When you want Antigravity to resume automatically after you confirm a decision in the Studio Inbox:
 
-1. In Studio (**AI workspace -> Connect AI Assistant** or **Inbox**), turn ON
+1. In Studio (**AI workspace -> Connect AI Assistant**), turn ON
    **Wake connected assistant after decisions** (default is **OFF**).
 2. After Antigravity files a decision request, it starts:
    ```powershell

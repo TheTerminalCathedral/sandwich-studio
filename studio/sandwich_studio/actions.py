@@ -23,7 +23,7 @@ RECOVERY = {EDIT: 'lettering.undo returns to the previous revision; nothing is d
             RUN: 'the HUMAN can reject the work order', UPGRADE: 'upgrade rollback / restore (UPGRADE.md)'}
 MAX_INSTRUCTION = 500
 SLOW_READS = ('upgrade.preflight', 'upgrade.verify', 'doctor.run')
-PATHS = ('file', 'package', 'result', 'art_file', 'old', 'snapshot')  # arguments that name something outside the request itself
+PATHS = ('file', 'package', 'result', 'art_file', 'old', 'snapshot', 'generated')  # arguments that name something outside the request itself
 
 
 def proof(token, nonce, project_id): return hmac.new(token.encode(), f'{nonce}|{project_id}'.encode(), 'sha256').hexdigest()

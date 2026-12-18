@@ -112,6 +112,21 @@ class CropStitchAndSizeFit(unittest.TestCase):
         self.assertEqual(c, 200, acc)
         self.assertEqual(acc['outcome']['result']['effect']['size_fit'], {'fit': 'SIZE_ONLY', 'original_size': [477, 738], 'fitted_size': [W, H]})
 
+    def test_stitch_crop_refuses_unc_and_cross_project_paths(self):
+        wo = agent(self.proj, 'workorder.prepare', operation='PANEL_REPAIR', page='PAGE_001', region='P1', note='Confinement check')
+        wid = wo['order']['id']
+        self._authorize_and_start(wid)
+        agent(self.proj, 'workorder.prepare_crop', id=wid)
+        # UNC / network path refused
+        with self.assertRaisesRegex(AssertionError, 'PATH_REFUSED'):
+            agent(self.proj, 'workorder.stitch_crop', id=wid, generated=r'\\server\share\evil.png')
+        # Sibling comic project path refused (PATH_IN_ANOTHER_PROJECT)
+        other = self.tmp / 'OtherComic'
+        cli('init', '--demo', '--project', other)
+        other_art = next((other / 'assets').rglob('*.png'))
+        with self.assertRaisesRegex(AssertionError, 'PATH_IN_ANOTHER_PROJECT'):
+            agent(self.proj, 'workorder.stitch_crop', id=wid, generated=str(other_art))
+
 
 if __name__ == '__main__':
     unittest.main()

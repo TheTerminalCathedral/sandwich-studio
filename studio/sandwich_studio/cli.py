@@ -82,7 +82,7 @@ def main(argv):
         if '--from-launcher' in argv:  # scripts/studio.ps1: words arrive exactly, and nobody else names the start folder
             try: given = json.loads(__import__('base64').b64decode(os.environ.get('SANDWICH_AGENT_ARGS', '')).decode('utf-8')); argv = ['agent', '--started-in', os.environ['SANDWICH_AGENT_STARTED'], *[str(x) for x in given]] if argv == ['agent', '--from-launcher'] and isinstance(given, list) else ['agent']
             except (ValueError, KeyError): argv = ['agent']
-        if sum(x.startswith('--s') and x != '--since' for x in argv) != 1: argv = ['agent']  # nobody else names the start folder
+        if sum(x.startswith('--s') and not x.startswith('--since') for x in argv) != 1: argv = ['agent']  # nobody else names the start folder
         for word in ('--project', '--connection'):
             if word in argv[:-1]: k = argv.index(word); v = argv[k:k + 2]; del argv[k:k + 2]; argv[1:1] = v
         try: a = ap.parse_args(argv)

@@ -490,6 +490,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({'woke': False, 'reason': 'STUDIO_CLOSING', 'enabled': decision_wake_enabled(), 'note': 'Studio is closing.'})
             if not decision_wake_enabled():
                 return self.json({'woke': False, 'reason': 'SUBSCRIPTION_DISABLED', 'enabled': False, 'note': 'Decision wakeup is OFF in Studio. Use decision.news when the HUMAN returns.'})
+            seq = WAKE_SEQ[0]
             d_ids, b_ids, mx = _check_new()
             if d_ids or b_ids:
                 return self.json({'woke': True, 'reason': 'DECISION_RECORDED', 'enabled': True, 'decision_ids': d_ids, 'batch_ids': b_ids, 'next': f'{mx:.6f}',
@@ -498,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
             if rem <= 0:
                 return self.json({'woke': False, 'reason': 'TIMEOUT', 'enabled': True, 'next': since, 'note': 'No new decision before timeout.'})
             with WAKE_COND:
-                if CLOSING.is_set() or not decision_wake_enabled(): continue
+                if CLOSING.is_set() or not decision_wake_enabled() or WAKE_SEQ[0] != seq: continue
                 WAKE_COND.wait(timeout=min(rem, 15.0))
 
     def log_message(self, *a): pass
