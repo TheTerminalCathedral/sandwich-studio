@@ -99,5 +99,35 @@ class Inbox(unittest.TestCase):
         n = agent(self.proj, 'pages.numbering'); self.assertEqual(len(n['epochs']), 1); self.assertEqual({c['page']: c['to'] for c in n['epochs'][0]['changes']}, {'PAGE_001': 2, 'PAGE_002': 1})
         self.assertEqual(n['epochs'][0]['decided']['decision_request'], out['request']['id'])
 
+    def test_validated_work_order_result_queues_inbox_review_automatically(self):
+        """Issue #81: validating a work order result automatically queues one pending WORK_ORDER_ACCEPT request in the Inbox."""
+        st = self.studio()
+        wid = self.order('PAGE_001')
+        auth = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=wid)
+        c, _ = st.nav('/human/decision', {**self.item(auth), 'answer': 'CONFIRM'}); self.assertEqual(c, 200)
+        agent(self.proj, 'workorder.start', id=wid)
+        n = self.proj / 'cache' / 'agent-results' / wid / 'NOTES.md'; n.parent.mkdir(parents=True, exist_ok=True)
+        n.write_text('# Notes\n\nSYNTHETIC.\n', encoding='utf-8')
+        agent(self.proj, 'workorder.submit', id=wid, result=str(n))
+        val = agent(self.proj, 'workorder.validate', id=wid)
+        self.assertEqual(val['state'], 'VALIDATED')
+        self.assertIn('decision_request', val, 'validate returns the auto-queued Inbox request')
+        rid = val['decision_request']['id']
+        self.assertEqual(val['decision_request']['link'], '#decision=' + rid)
+        # Work order stays VALIDATED — queuing never accepts
+        self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['state'], 'VALIDATED')
+        inbox = [x for x in st.http.get('/api/decisions')[1] if x['request']['kind'] == 'WORK_ORDER_ACCEPT' and x['request']['facts']['id'] == wid]
+        self.assertEqual(len(inbox), 1, 'exactly one pending result review in Inbox')
+        self.assertEqual((inbox[0]['request']['id'], inbox[0]['state']), (rid, 'OPEN'))
+        # Re-requesting reuses the same pending review (no duplicate)
+        again = self.ask(st, 'WORK_ORDER_ACCEPT', id=wid)
+        self.assertEqual(again['id'], rid)
+        # Individual confirmation is still enforced (batch confirm refuses WORK_ORDER_ACCEPT)
+        c, err = st.nav('/human/decisions', {'answer': 'CONFIRM', 'items': [self.item(again)]})
+        self.assertEqual(c, 409); self.assertIn('BATCH_ITEM_ON_ITS_OWN', err['error'])
+        # Confirming in Inbox accepts the work order
+        c, done = st.nav('/human/decision', {**self.item(again), 'answer': 'CONFIRM'}); self.assertEqual(c, 200, done)
+        self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['state'], 'ACCEPTED')
+
 
 if __name__ == '__main__': unittest.main()

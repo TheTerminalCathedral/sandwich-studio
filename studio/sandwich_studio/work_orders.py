@@ -436,7 +436,17 @@ class Orders:
         r = d / 'result'; problems = self.result_drift(wid)
         if not problems: problems = check_result(o, r, self.w)
         if problems: return self._transition(wid, {'RESULT_READY'}, 'REJECTED', actor, reason='VALIDATION_FAILED', problems=problems[:20])
-        return self._transition(wid, {'RESULT_READY'}, 'VALIDATED', actor, checks=['result files match RESULT.json', 'operation-specific checks passed'])
+        ev = self._transition(wid, {'RESULT_READY'}, 'VALIDATED', actor, checks=['result files match RESULT.json', 'operation-specific checks passed'])
+        out = dict(ev)
+        try:
+            from . import approvals, decisions
+            req = decisions.Decisions(self.w, approvals.Approvals(self.w)).create(
+                'WORK_ORDER_ACCEPT', {'id': wid}, requested_by=actor,
+                note=f'Validated result for {o["operation"]} ({wid}) is ready for your review.')
+            out['decision_request'] = {'id': req['request']['id'], 'state': req['state'], 'link': '#decision=' + req['request']['id']}
+        except Exception as ex:
+            out['inbox_queue_skipped'] = str(ex)[:200]
+        return out
 
     def result_drift(self, wid):
         """Problems if the result folder is not exactly the submitted bytes (RESULT.json + the submission event)."""
