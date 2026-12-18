@@ -164,7 +164,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `editor.restart` | Restart the lettering editor this Studio started. | page* |
 | `extension.create` | Record new dialogue lines for a page after its script (DIALOGUE_EXTENSION/v1), authorized by a document whose CURRENT version the HUMAN appointed and that names the page and quotes each line. The script is never rewritten; no page appoints the record. | page*, file*, authorization* |
 | `lettering.apply_compact` | Apply exactly the previewed compact proposal. | page*, state_hash*, revision*, balloon*, proposal_hash* |
-| `lettering.balloon_style` | NORMAL, JAGGED or WHISPER. | page*, state_hash*, revision*, balloon*, style* |
+| `lettering.balloon_style` | NORMAL, JAGGED, WHISPER or CAPTION. | page*, state_hash*, revision*, balloon*, style* |
 | `lettering.body_scale` | Set the body size (90-120 %). | page*, state_hash*, revision*, balloon*, percent* |
 | `lettering.connect` | Allow a balloon to join the balloon its tail tip is in. | page*, state_hash*, revision*, balloon* |
 | `lettering.disconnect` | Disconnect a balloon. | page*, state_hash*, revision*, balloon* |
@@ -193,6 +193,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `lettering.apply_reflow` | Use one of the line breaks of lettering.reflow_options (option: its number, from 1). | page*, state_hash*, revision*, balloon*, option* |
 | `borders.apply` | Put the accepted borders of a PANEL_BORDER work order (all its accepted panels, or the named ones) into the page border layer: a new draft revision that can be undone. Only their masked pixels are used. | page*, state_hash*, revision*, work_order*, panels |
 | `lettering.panel_scale` | Show one panel art at 25 to 100 percent of its largest unclipped fit, centred in its slot (in the border layer; the artwork is not changed); without percent: as drawn again. It clears a border drawn on that panel. | page*, state_hash*, revision*, panel*, percent |
+| `workorder.draft_revision_notes` | Draft revision notes (what to preserve and what to change) for a VALIDATED work order result (issue #83). Never decides or changes work order state. | id*, preserve, change |
 
 **IMPORT_SOURCE**
 
@@ -223,7 +224,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region, repair_source, panels, border_style, intensity, size_fit, purpose, subject, from_images |
+| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). Pass predecessor=<WO id> to link a replacement to its predecessor. See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region, repair_source, panels, border_style, intensity, size_fit, purpose, subject, from_images, predecessor |
 | `workorder.start` | Start a HUMAN-authorized work order. | id* |
 | `workorder.submit` | Submit the result file or folder (write it to cache/agent-results/<id>/ in the project first). | id*, result* |
 | `workorder.validate` | Let the product check the submitted result. | id* |
@@ -234,6 +235,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
 | `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, proposal, entity, sha256, role, ruling, reason, note |
+| `decision.withdraw` | Withdraw an unanswered agent-filed Inbox request (optionally linked to its replacement). Never decides, rejects, or launches anything. | id*, reason, superseded_by |
 | `pages.insert` | Propose inserting a new book page at a number: the pages from it on move one on, and an id is reserved for the new page. Files decision PAGE_NUMBERING; only the HUMAN confirms it. numbered_documents: appointed page maps or direction packs (comma-separated) already written for the new numbering. | at*, reason*, numbered_documents, note |
 | `pages.renumber` | Propose other book numbers for pages (PAGE_004=5,PAGE_005=4). Files decision PAGE_NUMBERING; only the HUMAN confirms it. Pages keep their ids. | numbers*, reason*, numbered_documents, note |
 
@@ -289,7 +291,8 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Work orders | region proposals for a page (`PAGE_REGION_PROPOSAL`): the regions the HUMAN accepted go into the lettering as a new draft revision | `workorder.prepare operation=PAGE_REGION_PROPOSAL`, `regions.apply` | agent applies after the HUMAN accepted |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
 | Work orders | Mark reviewed, Authorize, Accept, Reject | `decision.request` | HUMAN decides; agent asks |
-| Inbox | look | `decision.list`, `decision.show`, `decision.kinds` | both |
+| Inbox | look, withdraw own unanswered request | `decision.list`, `decision.show`, `decision.kinds`, `decision.withdraw` | both (agent withdraws only its own unanswered requests) |
+| Work orders | draft revision notes for a validated result | `workorder.draft_revision_notes` | agent drafts; HUMAN decides in Inbox |
 | Inbox | what was decided since the agent last looked: when the HUMAN comes back to the conversation, call it first and check each answer with `decision.show` | `decision.news since=<next>` | agent reads |
 | Inbox | answer, dismiss, the window on the desktop | - | HUMAN only |
 | Inbox | Confirm selected, Decline selected: several with one window, each checked and recorded on its own | - | HUMAN only |
