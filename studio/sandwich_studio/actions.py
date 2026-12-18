@@ -967,7 +967,7 @@ def _dl(c): return [{'id': d['request']['id'], 'kind': d['request']['kind'], 'st
 def _ds(c, id): return dec(c).show(id)
 
 
-@op('decision.withdraw', REQUEST, 'Withdraw an unanswered agent-filed Inbox request (optionally linked to its replacement). Never decides, rejects, or launches anything.', ['Inbox: withdraw'], id='text*', reason='text', superseded_by='text')
+@op('decision.retract', REQUEST, 'Retract an unanswered agent-filed Inbox request (optionally linked to its replacement). Never decides, rejects, or launches anything.', ['Inbox: retract'], id='text*', reason='text', superseded_by='text')
 def _dw(c, id, reason=None, superseded_by=None): return dec(c).withdraw(id, 'AGENT', reason=reason, superseded_by=superseded_by)
 
 

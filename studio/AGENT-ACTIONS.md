@@ -235,7 +235,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
 | `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, proposal, entity, sha256, role, ruling, reason, note |
-| `decision.withdraw` | Withdraw an unanswered agent-filed Inbox request (optionally linked to its replacement). Never decides, rejects, or launches anything. | id*, reason, superseded_by |
+| `decision.retract` | Retract an unanswered agent-filed Inbox request (optionally linked to its replacement). Never decides, rejects, or launches anything. | id*, reason, superseded_by |
 | `pages.insert` | Propose inserting a new book page at a number: the pages from it on move one on, and an id is reserved for the new page. Files decision PAGE_NUMBERING; only the HUMAN confirms it. numbered_documents: appointed page maps or direction packs (comma-separated) already written for the new numbering. | at*, reason*, numbered_documents, note |
 | `pages.renumber` | Propose other book numbers for pages (PAGE_004=5,PAGE_005=4). Files decision PAGE_NUMBERING; only the HUMAN confirms it. Pages keep their ids. | numbers*, reason*, numbered_documents, note |
 
@@ -291,7 +291,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | Work orders | region proposals for a page (`PAGE_REGION_PROPOSAL`): the regions the HUMAN accepted go into the lettering as a new draft revision | `workorder.prepare operation=PAGE_REGION_PROPOSAL`, `regions.apply` | agent applies after the HUMAN accepted |
 | Work orders | look, Show result, COPY CODEX TASK | `workorder.list`, `workorder.show`, `workorder.read_result`, `workorder.task` | both |
 | Work orders | Mark reviewed, Authorize, Accept, Reject | `decision.request` | HUMAN decides; agent asks |
-| Inbox | look, withdraw own unanswered request | `decision.list`, `decision.show`, `decision.kinds`, `decision.withdraw` | both (agent withdraws only its own unanswered requests) |
+| Inbox | look, retract own unanswered request | `decision.list`, `decision.show`, `decision.kinds`, `decision.retract` | both (agent retracts only its own unanswered requests) |
 | Work orders | draft revision notes for a validated result | `workorder.draft_revision_notes` | agent drafts; HUMAN decides in Inbox |
 | Inbox | what was decided since the agent last looked: when the HUMAN comes back to the conversation, call it first and check each answer with `decision.show` | `decision.news since=<next>` | agent reads |
 | Inbox | answer, dismiss, the window on the desktop | - | HUMAN only |
