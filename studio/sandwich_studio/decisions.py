@@ -48,7 +48,10 @@ def confirmed(root, rid, kind, facts):
         r = ws.read_json(d / 'REQUEST.json'); pid = ws.read_json(Path(root) / 'sandwich-project.json').get('project_id')
         if not (r.get('kind') == kind and r.get('project_id') == pid and ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r.get('request_sha256') and all(r['facts'].get(k) == v for k, v in facts.items())): return False
         if (d / 'OUTCOME.json').is_file(): o = ws.read_json(d / 'OUTCOME.json'); return o.get('request_sha256') == r['request_sha256'] and o.get('answer') == 'CONFIRMED'
-        return (d / 'INTENT.json').is_file() and ws.read_json(d / 'INTENT.json').get('request_sha256') == r['request_sha256']
+        if (d / 'INTENT.json').is_file():
+            it = ws.read_json(d / 'INTENT.json')
+            return it.get('request_sha256') == r['request_sha256'] and it.get('answer', 'CONFIRM') == 'CONFIRM'
+        return False
     except (OSError, ValueError, KeyError, TypeError, AttributeError): return False
 
 
@@ -178,7 +181,7 @@ class Decisions:
         need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); result = None
         if ans in ('CONFIRM', 'REQUEST_CHANGES'):
             need(seen(r, body), 'LOOK_AT_IT_FIRST'); intent = self.w.within(self.dir(rid) / 'INTENT.json', 'decision intent')
-            try: ap.atomic(intent, ws.canonical({'request_sha256': r['request_sha256'], 'at': time.time()}))
+            try: ap.atomic(intent, ws.canonical({'request_sha256': r['request_sha256'], 'answer': ans, 'at': time.time()}))
             except OSError as ex: raise ap.NotRecorded('DECISION_NOT_RECORDED: no decision was recorded. ' + problems.explain(ex)) from None
             try:
                 if ans == 'REQUEST_CHANGES':
@@ -213,7 +216,7 @@ class Decisions:
             need(r.get('requested_by') not in human_actors, 'WITHDRAW_ONLY_OWN_REQUEST: an agent may withdraw only its own unanswered requests')
         need(reason is None or (isinstance(reason, str) and len(reason) <= 200 and reason.isprintable()), 'REASON_INVALID: one line, up to 200 characters')
         if superseded_by is not None:
-            need(isinstance(superseded_by, str) and (ID.match(superseded_by) is not None or wo_mod.WO_ID.match(superseded_by) is not None), 'SUPERSEDED_BY_INVALID: give a request id or work order id')
+            need(isinstance(superseded_by, str) and superseded_by != rid and (ID.match(superseded_by) is not None or wo_mod.WO_ID.match(superseded_by) is not None), 'SUPERSEDED_BY_INVALID: give another request id or work order id')
             if ID.match(superseded_by): self.dir(superseded_by)
             else: wo_mod.Orders(self.w).order(superseded_by)
         o = {'schema': 'SANDWICH_DECISION_OUTCOME/v1', 'request_sha256': r['request_sha256'], 'answer': 'WITHDRAWN', 'decided_by': actor,

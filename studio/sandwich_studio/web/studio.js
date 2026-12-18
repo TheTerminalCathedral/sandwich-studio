@@ -1361,7 +1361,7 @@ async function decisionCard(d, focused, picks) {
     if (!imgs.length) shown = true; }
   const yes = el('button', {class: 'primary decision-yes', disabled: ''}, r.kind === 'PAGE_SELECT' ? 'Approve' : r.kind === 'WORK_ORDER_ACCEPT' ? 'Accept result' : 'Confirm');
   const reqChanges = r.kind === 'WORK_ORDER_ACCEPT' ? el('button', {class: 'decision-changes', disabled: ''}, 'Request changes') : null;
-  const no = el('button', {class: 'decision-no'}, r.kind === 'WORK_ORDER_ACCEPT' ? 'Reject result' : 'Decline');
+  const no = el('button', {class: 'decision-no'}, 'Decline');
   const lookBtn = r.kind === 'PAGE_SELECT' ? el('button', {class: 'decision-look', onclick: () => look(f.page)}, 'Look closely') : '';
   const isReady = () => shown && !broken && (!looked || looked.checked);
   function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); if (reqChanges) reqChanges.disabled = !isReady(); hint.hidden = isReady();

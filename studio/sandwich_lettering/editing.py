@@ -97,6 +97,7 @@ def batch(s, q, x):
                                ('SET_TEXT_STYLE', 'text_style', lambda v: {'style': v, 'start': 0, 'end': len(b['text'])}), ('SET_BALLOON_STYLE', 'balloon_style', lambda v: {'style': v})):
             if key not in ch: continue
             if op == 'SET_BALLOON_STYLE' and ch[key] != 'JAGGED': b.pop('compact_envelope', None)
+            if op == 'SET_BALLOON_STYLE' and ch[key] == 'CAPTION': b.pop('compact_layout', None)
             x.mutate(s, {'operation': op, 'balloon_id': bid, 'dialogue_hash': h, **extra(ch[key])}, 'HUMAN_UI'); r[key] = ch[key]  # the engine's own checks; who asked is recorded by the caller
         for comp in ch.get('lock', []): b['locks'][comp] = True; r.setdefault('locked', []).append(comp)
     return {'operation': 'BATCH_EDIT', 'balloons': ids, 'changes': ch, 'per_balloon': report}

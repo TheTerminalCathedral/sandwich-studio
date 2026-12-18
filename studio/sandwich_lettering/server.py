@@ -232,6 +232,7 @@ def bounded_command(q, origin='AGENT'):
             if not allowed: raise ValueError('HUMAN_EXPRESSIVE_STYLE_AUTHORITY_REQUIRED' if op in EXPRESSIVE else 'HUMAN_BUBBLE_LAYER_CONNECTION_AUTHORITY_REQUIRED')
             if op in EXPRESSIVE:
                 if op == 'SET_BALLOON_STYLE' and q.get('style') != 'JAGGED': next(b for b in s['balloons'] if b['id'] == q['balloon_id']).pop('compact_envelope', None)
+                if op == 'SET_BALLOON_STYLE' and q.get('style') == 'CAPTION': next(b for b in s['balloons'] if b['id'] == q['balloon_id']).pop('compact_layout', None)
                 provenance = e.xp.mutate(s, q, 'HUMAN_UI')  # the engine's own gate; who really asked is recorded below
             else:
                 provenance = e.bubble_features.mutate(s, q, scene_for(s), e, 'HUMAN_UI')
