@@ -911,6 +911,14 @@ def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=
 def _wdrn(c, id, preserve=None, change=None): return orders(c).draft_revision_notes(id, preserve=preserve, change=change, actor='AGENT_ACTION')
 
 
+@op('workorder.prepare_crop', EDIT, 'Prepare a model-friendly aspect-ratio crop (PANEL_REPAIR) or neutral-grey padded canvas (PAGE_REWORK) under cache/agent-crops/<id>/ so fixed-aspect image generators never distort artwork.', ['Work orders: crop/pad helper'], id='text*', aspect='text')
+def _wpcrop(c, id, aspect=None): return orders(c).prepare_crop(id, aspect=aspect)
+
+
+@op('workorder.stitch_crop', EDIT, 'Verify aspect ratio of a generated crop/padded image, resample with Lanczos, and stitch/unpad back to exact bound page pixel dimensions in cache/agent-results/<id>/.', ['Work orders: crop/pad helper'], id='text*', generated='text*', output='text')
+def _wscrop(c, id, generated, output=None): return orders(c).stitch_crop(id, generated, output=output)
+
+
 @op('workorder.start', RUN, 'Start a HUMAN-authorized work order.', id='text*')
 def _wst(c, id): return orders(c).start(id, actor='AGENT_ACTION')
 
