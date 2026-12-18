@@ -336,5 +336,9 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | command line | start, submit, validate a work order | `workorder.start`, `workorder.submit`, `workorder.validate` | agent |
 | command line | upgrade | `upgrade.preflight`, upgrade.verify; the rest: `UPGRADE.md` | HUMAN says yes |
 | engine | balloon style, text size, font, project language, journal | `lettering.balloon_style`, `lettering.font_size`, `lettering.font_family`, `project.set_language`, `agent.journal` | agent (no button yet) |
+| Pages | Edit dialogue on an existing page (`DIALOGUE_REVISION/v1`) | `page.propose_dialogue_revision`, `decision.request` kind=DIALOGUE_REVISION | HUMAN decides; agent proposes |
+| Pages | Combined Revision & Source Review; Propose script update from page wording | `page.combined_review`, `document.propose_from_page` | read-only / candidate only; each authority decided separately |
+| Pages | Parse appointed scene script for new-page lettering | `page.parse_script`, `page.add` | both |
+| Pages | Compare alternate drafts and promote to book slot | `page.alternates`, `pages.propose_alternate_swap` | HUMAN confirms PAGE_NUMBERING; agent proposes |
 
 The HUMAN-only rows are not gaps: no operation exists for them on purpose (`SECURITY.md`).

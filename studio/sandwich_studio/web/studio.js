@@ -452,6 +452,12 @@ async function decisions(id, pg) {
     } catch (e) { tell(altWrap, e, 'Alternates unavailable: '); }
   };
   box.append(more('Compare alternate drafts', el('button', {class: 'ghost', onclick: loadAlts}, 'Compare alternates side-by-side'), altWrap));
+  const dlgOps = el('textarea', {rows: 3, style: 'width:100%', placeholder: '[{"op":"replace","entry_id":"...","text":"..."}]', 'aria-label': 'Dialogue revision operations JSON'});
+  const dlgMsg = el('div', {role: 'status', class: 'small'});
+  box.append(more('Edit dialogue', el('p', {class: 'muted small'}, 'Preview or apply page-scoped dialogue revisions (add, replace, remove) as a new draft without rewriting the appointed script.'), dlgOps,
+    el('div', {class: 'row'},
+      el('button', {class: 'ghost', onclick: async () => { try { const r = await post('/human/dialogue-revision-preview', {page: id, ops: JSON.parse(dlgOps.value)}); dlgMsg.className = 'ok small'; dlgMsg.textContent = `Preview valid=${r.valid}: +${r.diff.added.length} ~${r.diff.replaced.length} -${r.diff.removed.length}`; } catch (e) { tell(dlgMsg, e, 'Preview failed: '); } }}, 'Preview dialogue revision'),
+      el('button', {class: 'primary', onclick: async () => { try { const r = await post('/human/dialogue-revision-apply', {page: id, ops: JSON.parse(dlgOps.value)}); dlgMsg.className = 'ok small'; dlgMsg.textContent = `Applied draft revision ${r.new_revision}.`; await page(id); } catch (e) { tell(dlgMsg, e, 'Apply failed: '); } }}, 'Apply dialogue revision')), dlgMsg));
   $('#page-decisions').append(box);
   // details: exact versions, identities and the decision history
   const cur = d.versions.filter(v => head && v.identity.state_hash === head.hash && v.editor_revision === head.revision).pop();
@@ -1155,7 +1161,8 @@ function sendTabStatus() {
   if (closed) return;
   post('/human/tab-status', {tab_id: TAB_ID, dirty: !!(viewDirty || viewTyped), view: viewNow || '', tasks: RUNNING.size}).catch(() => {});
 }
-setInterval(() => { if (!closed) { sendTabStatus(); if (document.visibilityState === 'visible') followChanges(); } }, 4000);
+setInterval(() => { if (!closed && document.visibilityState === 'visible') followChanges(); }, 4000);
+setInterval(() => { if (!closed) sendTabStatus(); }, 4000);
 document.addEventListener('input', () => { if (viewDirty || viewTyped) sendTabStatus(); }, true);
 
 
