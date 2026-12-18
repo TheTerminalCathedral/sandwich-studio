@@ -25,7 +25,7 @@ from sandwich_lettering import safe_files
 from . import story as story_mod
 
 SCHEMA = 'SANDWICH_WORK_ORDER/v1'
-STATES = ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'REJECTED', 'ACCEPTED')
+STATES = ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'CHANGES_REQUESTED', 'REJECTED', 'ACCEPTED')
 OPERATIONS = {
     'PAGE_LETTERING_REVIEW_NOTES': {'needs_page': True, 'deliverable': 'NOTES.md: plain review notes on the page\'s latest saved preview (text only, no edits).'},
     'ARTWORK_CANDIDATE_FOR_PAGE': {'needs_page': True, 'deliverable': 'One PNG or JPEG artwork candidate for the page (a local file the HUMAN supplied or authorized). It is not placed on the page.'},
@@ -57,8 +57,8 @@ BOOK_PAGE_OPS = (FROM_DIRECTION, COMPOSITION)
 AUTHORIZE_PHRASE = 'AUTHORIZE THIS WORK ORDER'
 ACCEPT_PHRASE = 'ACCEPT THIS RESULT AS A CANDIDATE'
 AGENT = {'start': ('AUTHORIZED', 'EXECUTING'), 'submit': ('EXECUTING', 'RESULT_READY')}
-HUMAN = {'REVIEW': ({'PREPARED'}, 'REVIEWED'), 'AUTHORIZE': ({'REVIEWED'}, 'AUTHORIZED'), 'REJECT': ({'PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED'}, 'REJECTED'),
-         'ACCEPT': ({'VALIDATED'}, 'ACCEPTED')}
+HUMAN = {'REVIEW': ({'PREPARED'}, 'REVIEWED'), 'AUTHORIZE': ({'REVIEWED'}, 'AUTHORIZED'), 'REJECT': ({'PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED', 'CHANGES_REQUESTED'}, 'REJECTED'),
+         'REQUEST_CHANGES': ({'VALIDATED'}, 'CHANGES_REQUESTED'), 'ACCEPT': ({'VALIDATED'}, 'ACCEPTED')}
 MAX_RESULT_FILES, MAX_RESULT_BYTES = 200, 40 * 1024 * 1024
 WO_ID = re.compile(r'^WO-[0-9]{4}-[0-9A-F]{8}$')
 
@@ -148,12 +148,14 @@ class Orders:
 
     def show(self, wid):
         o = self.order(wid); st = self.state(wid)
-        if o['scope'].get('book_page') and st in ('ACCEPTED', 'REJECTED'): cur = {'current': None, 'closed': st, 'now': {}, 'bound': o['source']}  # closed: making the page from it changes its preparation
+        if o['scope'].get('book_page') and st in ('ACCEPTED', 'REJECTED', 'CHANGES_REQUESTED'): cur = {'current': None, 'closed': st, 'now': {}, 'bound': o['source']}  # closed: making the page from it changes its preparation
         else:
             try: cur = self.currentness(o)
             except (ValueError, OSError, KeyError, TypeError) as ex: cur = {'current': False, 'now': {}, 'problem': said(ex)[:200]}  # its page cannot be read: never current, and the other orders are not affected
+        draft = self.rec(wid) / 'REVISION_DRAFT.json'
         return {'order': o, 'state': st, 'events': self.events(wid), 'currentness': cur,
-                                     'result': json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8')) if (self.rec(wid) / 'RESULT.json').is_file() else None}
+                'result': json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8')) if (self.rec(wid) / 'RESULT.json').is_file() else None,
+                **({'revision_draft': json.loads(draft.read_text(encoding='utf-8'))} if draft.is_file() else {})}
 
     def list(self):
         if not self.base.is_dir(): return {'work_orders': [], 'phrases': {'authorize': AUTHORIZE_PHRASE, 'accept': ACCEPT_PHRASE}}
@@ -235,7 +237,7 @@ class Orders:
         p = self.w.studio.get('content_language')
         return {'language': language or p or 'en', 'from': 'TASK' if language else 'PROJECT' if p else 'DEFAULT', 'note': 'Write the result in this language. Quote dialogue exactly as it is; never translate or change existing content.'}
 
-    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None):
+    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None, predecessor=None):
         """dry: assemble and check the whole order exactly as it would be prepared, and write nothing (the preflight)."""
         need(operation in OPERATIONS, 'WORK_ORDER_OPERATION_UNKNOWN: ' + ', '.join(OPERATIONS)); spec = OPERATIONS[operation]
         need(bool(page) == spec['needs_page'], 'WORK_ORDER_PAGE_SCOPE_INVALID')
@@ -246,6 +248,9 @@ class Orders:
             need(book_page is None or type(book_page) is int, 'BOOK_PAGE_INVALID: a page number from 1'); prep = production.prepare(self.w, book_page); book_page = prep['book_page']  # none given: the next page
             need(not prep['blockers'], 'PAGE_NOT_PREPARED: ' + '; '.join(prep['blockers'])); need(operation != COMPOSITION or prep['page_map']['row']['panels'] <= 12, f"COMPOSITION_TOO_MANY_PANELS: the page map row has {prep['page_map']['row']['panels']} panels; a composition has at most 12"); need(not prep['page_in_project'], f"PAGE_ALREADY_IN_PROJECT: {prep['page']}; a rework of it is PAGE_REWORK")
         need(note is None or (isinstance(note, str) and len(note) <= 2000 and story_mod.text_ok(note, 2000, True)), 'WORK_ORDER_NOTE_INVALID')
+        if predecessor is not None:
+            need(isinstance(predecessor, str) and WO_ID.match(predecessor) is not None, 'PREDECESSOR_INVALID: give a work order id')
+            self.order(predecessor)
         need(not spec.get('needs_note') or (note and note.strip()), 'WORK_ORDER_NOTE_REQUIRED: say what is to be repaired or reworked (for example the panel and the problem)')
         cur = story_mod.Store(self.w.root).current() if (self.w.root / 'sources/story/proposals').is_dir() else None
         source = {} if operation == CREATIVE else {'story_version': cur['version_id'] if cur else None}; inputs = []
@@ -309,7 +314,7 @@ class Orders:
              'currentness': 'The bound page preparation (page map, page direction, previous page), the approved composition when one is bound, and story version must still be current when the work starts and when the HUMAN accepts the result.' if prep else 'The bound style authority (when one is appointed) and the reference sheets must still be what they were when it was prepared; it is bound to no story version and no page.' if operation == CREATIVE else 'The bound story version and page head must still be current when the work starts and when the HUMAN accepts the result.',
              'authorization': 'Starts PREPARED. Only the HUMAN, in the Studio browser, can review and authorize it. Preparing a work order (in the Studio or by an agent) does not authorize it.',
              'error_policy': 'On any error: stop, write nothing outside the allowed output, and report the error. Never retry with a wider scope. A failed validation rejects the result.',
-             'prepared_by': actor}
+             **({'predecessor': predecessor} if predecessor else {}), 'prepared_by': actor}
         o['order_sha256'] = digest(o)
         if dry: return {'order': o, 'dry_run': True}
         self.recs.mkdir(parents=True, exist_ok=True); rwork = self.recs / f'.incoming-{wid}'; (rwork / 'events').mkdir(parents=True)
@@ -468,6 +473,17 @@ class Orders:
         need(not self.result_drift(wid), 'RESULT_FILES_CHANGED_AFTER_SUBMISSION'); res = json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8'))
         need(rel in res['files'], 'RESULT_FILE_NOT_FOUND'); f = (self.dir(wid) / 'result' / rel); need(f.resolve().is_relative_to(self.dir(wid).resolve()), 'RESULT_PATH_ESCAPES'); return f
 
+    def draft_revision_notes(self, wid, preserve=None, change=None, actor='AGENT'):
+        """Draft revision notes for a validated work order result (issue #83). Never decides or changes work order state."""
+        self.order(wid); need(self.state(wid) == 'VALIDATED', 'WORK_ORDER_MUST_BE_VALIDATED')
+        for k, v in (('preserve', preserve), ('change', change)):
+            need(v is None or (isinstance(v, str) and len(v) <= 500 and v.isprintable()), f'REVISION_NOTE_INVALID: {k} must be one line, up to 500 characters')
+        need(bool((preserve or '').strip() or (change or '').strip()), 'REVISION_NOTE_EMPTY: give preserve or change text')
+        d = {'schema': 'SANDWICH_REVISION_DRAFT/v1', 'work_order': wid, 'preserve': (preserve or '').strip(), 'change': (change or '').strip(),
+             'drafted_by': actor, 'drafted_utc': time.time(), 'note': 'Draft revision notes only; not a HUMAN decision.'}
+        synced(self.rec(wid) / 'REVISION_DRAFT.json', json.dumps(d, indent=1, ensure_ascii=False).encode('utf-8'))
+        return d
+
     def human(self, body):
         """HUMAN browser channel (the server has already checked session token, Origin and same-origin fetch)."""
         op = body.get('operation')
@@ -495,7 +511,13 @@ class Orders:
         if sup is not None:
             need(op == 'REJECT' and isinstance(sup, str) and WO_ID.match(sup) is not None and sup != wid, 'SUPERSEDED_BY_INVALID: give another work order id')
             self.order(sup)
-        ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None, order_sha256=o['order_sha256'], **({'superseded_by': sup} if sup else {}))  # the exact order the HUMAN saw
+        extra = {}
+        if op == 'REQUEST_CHANGES':
+            for k in ('preserve', 'change'):
+                v = body.get(k)
+                need(v is None or (isinstance(v, str) and len(v) <= 500 and v.isprintable()), f'REVISION_NOTE_INVALID: {k} must be one line, up to 500 characters')
+                if v and v.strip(): extra[k] = v.strip()
+        ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None, order_sha256=o['order_sha256'], **({'superseded_by': sup} if sup else {}), **extra)  # the exact order the HUMAN saw
         return {'event': ev, 'show': self.show(wid)}
 
 

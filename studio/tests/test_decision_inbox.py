@@ -156,5 +156,44 @@ class Inbox(unittest.TestCase):
         self.assertEqual(ret['event']['state'], 'REJECTED')
         self.assertEqual(ret['event']['superseded_by'], w2)
 
+    def test_request_changes_from_result_review_preserves_result_and_links_predecessor(self):
+        """Issue #83: HUMAN requests changes directly from WORK_ORDER_ACCEPT review with preserve/change feedback; agent drafts notes without deciding; replacement links predecessor."""
+        st = self.studio()
+        wid = self.order('PAGE_001')
+        auth = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=wid)
+        c, _ = st.nav('/human/decision', {**self.item(auth), 'answer': 'CONFIRM'}); self.assertEqual(c, 200)
+        agent(self.proj, 'workorder.start', id=wid)
+        n = self.proj / 'cache' / 'agent-results' / wid / 'NOTES.md'; n.parent.mkdir(parents=True, exist_ok=True)
+        n.write_text('# Notes\n\nSYNTHETIC_RESULT.\n', encoding='utf-8')
+        agent(self.proj, 'workorder.submit', id=wid, result=str(n))
+        val = agent(self.proj, 'workorder.validate', id=wid)
+        rid = val['decision_request']['id']
+        # Agent drafts revision notes without deciding
+        draft = agent(self.proj, 'workorder.draft_revision_notes', id=wid, preserve='Keep panel 1 framing', change='Tighten panel 2 notes')
+        self.assertEqual(draft['preserve'], 'Keep panel 1 framing')
+        self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['state'], 'VALIDATED', 'drafting notes never decides')
+        self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['revision_draft']['change'], 'Tighten panel 2 notes')
+        # HUMAN confirms REQUEST_CHANGES in Inbox with explicit preserve/change feedback
+        req = agent(self.proj, 'decision.show', id=rid)['request']
+        c, res = st.nav('/human/decision', {'id': rid, 'request_sha256': req['request_sha256'], 'answer': 'REQUEST_CHANGES', 'looked': True, 'preserve': 'Keep panel 1 framing', 'change': 'Clarify panel 2 pacing'})
+        self.assertEqual(c, 200, res)
+        self.assertEqual(res['state'], 'CHANGES_REQUESTED')
+        self.assertIn('Request changes on work order ' + wid, st.asked())
+        self.assertIn('does not approve the result or authorize a follow-up work order', st.asked())
+        self.assertFalse(decisions.confirmed(self.proj, rid, 'WORK_ORDER_ACCEPT', {'id': wid}), 'requesting changes is never acceptance')
+        wo_after = agent(self.proj, 'workorder.show', id=wid)
+        self.assertEqual(wo_after['state'], 'CHANGES_REQUESTED')
+        self.assertEqual(wo_after['events'][-1]['preserve'], 'Keep panel 1 framing')
+        self.assertEqual(wo_after['events'][-1]['change'], 'Clarify panel 2 pacing')
+        # Submitted result stays intact in history for follow-up reuse
+        self.assertEqual((self.proj / 'work-orders' / wid / 'result' / 'NOTES.md').read_text(encoding='utf-8'), '# Notes\n\nSYNTHETIC_RESULT.\n')
+        # decision.news surfaces CHANGES_REQUESTED to the assistant
+        news = agent(self.proj, 'decision.news')['answers']
+        self.assertTrue(any(x['id'] == rid and x['answer'] == 'CHANGES_REQUESTED' for x in news))
+        # Replacement work order links back to predecessor and starts PREPARED (not authorized)
+        rep = agent(self.proj, 'workorder.prepare', operation='PAGE_LETTERING_REVIEW_NOTES', page='PAGE_001', note='Follow-up revision', predecessor=wid)
+        self.assertEqual(rep['order']['predecessor'], wid)
+        self.assertEqual(rep['state'], 'PREPARED')
+
 
 if __name__ == '__main__': unittest.main()

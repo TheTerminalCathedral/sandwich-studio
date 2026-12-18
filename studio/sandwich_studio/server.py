@@ -691,7 +691,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/human/decision':  # the HUMAN answers what an agent asked
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: r = decisions_mod.Decisions(W, A).check(body)
-                ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(r['facts']), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
+                if body['answer'] == 'REQUEST_CHANGES':
+                    ask_human(f'Request changes on work order {r["facts"]["id"]}', *decision_facts(r['facts']), *([f'Preserve: {body["preserve"]}'] if body.get('preserve') else []), *([f'Change: {body["change"]}'] if body.get('change') else []), 'This preserves the submitted result in history and records your feedback. It does not approve the result or authorize a follow-up work order.', f'Request: {r["id"]}')
+                else:
+                    ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(r['facts']), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
                 def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)
                 with EDITOR_LOCK, LOCK: return self.json(json.loads(json.dumps(decisions_mod.Decisions(W, A).answer(body, unlock_lettering), default=str)))
             if self.path == '/human/decisions':  # the HUMAN answers an exact selection of requests with one confirmation; each is answered and recorded on its own

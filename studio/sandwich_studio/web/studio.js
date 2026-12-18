@@ -1352,15 +1352,23 @@ async function decisionCard(d, focused, picks) {
     const imgs = Object.keys(f.result_files || {}).filter(n => /\.(png|jpe?g)$/i.test(n)), texts = Object.keys(f.result_files || {}).filter(n => !/\.(png|jpe?g)$/i.test(n)), src = n => `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`;
     if (imgs.length) kids.push(el('div', {class: 'thumbs'}, ...imgs.map(n => watch(el('img', {class: 'art', alt: n, style: 'max-height:320px', src: src(n)})))));
     kids.push(...texts.map(n => el('button', {class: 'ghost', onclick: async ev => { const x = await fetch(src(n)); ev.target.replaceWith(el('pre', {}, await x.text())); }}, 'Show ' + n)));
-    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)')); if (!imgs.length) shown = true; }
-  const yes = el('button', {class: 'primary decision-yes', disabled: ''}, r.kind === 'PAGE_SELECT' ? 'Approve' : 'Confirm'), no = el('button', {class: 'decision-no'}, 'Decline');
+    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)'));
+    if (r.kind === 'WORK_ORDER_ACCEPT') {
+      const pField = field('preserve', 'What to preserve (optional)'), cField = field('change', 'What to change (optional)');
+      if (w && w.revision_draft) { pField.value = w.revision_draft.preserve || ''; cField.value = w.revision_draft.change || ''; kids.push(el('p', {class: 'muted small'}, 'Draft revision notes from your assistant (not decided):')); }
+      kids.push(el('div', {class: 'row'}, pField, cField));
+    }
+    if (!imgs.length) shown = true; }
+  const yes = el('button', {class: 'primary decision-yes', disabled: ''}, r.kind === 'PAGE_SELECT' ? 'Approve' : r.kind === 'WORK_ORDER_ACCEPT' ? 'Accept result' : 'Confirm');
+  const reqChanges = r.kind === 'WORK_ORDER_ACCEPT' ? el('button', {class: 'decision-changes', disabled: ''}, 'Request changes') : null;
+  const no = el('button', {class: 'decision-no'}, r.kind === 'WORK_ORDER_ACCEPT' ? 'Reject result' : 'Decline');
   const lookBtn = r.kind === 'PAGE_SELECT' ? el('button', {class: 'decision-look', onclick: () => look(f.page)}, 'Look closely') : '';
   const isReady = () => shown && !broken && (!looked || looked.checked);
-  function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); hint.hidden = isReady();
+  function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); if (reqChanges) reqChanges.disabled = !isReady(); hint.hidden = isReady();
     if (pick) { pick.disabled = !isReady(); if (pick.disabled) pick.checked = false; const p = picks.get(r.id); if (p && p.ready) p.ready(); } }
   const body = () => ({id: r.id, request_sha256: r.request_sha256, ...(byPicture ? {shown: shown && !broken} : {looked: !!(looked && looked.checked)})});
-  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try { await human('/human/decision', {...body(), answer, ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : 'Declined.', 'ok'); msg.className = 'ok'; msg.textContent = 'Recorded. Updating the Inbox…'; await inbox(); project().catch(() => {}); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
-  yes.onclick = send('CONFIRM'); no.onclick = send('DECLINE');
+  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try { await human('/human/decision', {...body(), answer, ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : answer === 'REQUEST_CHANGES' ? 'Changes requested. Submitted result kept in history.' : 'Declined.', 'ok'); msg.className = 'ok'; msg.textContent = 'Recorded. Updating the Inbox…'; await inbox(); project().catch(() => {}); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
+  yes.onclick = send('CONFIRM'); if (reqChanges) reqChanges.onclick = send('REQUEST_CHANGES'); no.onclick = send('DECLINE');
   const card = el('article', {class: 'card dcard' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind, 'data-group': group},
     pick ? el('div', {class: 'dcard-pick'}, pick) : el('div', {class: 'dcard-pick'}),
     media ? el('div', {class: 'dcard-media'}, media) : '',
@@ -1368,7 +1376,7 @@ async function decisionCard(d, focused, picks) {
       el('h3', {}, title), impact ? el('p', {class: 'impact'}, impact) : '', r.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.note) : '', ...kids,
       d.on_its_own ? el('p', {class: 'muted small own'}, 'Answered on its own: ' + d.on_its_own) : '',
       looked ? el('label', {class: 'looked'}, looked, ' I have looked at exactly what I am deciding') : '', hint,
-      el('div', {class: 'row'}, ...(r.kind === 'PAGE_SELECT' && d.on_its_own ? [el('button', {class: 'primary decision-look', onclick: () => look(f.page)}, 'Look at it'), no] : [yes, no, lookBtn])), more('Details', el('div', {class: 'muted mono'}, `${r.id} · asked by ${r.requested_by}`)), msg));
+      el('div', {class: 'row'}, ...(r.kind === 'PAGE_SELECT' && d.on_its_own ? [el('button', {class: 'primary decision-look', onclick: () => look(f.page)}, 'Look at it'), no] : [yes, reqChanges, no, lookBtn].filter(Boolean))), more('Details', el('div', {class: 'muted mono'}, `${r.id} · asked by ${r.requested_by}`)), msg));
   if (pick) picks.set(r.id, {box: pick, card, item: () => body()});
   built = true; sync(); return card;
 }

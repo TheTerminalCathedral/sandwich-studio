@@ -160,25 +160,43 @@ class Decisions:
     # ---- the HUMAN answer (the server has already checked browser session, origin and the unlocked decision token) ----
     def check(self, body):
         """Refuse what cannot be answered before the HUMAN is asked in the window."""
-        s = self.show(body.get('id')); r = s['request']; need(body.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD'); ans = body.get('answer'); need(ans in ('CONFIRM', 'DECLINE'), 'DECISION_ANSWER_INVALID')
-        need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); need(ans == 'DECLINE' or seen(r, body), 'LOOK_AT_IT_FIRST'); need(body.get('reason') is None or (isinstance(body['reason'], str) and len(body['reason']) <= 200 and body['reason'].isprintable()), 'REASON_INVALID: one line, up to 200 characters'); return r
+        s = self.show(body.get('id')); r = s['request']; need(body.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD'); ans = body.get('answer')
+        allowed_ans = ('CONFIRM', 'DECLINE', 'REQUEST_CHANGES') if r['kind'] == 'WORK_ORDER_ACCEPT' else ('CONFIRM', 'DECLINE')
+        need(ans in allowed_ans, 'DECISION_ANSWER_INVALID')
+        need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); need(ans == 'DECLINE' or seen(r, body), 'LOOK_AT_IT_FIRST')
+        need(body.get('reason') is None or (isinstance(body['reason'], str) and len(body['reason']) <= 200 and body['reason'].isprintable()), 'REASON_INVALID: one line, up to 200 characters')
+        if ans == 'REQUEST_CHANGES':
+            for k in ('preserve', 'change'):
+                v = body.get(k); need(v is None or (isinstance(v, str) and len(v) <= 500 and v.isprintable()), f'REVISION_NOTE_INVALID: {k} must be one line, up to 500 characters')
+        return r
 
     def answer(self, body, unlock=None, via=None):
         """`via` is set by the Studio itself, never by the browser: {'batch': id} or {'direct': True}."""
-        rid = body.get('id'); s = self.show(rid); r, f = s['request'], s['request']['facts']; need(body.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD'); ans = body.get('answer'); need(ans in ('CONFIRM', 'DECLINE'), 'DECISION_ANSWER_INVALID')
+        rid = body.get('id'); s = self.show(rid); r, f = s['request'], s['request']['facts']; need(body.get('request_sha256') == r['request_sha256'], 'DECISION_RELOAD'); ans = body.get('answer')
+        allowed_ans = ('CONFIRM', 'DECLINE', 'REQUEST_CHANGES') if r['kind'] == 'WORK_ORDER_ACCEPT' else ('CONFIRM', 'DECLINE')
+        need(ans in allowed_ans, 'DECISION_ANSWER_INVALID')
         need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); result = None
-        if ans == 'CONFIRM':
+        if ans in ('CONFIRM', 'REQUEST_CHANGES'):
             need(seen(r, body), 'LOOK_AT_IT_FIRST'); intent = self.w.within(self.dir(rid) / 'INTENT.json', 'decision intent')
             try: ap.atomic(intent, ws.canonical({'request_sha256': r['request_sha256'], 'at': time.time()}))
             except OSError as ex: raise ap.NotRecorded('DECISION_NOT_RECORDED: no decision was recorded. ' + problems.explain(ex)) from None
-            try: result = self._carry_out(r['kind'], f, body, unlock, rid)
+            try:
+                if ans == 'REQUEST_CHANGES':
+                    O = wo_mod.Orders(self.w)
+                    result = O.human({'id': f['id'], 'order_sha256': f['order_sha256'], 'operation': 'REQUEST_CHANGES', 'preserve': body.get('preserve') or '', 'change': body.get('change') or '', 'reason': body.get('reason') or ''})['event']
+                else:
+                    result = self._carry_out(r['kind'], f, body, unlock, rid)
             except ValueError as ex:
                 if not hasattr(ex, 'decision_state') and self.took_effect(r['kind'], f): ex.decision_state = 'UNKNOWN'
                 if getattr(ex, 'decision_state', 'NOT_RECORDED') == 'NOT_RECORDED':  # refused by its own check, or not recorded: nothing was decided
                     with contextlib.suppress(OSError): intent.unlink()
                 raise
-        o = {'schema': 'SANDWICH_DECISION_OUTCOME/v1', 'request_sha256': r['request_sha256'], 'answer': 'CONFIRMED' if ans == 'CONFIRM' else 'DECLINED', 'decided_by': 'HUMAN_BROWSER_CHANNEL', 'attestation': ATTESTATION, 'requested_by': r['requested_by'],
-             'decided_utc': time.time(), 'result': result, **({'via': via} if via else {})}
+        ans_label = 'CONFIRMED' if ans == 'CONFIRM' else 'CHANGES_REQUESTED' if ans == 'REQUEST_CHANGES' else 'DECLINED'
+        o = {'schema': 'SANDWICH_DECISION_OUTCOME/v1', 'request_sha256': r['request_sha256'], 'answer': ans_label, 'decided_by': 'HUMAN_BROWSER_CHANNEL', 'attestation': ATTESTATION, 'requested_by': r['requested_by'],
+             'decided_utc': time.time(), 'result': result,
+             **({'preserve': (body.get('preserve') or '').strip()} if ans == 'REQUEST_CHANGES' and (body.get('preserve') or '').strip() else {}),
+             **({'change': (body.get('change') or '').strip()} if ans == 'REQUEST_CHANGES' and (body.get('change') or '').strip() else {}),
+             **({'via': via} if via else {})}
         try: ap.atomic(self.w.within(self.dir(rid) / 'OUTCOME.json', 'decision outcome'), ws.canonical(json.loads(json.dumps(o, default=str))))
         except (OSError, ValueError) as ex:
             if ans == 'DECLINE': raise ap.NotRecorded('DECISION_NOT_RECORDED: your answer was not recorded and nothing was decided. ' + problems.explain(ex)) from None
@@ -330,7 +348,7 @@ class Decisions:
             if k == 'REFERENCE_RULING':
                 from . import library
                 return library.file_base(self.w, f['entity'], f['sha256'], f['role']) != f['base_ruling']
-            if k.startswith('WORK_ORDER_'): return wo_mod.Orders(self.w).show(f['id'])['state'] in {'WORK_ORDER_AUTHORIZE': ('AUTHORIZED', 'EXECUTING'), 'WORK_ORDER_ACCEPT': ('ACCEPTED',), 'WORK_ORDER_REJECT': ('REJECTED',)}[k]
+            if k.startswith('WORK_ORDER_'): return wo_mod.Orders(self.w).show(f['id'])['state'] in {'WORK_ORDER_AUTHORIZE': ('AUTHORIZED', 'EXECUTING'), 'WORK_ORDER_ACCEPT': ('ACCEPTED', 'CHANGES_REQUESTED'), 'WORK_ORDER_REJECT': ('REJECTED',)}[k]
         except (OSError, ValueError, KeyError, TypeError): return True
         return False
 
