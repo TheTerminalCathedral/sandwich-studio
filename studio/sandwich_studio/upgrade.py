@@ -578,6 +578,108 @@ def status(home):
     return {'active': a['active'], 'previous': a.get('previous'), 'active_verified': i['verified'] and i['identity'] == a['active']['identity'], 'problems': i['problems']}
 
 
+def discover_sessions(home):
+    """Find running Sandwich Studios and lettering editors across recognized comics in home (reads only)."""
+    home = Path(home).resolve()
+    need(home.is_dir(), 'HOME_NOT_FOUND')
+    sessions, blockers = [], []
+    for child in sorted(home.iterdir(), key=lambda p: p.name.lower()):
+        if not child.is_dir() or is_link(child): continue
+        cfg_path = child / 'sandwich-project.json'
+        if not cfg_path.is_file() or is_link(cfg_path): continue
+        try: cfg = json.loads(cfg_path.read_text(encoding='utf-8'))
+        except (OSError, ValueError): continue
+        pid = cfg.get('project_id')
+        if not isinstance(pid, str) or not pid: continue
+        display = pid
+        try: display = json.loads((child / 'STUDIO_PROJECT.json').read_text(encoding='utf-8')).get('display_name') or pid
+        except (OSError, ValueError): pass
+        w = writers(child)
+        ch_path = child / 'cache' / 'AGENT_CHANNEL.json'
+        live = None
+        if ch_path.is_file() and not is_link(ch_path):
+            try:
+                ch = json.loads(ch_path.read_text(encoding='utf-8'))
+                port, token = int(ch['port']), str(ch['token'])
+                c = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+                try:
+                    c.request('GET', '/api/status', headers={'Host': f'127.0.0.1:{port}'})
+                    r = c.getresponse(); raw = r.read()
+                finally: c.close()
+                if r.status == 200:
+                    st = json.loads(raw)
+                    if st.get('project_id') == pid:
+                        reasons = []
+                        if st.get('dirty_tab'): reasons.append('unsaved edits in browser tab' + (f" ({', '.join(st['dirty_views'])})" if st.get('dirty_views') else ''))
+                        if int(st.get('active_tasks') or 0) > 0: reasons.append(f"{st['active_tasks']} active task(s)")
+                        if st.get('closing'): reasons.append('already closing')
+                        live = {
+                            'project': str(child), 'folder': child.name, 'project_id': pid, 'display_name': st.get('display_name') or display,
+                            'port': port, 'token': token, 'editor_open': bool(st.get('editor_open')), 'editor_page': st.get('editor_page'),
+                            'dirty_tab': bool(st.get('dirty_tab')), 'dirty_views': st.get('dirty_views') or [],
+                            'active_tasks': int(st.get('active_tasks') or 0), 'eligible': not reasons, 'refuse_reasons': reasons,
+                        }
+            except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+                pass
+        if live:
+            sessions.append(live)
+        elif w:
+            blockers.append({'project': str(child), 'folder': child.name, 'project_id': pid, 'display_name': display, 'reasons': w})
+    return {'home': str(home), 'sessions': sessions, 'standalone_blockers': blockers}
+
+
+def close_studios(home, ask=None):
+    """Close eligible running Sandwich Studios in home gracefully after one explicit HUMAN desktop confirmation.
+    Never switches versions, never force-kills processes, never clears writer locks, and refuses dirty or busy sessions."""
+    from sandwich_lettering import native
+    found = discover_sessions(home)
+    sessions, blockers = found['sessions'], found['standalone_blockers']
+    eligible = [s for s in sessions if s['eligible']]
+    refused = [{k: v for k, v in s.items() if k != 'token'} | {'reason': '; '.join(s['refuse_reasons'])} for s in sessions if not s['eligible']]
+    for b in blockers:
+        refused.append({'project': b['project'], 'folder': b['folder'], 'project_id': b['project_id'], 'display_name': b['display_name'], 'reason': '; '.join(b['reasons'])})
+    if not sessions and not blockers:
+        return {'home': found['home'], 'confirmed': False, 'closed': [], 'refused': [], 'still_blocking': [], 'note': 'No running Sandwich Studio sessions found in this home.'}
+    lines = ['Close these Sandwich Studio sessions for upgrade?', 'This only closes the listed Studios; it does not switch versions.', '']
+    for s in eligible:
+        ed = f" (lettering editor open on {s['editor_page']})" if s['editor_open'] else ''
+        lines.append(f"Will close: {native.plain(s['display_name'], 120)} ({s['project_id']}) on port {s['port']}{ed}")
+    for r in refused:
+        lines.append(f"Will NOT close (needs attention): {native.plain(r['display_name'], 120)} ({r['project_id']}) — {native.plain(r['reason'], 200)}")
+    lines += ['', f"Home: {native.plain(found['home'], 240)}"]
+    closed = []
+    confirmed = False
+    if eligible:
+        (ask or native.confirm)(lines)
+        confirmed = True
+        for s in eligible:
+            pub = {k: v for k, v in s.items() if k != 'token'}
+            try:
+                c = http.client.HTTPConnection('127.0.0.1', s['port'], timeout=6)
+                try:
+                    c.request('POST', '/agent/upgrade-close', b'{}', {'Host': f"127.0.0.1:{s['port']}", 'X-Agent': s['token'], 'Content-Type': 'application/json', 'Content-Length': '2'})
+                    r = c.getresponse(); raw = r.read()
+                finally: c.close()
+                ans = json.loads(raw) if raw else {}
+                if r.status == 200 and ans.get('closed'):
+                    deadline = time.time() + 6.0
+                    while time.time() < deadline and writers(Path(s['project'])):
+                        time.sleep(0.15)
+                    closed.append(pub)
+                else:
+                    refused.append(pub | {'reason': ans.get('error') or f'HTTP_{r.status}'})
+            except (OSError, ValueError, http.client.HTTPException) as ex:
+                refused.append(pub | {'reason': problems.explain(ex)})
+    still = []
+    for s in sessions:
+        w = writers(Path(s['project']))
+        if w: still.append({'project': s['project'], 'folder': s['folder'], 'project_id': s['project_id'], 'display_name': s['display_name'], 'reasons': w})
+    for b in blockers:
+        w = writers(Path(b['project']))
+        if w: still.append({'project': b['project'], 'folder': b['folder'], 'project_id': b['project_id'], 'display_name': b['display_name'], 'reasons': w})
+    return {'home': found['home'], 'confirmed': confirmed, 'closed': closed, 'refused': refused, 'still_blocking': still}
+
+
 # ---- project note -----------------------------------------------------------------------------------------------------
 def note_text(pid, project=None):
     near = project is not None and Path(project).resolve().parent == ws.PRODUCT_ROOT.parent; hint = f'   Otherwise, when this project was made, it was `..\\{ws.PRODUCT_ROOT.name}`.\n' if near and FOLDER.match(ws.PRODUCT_ROOT.name) else ''
@@ -631,4 +733,5 @@ def run(a):
     if a.sub == 'select': return select(a.home, a.old, a.project, a.snapshot, a.expect_identity, a.confirm)
     if a.sub == 'rollback': return rollback(a.home, a.confirm)
     if a.sub == 'status': return status(a.home)
+    if a.sub == 'close-studios': return close_studios(a.home)
     raise UpgradeError('UNKNOWN_COMMAND')

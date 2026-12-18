@@ -181,4 +181,56 @@ class ProjectNote(Base):
         out, _ = cli('project-note', '--project', self.proj); self.assertEqual(out['kept'], ['SANDWICH-STUDIO.md']); self.assertEqual((self.proj / 'SANDWICH-STUDIO.md').read_text(encoding='utf-8'), 'edited'); ws.Workspace(self.proj)
 
 
+class CloseStudiosForUpgrade(Base):
+    def test_close_studios_closes_clean_refuses_dirty_and_respects_cancel(self):
+        import http.client
+        proj2 = self.home / 'second-comic'
+        cli('init', '--demo', '--project', proj2, '--id', 'SECOND_COMIC', '--name', 'Second Comic')
+        s1 = Studio(self.proj).start()
+        s2 = Studio(proj2).start()
+        try:
+            # Verify /api/status works and reports clean initially
+            code, st1 = s1.http.get('/api/status')
+            self.assertEqual(code, 200)
+            self.assertEqual(st1['project_id'], 'KETTLE_LIGHTHOUSE_DEMO')
+            self.assertFalse(st1['dirty_tab'])
+            # Mark s2 tab dirty via /human/tab-status
+            s2.nav('/human/tab-status', {'tab_id': 'tab-a', 'dirty': True, 'view': 'story', 'tasks': 0})
+            _, st2 = s2.http.get('/api/status')
+            self.assertTrue(st2['dirty_tab'])
+            self.assertEqual(st2['dirty_views'], ['story'])
+            # Unauthorized /agent/upgrade-close is refused with 403
+            c = http.client.HTTPConnection('127.0.0.1', s1.port, timeout=4)
+            try:
+                c.request('POST', '/agent/upgrade-close', b'{}', {'Host': f'127.0.0.1:{s1.port}', 'X-Agent': 'wrong', 'Content-Type': 'application/json', 'Content-Length': '2'})
+                r = c.getresponse(); r.read()
+                self.assertEqual(r.status, 403)
+            finally: c.close()
+            # Cancel in confirmation dialog closes nothing
+            with self.assertRaisesRegex(ValueError, 'HUMAN_CANCELLED'):
+                up.close_studios(self.home, ask=lambda lines: (_ for _ in ()).throw(ValueError('HUMAN_CANCELLED')))
+            self.assertEqual(s1.http.get('/api/status')[1]['project_id'], 'KETTLE_LIGHTHOUSE_DEMO')
+            self.assertEqual(s2.http.get('/api/status')[1]['project_id'], 'SECOND_COMIC')
+            # Confirm closes ONLY the clean Studio (s1) and refuses dirty Studio (s2) by name
+            asked = []
+            res = up.close_studios(self.home, ask=lambda lines: asked.append(list(lines)))
+            self.assertTrue(res['confirmed'])
+            self.assertEqual(len(asked), 1)
+            joined = '\n'.join(asked[0])
+            self.assertIn('KETTLE_LIGHTHOUSE_DEMO', joined)
+            self.assertIn('SECOND_COMIC', joined)
+            self.assertIn('does not switch versions', joined)
+            self.assertEqual([x['project_id'] for x in res['closed']], ['KETTLE_LIGHTHOUSE_DEMO'], res)
+            self.assertEqual([x['project_id'] for x in res['refused']], ['SECOND_COMIC'])
+            self.assertIn('unsaved edits', res['refused'][0]['reason'])
+            self.assertEqual([x['project_id'] for x in res['still_blocking']], ['SECOND_COMIC'])
+            # Clean up s2 dirty flag -> now s2 can close cleanly too
+            s2.nav('/human/tab-status', {'tab_id': 'tab-a', 'dirty': False, 'view': 'story', 'tasks': 0})
+            res2 = up.close_studios(self.home, ask=lambda lines: None)
+            self.assertEqual([x['project_id'] for x in res2['closed']], ['SECOND_COMIC'])
+            self.assertEqual(res2['still_blocking'], [])
+        finally:
+            s1.kill(); s2.kill()
+
+
 if __name__ == '__main__': unittest.main()

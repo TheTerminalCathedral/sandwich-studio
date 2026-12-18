@@ -75,6 +75,7 @@ def main(argv):
     x = up.add_parser('restore', help='copy a snapshot into a new folder'); x.add_argument('--snapshot', required=True); x.add_argument('--to', required=True)
     x = up.add_parser('rollback', help='make the previous installation active again (needs the typed confirmation of the HUMAN)'); x.add_argument('--home', required=True); x.add_argument('--confirm', default='')
     x = up.add_parser('status', help='which installation is active (reads only)'); x.add_argument('--home', required=True)
+    x = up.add_parser('close-studios', help='close running Studios in a home folder safely before an upgrade'); x.add_argument('--home', required=True)
     if argv and argv[0] == 'agent':  # one JSON object, also for a wrong command line; --project is accepted anywhere
         argv = list(argv)
         if '--from-launcher' in argv:  # scripts/studio.ps1: words arrive exactly, and nobody else names the start folder

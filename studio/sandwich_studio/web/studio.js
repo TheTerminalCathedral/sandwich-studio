@@ -1089,7 +1089,13 @@ async function followChanges() {
   if (viewDirty || typing) { if (!$('#changed-note')) $('#main').prepend(el('div', {class: 'card warn', id: 'changed-note', role: 'status'}, 'Something in this comic changed in the meantime. ', el('button', {onclick: () => { viewDirty = false; $('#changed-note').remove(); f(); }}, 'Show the latest'), ' Your unsaved text here stays until you do.')); return; }
   const y = $('#main').scrollTop; await f(); $('#main').scrollTop = y;
 }
-setInterval(() => { if (!closed && document.visibilityState === 'visible') followChanges(); }, 4000);
+const TAB_ID = Math.random().toString(16).slice(2) + Date.now().toString(16);
+function sendTabStatus() {
+  if (closed) return;
+  post('/human/tab-status', {tab_id: TAB_ID, dirty: !!(viewDirty || viewTyped), view: viewNow || '', tasks: RUNNING.size}).catch(() => {});
+}
+setInterval(() => { if (!closed) { sendTabStatus(); if (document.visibilityState === 'visible') followChanges(); } }, 4000);
+document.addEventListener('input', () => { if (viewDirty || viewTyped) sendTabStatus(); }, true);
 
 
 // ---- The AI workspace, live: whether Codex is connected, what it is working on, and asking it from here (WP08) ----

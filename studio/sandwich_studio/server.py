@@ -244,6 +244,37 @@ def change_token():
 
 
 CHANGES = {'lock': threading.Lock(), 'at': 0.0, 'token': None}
+TAB_STATE = {'lock': threading.Lock(), 'tabs': {}}
+TAB_TTL = 20.0  # seconds before an unrefreshed browser tab heartbeat expires
+
+
+def studio_status(in_self_post=False):
+    """Lightweight local status for safe upgrade close: editor state, dirty browser tabs, and active tasks."""
+    now = time.monotonic()
+    with TAB_STATE['lock']:
+        fresh = {k: v for k, v in TAB_STATE['tabs'].items() if now - v['at'] <= TAB_TTL}
+        TAB_STATE['tabs'] = fresh
+        tabs = list(fresh.values())
+    ed = editor_status()
+    with ACTIVE_LOCK:
+        active_req = max(0, ACTIVE[0] - (1 if in_self_post else 0))
+    dirty_views = sorted({t['view'] for t in tabs if t.get('dirty') and t.get('view')})
+    dirty_tab = any(t.get('dirty') for t in tabs)
+    tab_tasks = sum(int(t.get('tasks') or 0) for t in tabs)
+    return {
+        'project_id': W.config['project_id'],
+        'display_name': W.studio['display_name'],
+        'project_folder': W.root.name,
+        'port': PORT,
+        'closing': CLOSING.is_set(),
+        'editor_open': ed['state'] in ('EDITOR_READY', 'EDITOR_STARTING'),
+        'editor_page': ed['page'] or CHILD['starting'],
+        'editor_state': ed['state'],
+        'dirty_tab': dirty_tab,
+        'dirty_views': dirty_views,
+        'active_tasks': active_req + tab_tasks,
+        'tabs': len(tabs),
+    }
 
 
 def reload_workspace():
@@ -373,6 +404,25 @@ class Handler(BaseHTTPRequestHandler):
             with EDITOR_LOCK, LOCK: return run()
         except Exception as ex: self.json({'error': public_error(problems.explain(ex))}, 409)
 
+    def upgrade_close(self):
+        """Graceful shutdown requested by upgrade close-studios after HUMAN desktop confirmation.
+        Refuses if any browser tab reports unsaved edits or an active task is running."""
+        local = self.headers.get('Host') == f'127.0.0.1:{PORT}' and self.headers.get('Origin') is None and self.headers.get('Sec-Fetch-Site') is None
+        if not local or not secrets.compare_digest((self.headers.get('X-Agent') or '').encode('utf-8', 'replace'), AGENT_TOKEN.encode()):
+            return self.send(403, b'{"error":"AGENT_CHANNEL_REFUSED"}')
+        size = int(self.headers.get('Content-Length', '0'))
+        if 0 < size <= 4096: self.rfile.read(size)
+        st = studio_status(in_self_post=True)
+        if st['dirty_tab']:
+            return self.json({'closed': False, 'error': 'UNSAVED_BROWSER_EDITS: unsaved edits in open Studio tab', 'status': st}, 409)
+        def _busy(lk):
+            if lk.acquire(blocking=False): lk.release(); return False
+            return True
+        if st['active_tasks'] > 0 or _busy(LOCK) or _busy(EDITOR_LOCK):
+            return self.json({'closed': False, 'error': 'ACTIVE_TASK_RUNNING: Studio has an active task', 'status': st}, 409)
+        threading.Thread(target=close_studio, daemon=True).start()
+        return self.json({'closed': True, 'closing': True, 'status': st})
+
     def log_message(self, *a): pass
 
     def send(self, status, data, typ='application/json', sandbox=False):
@@ -408,6 +458,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Disposition', 'attachment; filename="handoff.zip"'); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(f.read_bytes()); return None
             if p == '/api/connect': return self.json(connection.ready(W, {'last_used_utc': CONNECT['last'], 'studio_open': True}))
             if p == '/api/editor': return self.json(editor_status())
+            if p == '/api/status': return self.json(studio_status())
             if p == '/api/changes': return self.json({'token': change_token()})  # whether anything in the comic changed since the browser last looked; reads only file sizes and times
             if p == '/api/export/plan':  # read only: which page image each chosen page would be exported from, or why it is missing
                 from . import export; g = lambda k: (q.get(k) or [''])[0]
@@ -527,6 +578,7 @@ class Handler(BaseHTTPRequestHandler):
     @counted
     def do_POST(self):
         if self.path == '/agent/action': return self.agent()
+        if self.path == '/agent/upgrade-close': return self.upgrade_close()
         if self.headers.get('Host') != f'127.0.0.1:{PORT}' or self.headers.get('X-Session') != TOKEN: return self.send(403, b'{}')
         try:
             if self.headers.get('Origin') != f'http://127.0.0.1:{PORT}' or self.headers.get('Sec-Fetch-Site') != 'same-origin': raise ValueError('HUMAN_UI_ORIGIN_REQUIRED')
@@ -613,6 +665,17 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: return self.json(review.look(W, A, body.get('page'), prepare=ok, decisions=decisions_mod.Decisions(W, A)) | ({} if ok else {'can_approve': False}))
             if self.path == '/human/close-studio':
                 threading.Thread(target=close_studio, daemon=True).start(); return self.json({'closing': True})
+            if self.path == '/human/tab-status':
+                tid = str(body.get('tab_id') or 'default')[:64]
+                dirty = bool(body.get('dirty'))
+                view = str(body.get('view') or '')[:40]
+                tasks = max(0, int(body.get('tasks') or 0))
+                with TAB_STATE['lock']:
+                    if len(TAB_STATE['tabs']) > 64:
+                        now = time.monotonic()
+                        TAB_STATE['tabs'] = {k: v for k, v in TAB_STATE['tabs'].items() if now - v['at'] <= TAB_TTL}
+                    TAB_STATE['tabs'][tid] = {'dirty': dirty, 'view': view, 'tasks': tasks, 'at': time.monotonic()}
+                return self.json({'recorded': True})
             if self.path == '/human/open-lettering': return self.json(open_editor(body['page']))
             if self.path == '/human/restart-lettering': return self.json(open_editor(body['page'], restart=True))
             if self.path in ('/human/artwork-preview', '/human/replace-artwork'):
