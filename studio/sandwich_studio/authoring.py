@@ -212,19 +212,120 @@ def unplaced_text(w, page_id, plan):
     return out[:12]
 
 
-def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialogue=None, from_plan=False, assign=None, python=None, work_order=None):
+PANEL_HEAD_RE = re.compile(r'^\s*(?:#{1,4}\s*)?(?:PANEL|Panel)\s+(\d+)\b.*$')
+DIALOGUE_LINE_RE = re.compile(r'^\s*([A-Za-z][A-Za-z0-9 _\'\-\./\?]{0,48}?)\s*:\s*(.+?)\s*$')
+CAPTION_SPEAKERS = {'CAPTION', 'NARRATION', 'NARRATOR', 'BOX'}
+
+
+def parse_scene_script(root, document, version_id=None):
+    """Deterministic comic-script parser for appointed SCENE_SCRIPT documents (issue #85).
+    Marks every extracted line CONFIDENT or NEEDS_REVIEW; never silently guesses ambiguous speakers or missing panels."""
+    from . import documents as dm
+    w = ws.Workspace(root)
+    store = dm.Store(w.root)
+    doc = store.document(document)
+    need(doc['type'] == 'SCENE_SCRIPT', 'DOCUMENT_NOT_SCENE_SCRIPT')
+    if version_id:
+        ver = store.version(document, version_id)
+    else:
+        cur = store.current(document)
+        need(cur is not None, 'NO_APPOINTED_SCENE_SCRIPT: appoint a version of this scene script first')
+        ver = store.version(document, cur['version_id'])
+    text = dm.text_of(ver['data'], ver['version_id'])
+    content_sha = hashlib.sha256(text.encode('utf-8')).hexdigest().upper()
+    current_panel = None
+    panels_found = []
+    entries = []
+    order = 0
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line: continue
+        pm = PANEL_HEAD_RE.match(line)
+        if pm:
+            current_panel = int(pm.group(1))
+            if current_panel not in panels_found: panels_found.append(current_panel)
+            continue
+        if line.startswith('#') or (line.startswith('[') and line.endswith(']')) or (line.startswith('(') and line.endswith(')')) or (line.startswith('*') and line.endswith('*') and ':' not in line):
+            continue
+        dm_line = DIALOGUE_LINE_RE.match(line)
+        if dm_line:
+            raw_sp, txt = dm_line.group(1).strip(), dm_line.group(2).strip()
+            is_cap = raw_sp.upper() in CAPTION_SPEAKERS
+            speaker = '' if is_cap else raw_sp
+            reasons = []
+            if current_panel is None: reasons.append('MISSING_PANEL')
+            if not is_cap and ('/' in raw_sp or '?' in raw_sp or ' or ' in raw_sp.lower()): reasons.append('AMBIGUOUS_SPEAKER')
+            if not txt: reasons.append('EMPTY_TEXT')
+            order += 1
+            entries.append({
+                'line': lineno, 'panel': current_panel, 'reading_order': order,
+                'speaker': speaker, 'text': txt, 'kind': 'CAPTION' if is_cap else 'SPEECH',
+                'status': 'CONFIDENT' if not reasons else 'NEEDS_REVIEW',
+                'reasons': reasons, 'raw': line,
+            })
+        elif current_panel is not None:
+            order += 1
+            entries.append({
+                'line': lineno, 'panel': current_panel, 'reading_order': order,
+                'speaker': '', 'text': line, 'kind': 'UNKNOWN',
+                'status': 'NEEDS_REVIEW', 'reasons': ['UNPARSED_LINE'], 'raw': line,
+            })
+    confident = sum(1 for e in entries if e['status'] == 'CONFIDENT')
+    needs_rev = sum(1 for e in entries if e['status'] != 'CONFIDENT')
+    return {
+        'document': document, 'version_id': ver['version_id'], 'label': ver['label'],
+        'content_sha256': content_sha, 'panels_found': panels_found,
+        'entries': entries, 'confident_count': confident, 'needs_review_count': needs_rev,
+        'ready_without_edits': needs_rev == 0,
+        'note': 'Deterministic preview only. Resolve any NEEDS_REVIEW line before creating the page.',
+    }
+
+
+def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialogue=None, from_plan=False, assign=None, python=None, work_order=None, script_document=None, script_entries=None, script_sha256=None):
     w = open_project(root); need(ws.PAGE_ID.match(page_id or '') is not None, 'PAGE_ID_INVALID'); need(page_id not in w.config['pages'], 'PAGE_EXISTS: never overwritten')
     need(isinstance(title, str) and title.strip() and len(title) <= 120, 'PAGE_TITLE_INVALID')
     if art: not_creative(w, art)
     if art_asset: not_creative(w, w.root / str(art_asset).replace('\\', '/'))
-    cur = Store(w.root).current(); need(cur is not None, 'NO_APPOINTED_STORY_SOURCE: confirm a story handoff in the Studio first')
-    man = cur['version']['manifest']; idx = {d['id']: dict(d, scene=s['id']) for s in man['scenes'] for d in s.get('dialogue', [])}
-    chars = {c['id']: c for c in man['characters']}
-    if from_plan:
-        plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None); need(plan is not None, 'PAGE_NOT_IN_STORY_PAGE_PLAN')
-        ids = list(plan.get('dialogue', []))
-    else: ids = [x for x in (dialogue or '').split(',') if x]; plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None)
-    need(ids and len(ids) == len(set(ids)) and len(ids) <= 40, 'PAGE_DIALOGUE_SELECTION_INVALID'); need(all(i in idx for i in ids), 'PAGE_DIALOGUE_NOT_IN_APPOINTED_STORY')
+    cur = Store(w.root).current()
+    source_doc_prov = None
+    parsed_script_rows = None
+    if script_document:
+        from . import documents as dm
+        dstore = dm.Store(w.root)
+        sdoc = dstore.document(script_document)
+        need(sdoc['type'] == 'SCENE_SCRIPT', 'DOCUMENT_NOT_SCENE_SCRIPT')
+        scur = dstore.current(script_document)
+        need(scur is not None, 'NO_APPOINTED_SCENE_SCRIPT: appoint a version of this scene script first')
+        sver = dstore.version(script_document, scur['version_id'])
+        stext = dm.text_of(sver['data'], sver['version_id'])
+        ssha = hashlib.sha256(stext.encode('utf-8')).hexdigest().upper()
+        if script_sha256:
+            need(script_sha256.upper() == ssha, 'SCRIPT_VERSION_CHANGED: re-parse the appointed scene script before creating the page')
+        source_doc_prov = {'document': script_document, 'version_id': sver['version_id'], 'label': sver['label'], 'content_sha256': ssha}
+        if script_entries is None:
+            parsed = parse_scene_script(root, script_document)
+            need(parsed['needs_review_count'] == 0, 'SCRIPT_ENTRIES_NEED_REVIEW: resolve flagged lines before creating the page')
+            parsed_script_rows = parsed['entries']
+        else:
+            need(isinstance(script_entries, list) and len(script_entries) <= 40, 'SCRIPT_ENTRIES_INVALID')
+            parsed_script_rows = []
+            for k_idx, row in enumerate(script_entries, 1):
+                need(isinstance(row, dict), 'SCRIPT_ENTRIES_INVALID')
+                need(row.get('status', 'CONFIDENT') != 'NEEDS_REVIEW', 'SCRIPT_ENTRIES_NEED_REVIEW: resolve flagged lines before creating the page')
+                pnum = row.get('panel'); sp = row.get('speaker', ''); txt = row.get('text', '')
+                need(type(pnum) is int and pnum >= 1 and isinstance(sp, str) and isinstance(txt, str) and txt.strip(), 'SCRIPT_ENTRIES_INVALID')
+                parsed_script_rows.append({'panel': pnum, 'reading_order': int(row.get('reading_order') or k_idx), 'speaker': sp.strip(), 'text': txt.strip()})
+        man = cur['version']['manifest'] if cur else {'scenes': [], 'characters': [], 'page_plan': []}
+        idx, chars, ids, plan = {}, {}, [], None
+    else:
+        need(cur is not None, 'NO_APPOINTED_STORY_SOURCE: confirm a story handoff in the Studio first')
+        man = cur['version']['manifest']; idx = {d['id']: dict(d, scene=s['id']) for s in man['scenes'] for d in s.get('dialogue', [])}
+        chars = {c['id']: c for c in man['characters']}
+        if from_plan:
+            plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None); need(plan is not None, 'PAGE_NOT_IN_STORY_PAGE_PLAN')
+            ids = list(plan.get('dialogue', []))
+        else: ids = [x for x in (dialogue or '').split(',') if x]; plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None)
+        need(ids and len(ids) == len(set(ids)) and len(ids) <= 40, 'PAGE_DIALOGUE_SELECTION_INVALID'); need(all(i in idx for i in ids), 'PAGE_DIALOGUE_NOT_IN_APPOINTED_STORY')
     prov = comp = None
     if work_order:  # the working art the HUMAN accepted (ART-016): an image work order for exactly this new page
         from . import work_orders as wo
@@ -258,7 +359,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
     from sandwich_lettering import editing
     font_path = w.path(font['path'])
     ttf = TTFont(font_path); cmap = ttf.getBestCmap(); upm = ttf['head'].unitsPerEm
-    corpus = ''.join(idx[i]['text'] for i in ids)
+    corpus = ''.join(r['text'] for r in parsed_script_rows) if parsed_script_rows is not None else ''.join(idx[i]['text'] for i in ids)
     missing = sorted({ch for ch in corpus if ord(ch) not in cmap and ch not in '\n'}); need(not missing, 'FONT_MISSING_GLYPHS: ' + ''.join(missing)[:40])
     style_doc = ws.read_json(w.path(style['path']))
     text_size_pt = float((style_doc.get('recommended_text_size') or {}).get('value_pt', 9.0))
@@ -279,24 +380,39 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
     if prov: reg['provenance'] = prov
     regions, balloons, entries, src_entries = [], [], [], []
     per_panel = {}
-    for n, did in enumerate(ids, 1):
-        d = idx[did]; panel = amap.get(did, 'P1'); per_panel.setdefault(panel, []).append((n, d))
+    if parsed_script_rows is not None:
+        for n, row in enumerate(parsed_script_rows, 1):
+            panel = f"P{row['panel']}"
+            need(panel in boxes, f'SCRIPT_PANEL_NOT_IN_PAGE: {panel}')
+            per_panel.setdefault(panel, []).append((n, {'id': f'S{n}', 'speaker': row['speaker'], 'text': row['text'], 'from_script': True}))
+    else:
+        for n, did in enumerate(ids, 1):
+            d = idx[did]; panel = amap.get(did, 'P1'); per_panel.setdefault(panel, []).append((n, d))
     for panel, items in per_panel.items():
-        pw, ph = reg['panels'][panel]['dimensions_pt']; speakers = list(dict.fromkeys(d['speaker'] for _, d in items))
+        pw, ph = reg['panels'][panel]['dimensions_pt']; speakers = list(dict.fromkeys(d['speaker'] for _, d in items if d['speaker']))
         for k, sp in enumerate(speakers):  # placeholder speaker targets, spread along the lower part of the panel
             bw = min(30.0, pw / (len(speakers) + 1)); cx = pw * (k + 1) / (len(speakers) + 1)
-            regions.append({'id': f'{panel}_{sp}_TARGET'.replace('-', '_'), 'panel': panel, 'kind': 'SPEAKER_TARGET', 'bbox_pt': [round(cx - bw / 2, 4), round(ph * .62, 4), round(bw, 4), round(min(30.0, ph * .2), 4)],
+            sp_key = re.sub(r'[^A-Za-z0-9_]', '_', sp)
+            regions.append({'id': f'{panel}_{sp_key}_TARGET', 'panel': panel, 'kind': 'SPEAKER_TARGET', 'bbox_pt': [round(cx - bw / 2, 4), round(ph * .62, 4), round(bw, 4), round(min(30.0, ph * .2), 4)],
                             'authority': 'DEFAULT_PLACEHOLDER_NOT_REVIEWED'})
         for j, (n, d) in enumerate(items):
             width = editing.default_width_pt(_measure_pt(d['text']), pw, pad_pt); x = 8 + (j % 2) * max(0.0, min(pw - width - 16, pw / 2)); y = 8 + (j // 2) * 46.0
-            bid = f'{page_id}_{panel}_B{n}'; who = chars[d['speaker']]['name']
-            entries.append({'entry_id': bid, 'panel': int(panel[1:]), 'reading_order': n, 'speaker': who, 'text': d['text']})
-            src_entries.append({'entry_id': bid, 'story_dialogue_id': d['id'], 'speaker_id': d['speaker'], 'text': d['text']})
-            balloons.append({'id': bid, 'panel': panel, 'speaker': who, 'text': d['text'], 'order': n, 'target_id': f'{panel}_{d["speaker"]}_TARGET'.replace('-', '_'),
+            bid = f'{page_id}_{panel}_B{n}'
+            if d.get('from_script'):
+                who = d['speaker']; sp_key = re.sub(r'[^A-Za-z0-9_]', '_', who) if who else None
+                tgt_id = f'{panel}_{sp_key}_TARGET' if sp_key else None
+                bstyle = 'CAPTION' if not who else 'NORMAL'
+                entries.append({'entry_id': bid, 'panel': int(panel[1:]), 'reading_order': n, 'speaker': who, 'text': d['text']})
+                src_entries.append({'entry_id': bid, 'script_document': script_document, 'speaker': who, 'text': d['text']})
+            else:
+                who = chars[d['speaker']]['name']; tgt_id = f'{panel}_{d["speaker"]}_TARGET'.replace('-', '_'); bstyle = 'NORMAL'
+                entries.append({'entry_id': bid, 'panel': int(panel[1:]), 'reading_order': n, 'speaker': who, 'text': d['text']})
+                src_entries.append({'entry_id': bid, 'story_dialogue_id': d['id'], 'speaker_id': d['speaker'], 'text': d['text']})
+            balloons.append({'id': bid, 'panel': panel, 'speaker': who, 'text': d['text'], 'order': n, 'target_id': tgt_id,
                              'origin_micropt': [round(x * 1e6), round(min(y, max(8.0, ph - 40)) * 1e6)], 'width_micropt': round(width * 1e6), 'tail_tip_micropt': None, 'body_scale_ppm': 1000000,
                              'locks': {'position': False, 'width': False, 'tail_tip': False, 'tail_attachment': False, 'body_scale': False}, 'protected_properties': [],
-                             'provenance': {'position': 'DEFAULT_PLACEMENT', 'width': 'DEFAULT_PLACEMENT', 'tail_tip': 'AUTO', 'dialogue': 'STORY_SOURCE', 'auto_eligible': True},
-                             'expressive': {'balloon_style': 'NORMAL', 'spans': [], 'text_sha256': sha(d['text'].encode())}})
+                             'provenance': {'position': 'DEFAULT_PLACEMENT', 'width': 'DEFAULT_PLACEMENT', 'tail_tip': 'AUTO', 'dialogue': 'SCENE_SCRIPT' if d.get('from_script') else 'STORY_SOURCE', 'auto_eligible': True},
+                             'expressive': {'balloon_style': bstyle, 'spans': [], 'text_sha256': sha(d['text'].encode())}})
     page = w.root / 'pages' / page_id
     try:
         if page.is_dir() and not (page / 'draft' / 'head.json').exists() and not (page / 'exports').exists(): safe_files.move(page, page.with_name(f'.incomplete-{page_id}-{time.time_ns()}'))  # an interrupted page creation; kept aside
@@ -306,7 +422,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
         with safe_files.folder(page.parent): page.mkdir()
     except OSError as ex: raise AuthoringError('PAGE_NOT_CREATED: its folder could not be made. Nothing was changed and your work is safe. ' + problems.explain(ex)) from None
     try:
-        out = _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python)
+        out = _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python, source_document=source_doc_prov)
         try: hints = unplaced_text(w, page_id, plan)
         except Exception: hints = []  # a hint never turns a page that was made into an error
         return dict(out, dialogue_placed=[{'balloon': b['id'], 'panel': b['panel'], 'speaker': b['speaker'], 'text': b['text'][:80]} for b in balloons],
@@ -387,9 +503,11 @@ def complete_fonts(w):
     return done, failed
 
 
-def _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python):
-    project_init.write(page / 'DIALOGUE_BINDING.json', {'schema': 'SANDWICH_DIALOGUE_BINDING/v0.1', 'page': page_id, 'entries': entries,
-                       'story_source': {'version_id': cur['version_id'], 'entries': src_entries}})
+def _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python, source_document=None):
+    binding_obj = {'schema': 'SANDWICH_DIALOGUE_BINDING/v0.1', 'page': page_id, 'entries': entries,
+                   'story_source': {'version_id': cur['version_id'] if cur else None, 'entries': src_entries}}
+    if source_document: binding_obj['source_document'] = source_document
+    project_init.write(page / 'DIALOGUE_BINDING.json', binding_obj)
     fonts_rel = Path(font['path']).parent.as_posix(); q_rel = f'sources/lettering/FONT_TEST_QUALIFICATION_{page_id}.json'
     project_init.write(w.root / q_rel, [{'font_sha256': font['sha256'], 'status': 'QUALIFIED_FOR_TEST_USE', 'scope': 'GLYPH_COVERAGE_OF_PAGE_DIALOGUE_ONLY', 'corpus_sha256': sha(corpus.encode())}])
     project_init.write(page / 'FONT_SOURCE_BINDING.json', {'scope': 'PROJECT_FONTS', 'qualified_regular_evidence': q_rel,
@@ -399,8 +517,9 @@ def _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloon
                        'padding_pt': json.loads(w.path(style['path']).read_text(encoding='utf-8'))['recommended_padding_pt'],
                        'expressive_overrides': {'font_family': {}, 'font_size_micropt': {}}, 'regions': regions, 'bubble_connections': {}, 'balloons': balloons})
     order = max([p['order'] for p in w.config['pages'].values()] + [0]) + 1
-    w.config['pages'][page_id] = {'workspace': 'pages/' + page_id, 'title': title, 'order': order, 'story_beat': ', '.join(dict.fromkeys(idx[i]['scene'] for i in ids)),
-                                  'masters': [], 'story_source': {'version_id': cur['version_id'], 'dialogue': ids}}
+    w.config['pages'][page_id] = {'workspace': 'pages/' + page_id, 'title': title, 'order': order, 'story_beat': ', '.join(dict.fromkeys(idx[i]['scene'] for i in ids)) if ids else (source_document['document'] if source_document else ''),
+                                  'masters': [], 'story_source': {'version_id': cur['version_id'] if cur else None, 'dialogue': ids},
+                                  **({'source_document': source_document} if source_document else {})}
     draft_store.durable(page / RECEIPT, qualify(w, page_id, w.config, python))
     _save(w)  # the page counts from here on, with everything it needs
-    return {'page': page_id, 'artwork': a, 'balloons': len(balloons), 'story_version': cur['version_id'], 'placement': 'DEFAULT_PLACEMENT (arrange in the editor)'}
+    return {'page': page_id, 'artwork': a, 'balloons': len(balloons), 'story_version': cur['version_id'] if cur else None, **({'source_document': source_document} if source_document else {}), 'placement': 'DEFAULT_PLACEMENT (arrange in the editor)'}

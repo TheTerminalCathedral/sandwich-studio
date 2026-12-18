@@ -329,10 +329,20 @@ def _propose_dialogue_revision(c, page, ops_json, note=None):
     return dr_mod.propose(c.w, page, ops, actor='AGENT', note=note)
 
 
-@op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story. With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text', work_order='text')
-def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogue=None, panels=None, assign=None, work_order=None):
+@op('page.parse_script', READ, 'Parse an appointed SCENE_SCRIPT document deterministically into structured dialogue entries, marking each line CONFIDENT or NEEDS_REVIEW without guessing.', ['Pages: New page from scene script'], document='text*', version_id='text')
+def _parse_script(c, document, version_id=None):
     from . import authoring
-    with authoring.held(c.w.root): r = authoring.add_page(c.w.root, page, title, art=art_file, art_asset=art_asset, panels=panels, dialogue=dialogue, from_plan=from_plan, assign=assign, work_order=work_order)
+    return authoring.parse_scene_script(c.w.root, document, version_id=version_id)
+
+
+@op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story (or from an appointed SCENE_SCRIPT via script_document). With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text', work_order='text', script_document='text', script_entries_json='text', script_sha256='text')
+def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogue=None, panels=None, assign=None, work_order=None, script_document=None, script_entries_json=None, script_sha256=None):
+    from . import authoring
+    entries = None
+    if script_entries_json is not None:
+        try: entries = json.loads(script_entries_json)
+        except ValueError: raise ValueError('SCRIPT_ENTRIES_JSON_INVALID')
+    with authoring.held(c.w.root): r = authoring.add_page(c.w.root, page, title, art=art_file, art_asset=art_asset, panels=panels, dialogue=dialogue, from_plan=from_plan, assign=assign, work_order=work_order, script_document=script_document, script_entries=entries, script_sha256=script_sha256)
     try: c.reload()
     except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
     return r

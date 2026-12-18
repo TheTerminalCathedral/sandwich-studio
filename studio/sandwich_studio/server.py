@@ -499,6 +499,9 @@ class Handler(BaseHTTPRequestHandler):
                     if p == '/api/document': return self.json(S.show(g('id')))
                     if p == '/api/document/text': return self.json(S.read(g('id'), g('version')))
                     return self.json(S.diff(g('id'), g('from'), g('to')))
+            if p == '/api/page/parse-script':
+                from . import authoring; g = lambda k: (q.get(k) or [None])[0]
+                with LOCK: return self.json(authoring.parse_scene_script(W.root, g('document'), g('version')))
             if p == '/api/page-preparation':  # read only: what an image work order for a book page would be made from
                 from . import production; n = (q.get('book_page') or [''])[0]
                 if n and not (n.isascii() and n.isdigit()): raise ValueError('BOOK_PAGE_INVALID: a page number from 1')
@@ -742,7 +745,7 @@ class Handler(BaseHTTPRequestHandler):
                     artwork_mod.candidate_file(W, g('art_asset'))  # only an image the HUMAN just chose, exactly as staged
                     late = []
                     try:
-                        with authoring.held(W.root): r = authoring.add_page(W.root, g('page'), g('title'), art_asset=g('art_asset'), dialogue=g('dialogue'), from_plan=body.get('from_plan') is True, panels=g('panels'), assign=g('assign'))
+                        with authoring.held(W.root): r = authoring.add_page(W.root, g('page'), g('title'), art_asset=g('art_asset'), dialogue=g('dialogue'), from_plan=body.get('from_plan') is True, panels=g('panels'), assign=g('assign'), script_document=g('script_document'), script_entries=body.get('script_entries'), script_sha256=g('script_sha256'))
                     finally:  # also when it failed after the page was committed: the Studio shows what the project file says
                         try: reload_workspace()
                         except (OSError, ValueError): late.append(1)
