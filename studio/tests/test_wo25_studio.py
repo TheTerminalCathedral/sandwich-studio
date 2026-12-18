@@ -86,6 +86,38 @@ class Welcome(Base):
         finally:
             if p.poll() is None: p.kill()
 
+    def test_multiple_comics_open_browser_chooser(self):
+        """Issue #77: starting Studio with multiple comics opens the browser chooser without blocking on console input."""
+        from sandwich_studio import welcome
+        c1 = welcome.create(self.home, 'Shared Title'); c2 = welcome.create(self.home, 'Shared Title')
+        (self.home / 'Not A Comic').mkdir()
+        p1, p2 = self.home / c1['folder'], self.home / c2['folder']
+        b1, b2 = upgrade.content(p1), upgrade.content(p2)
+        p, lines, h, post = self.start()
+        try:
+            s, w = h.get('/api/welcome'); self.assertEqual(s, 200)
+            listed = {c['folder']: c for c in w['comics']}
+            self.assertEqual(set(listed), {c1['folder'], c2['folder']}, 'only recognized Studio comics are listed')
+            self.assertEqual(listed[c1['folder']]['name'], listed[c2['folder']]['name'])
+            self.assertNotEqual(listed[c1['folder']]['project_id'], listed[c2['folder']]['project_id'])
+            self.assertEqual(upgrade.content(p1), b1, 'chooser leaves projects untouched')
+            self.assertEqual(upgrade.content(p2), b2, 'chooser leaves projects untouched')
+            s, js = h.req('GET', '/welcome.js'); self.assertEqual(s, 200)
+            self.assertIn('aria-label', js.decode('utf-8'))
+            self.assertIn('project_id', js.decode('utf-8'))
+            s, o = post('/human/open', {'folder': c2['folder']}); self.assertEqual(s, 200)
+            until = time.time() + 90
+            while time.time() < until and not (p2 / 'cache/AGENT_CHANNEL.json').is_file(): time.sleep(.3)
+            self.assertTrue((p2 / 'cache/AGENT_CHANNEL.json').is_file(), ''.join(lines))
+            port = json.loads((p2 / 'cache/AGENT_CHANNEL.json').read_text())['port']; st = Http(port)
+            s, hl = st.get('/api/health'); self.assertEqual(hl['project_id'], c2['project_id'])
+            self.assertEqual(upgrade.content(p1), b1, 'unchosen comic stays untouched')
+            s, raw = st.req('GET', '/'); tok = re.search(r"STUDIO_SESSION='([0-9a-f]+)'", raw.decode()).group(1)
+            s, raw = st.req('POST', '/human/close-studio', {}, {'X-Session': tok, 'Origin': f'http://127.0.0.1:{port}', 'Sec-Fetch-Site': 'same-origin'}); self.assertEqual(s, 200)
+            self.assertEqual(p.wait(90), 0, ''.join(lines))
+        finally:
+            if p.poll() is None: p.kill()
+
     def test_continue_from_backup_and_folder(self):
         src = self.comic('Original'); bk = self.tmp / 'backups'; bk.mkdir(); made = backup.make(src, dest=bk / 'b.zip'); zipped = (bk / 'b.zip').read_bytes()
         outside = self.tmp / ('Elsewhere' + ODD); outside.mkdir(); far = outside / 'Far comic'; shutil.copytree(src, far); far_before = upgrade.content(far)
