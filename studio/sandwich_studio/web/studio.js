@@ -49,7 +49,7 @@ const get = async p => { const r = await fetch(p, {cache: 'no-store'}); const j 
 const post = async (p, body) => { const r = await fetch(p, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Session': window.STUDIO_SESSION}, body: JSON.stringify(body)}); const j = await r.json(); if (!r.ok) throw Object.assign(problem(j.error || r.status), {decision: j.decision_state}); return j; };
 // A decision is confirmed in a small window that the Studio opens on this desktop; the request waits for the answer.
 const ASKS = p => p === '/human/story' || p === '/human/decision' || p === '/human/decisions' || p === '/human/decide' || p === '/human/pages-approve';
-const human = async (p, body) => { const asks = ASKS(p) || (p === '/human/page-review' && body.operation !== 'PREPARE_PAGE_REVIEW') || (p === '/human/work-order' && !['PREPARE', 'PREPARE_BATCH'].includes(body.operation)); if (asks) $('#confirm-note').hidden = false;
+const human = async (p, body) => { const asks = ASKS(p) || (p === '/human/page-review' && body.operation !== 'PREPARE_PAGE_REVIEW') || (p === '/human/work-order' && !['PREPARE', 'PREPARE_BATCH', 'PREPARE_FOLLOWUP'].includes(body.operation)); if (asks) $('#confirm-note').hidden = false;
   try { return await post(p, body); } finally { if (asks) $('#confirm-note').hidden = true; } };
 window.name = window.name || 'sandwich-studio';  // the lettering editor links back to this tab
 const more = (label, ...kids) => el('details', {class: 'more', 'data-more': label}, el('summary', {}, label), ...kids);
@@ -927,7 +927,7 @@ async function orders() {
           ? el('span', {class: 'wo-pic'}, el('img', {class: 'art', alt: f, style: 'max-height:240px', src: `/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`}), el('a', {class: 'ghost-link small', href: `/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`, download: `${o.id} ${f}`}, 'Download'))
           : el('button', {onclick: async ev => { const r = await fetch(`/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`); ev.target.replaceWith(el('pre', {}, await r.text())); }}, 'Show ' + f))) : '',
         el('table', {}, ...w.events.map(e => el('tr', {}, el('td', {}, e.n), el('td', {}, e.state), el('td', {}, e.actor), el('td', {class: 'mono'}, e.at), el('td', {class: 'mono'}, (e.problems || []).join('; ') || (e.effect ? JSON.stringify(e.effect) : '')))) ),
-        el('div', {class: 'row'}, copy, ...actions), task); }));
+        el('div', {class: 'row'}, copy, ...actions, ...(w.state === 'CHANGES_REQUESTED' ? [el('button', {class: 'primary wo-followup', onclick: () => act({operation: 'PREPARE_FOLLOWUP', id: o.id})}, 'Prepare linked follow-up order')] : [])), task); }));
 }
 
 // ---- Arrange the book: move pages, look at what changes, then decide it yourself (one window). Pages keep their ids. ----
@@ -1363,6 +1363,26 @@ async function decisionCard(d, focused, picks) {
       const pField = field('preserve', 'What to preserve (optional)'), cField = field('change', 'What to change (optional)');
       if (w && w.revision_draft) { pField.value = w.revision_draft.preserve || ''; cField.value = w.revision_draft.change || ''; kids.push(el('p', {class: 'muted small'}, 'Draft revision notes from your assistant (not decided):')); }
       kids.push(el('div', {class: 'row'}, pField, cField));
+      if (['PAGE_ARTWORK_FROM_DIRECTION', 'PAGE_REWORK', 'PANEL_REPAIR'].includes(f.operation)) {
+        const panels = Array.isArray(f.available_panels) && f.available_panels.length ? f.available_panels : [];
+        const scopeSel = el('select', {'aria-label': 'Revision scope'},
+          el('option', {value: ''}, 'Revision scope (optional)'),
+          ...(panels.length ? [el('option', {value: 'PANEL_REPAIR'}, 'Panel repair (selected panels only)')] : []),
+          el('option', {value: 'PAGE_REWORK'}, 'Full-page rework'),
+          el('option', {value: 'KEEP_DRAFT'}, 'Keep draft as-is (record notes)'));
+        const panelChecks = panels.map(pid => { const cb = el('input', {type: 'checkbox', value: pid}); return {pid, cb, wrap: el('label', {class: 'check'}, cb, ' ' + pid)}; });
+        const panelSummary = el('div', {class: 'muted small'});
+        const panelBox = el('div', {class: 'row', hidden: ''}, ...panelChecks.map(x => x.wrap), panelSummary);
+        const updatePanels = () => {
+          panelBox.hidden = scopeSel.value !== 'PANEL_REPAIR';
+          const picked = panelChecks.filter(x => x.cb.checked).map(x => x.pid);
+          const kept = panels.filter(p => !picked.includes(p));
+          panelSummary.textContent = picked.length ? `Unchanged panels: ${kept.length ? kept.join(', ') : 'none'}.` : 'Pick at least one panel to repair.';
+        };
+        scopeSel.onchange = updatePanels; panelChecks.forEach(x => { x.cb.onchange = updatePanels; });
+        extra._revision_scope = () => scopeSel.value ? {kind: scopeSel.value, ...(scopeSel.value === 'PANEL_REPAIR' ? {panels: panelChecks.filter(x => x.cb.checked).map(x => x.pid)} : {})} : null;
+        kids.push(el('div', {class: 'row'}, scopeSel), panelBox);
+      }
     }
     if (!imgs.length) shown = true; }
   const yes = el('button', {class: 'primary decision-yes', disabled: ''}, r.kind === 'PAGE_SELECT' ? 'Approve' : r.kind === 'WORK_ORDER_ACCEPT' ? 'Accept result' : 'Confirm');
@@ -1373,7 +1393,11 @@ async function decisionCard(d, focused, picks) {
   function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); if (reqChanges) reqChanges.disabled = !isReady(); hint.hidden = isReady();
     if (pick) { pick.disabled = !isReady(); if (pick.disabled) pick.checked = false; const p = picks.get(r.id); if (p && p.ready) p.ready(); } }
   const body = () => ({id: r.id, request_sha256: r.request_sha256, ...(byPicture ? {shown: shown && !broken} : {looked: !!(looked && looked.checked)})});
-  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try { await human('/human/decision', {...body(), answer, ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : answer === 'REQUEST_CHANGES' ? 'Changes requested. Submitted result kept in history.' : 'Declined.', 'ok'); msg.className = 'ok'; msg.textContent = 'Recorded. Updating the Inbox…'; await inbox(); project().catch(() => {}); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
+  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try {
+    const payload = {...body(), answer};
+    for (const [k, i] of Object.entries(extra)) { if (k === '_revision_scope') { const rs = i(); if (answer === 'REQUEST_CHANGES' && rs) payload.revision_scope = rs; } else payload[k] = i.value; }
+    await human('/human/decision', payload);
+    notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : answer === 'REQUEST_CHANGES' ? 'Changes requested. Submitted result kept in history.' : 'Declined.', 'ok'); msg.className = 'ok'; msg.textContent = 'Recorded. Updating the Inbox…'; await inbox(); project().catch(() => {}); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
   yes.onclick = send('CONFIRM'); if (reqChanges) reqChanges.onclick = send('REQUEST_CHANGES'); no.onclick = send('DECLINE');
   const card = el('article', {class: 'card dcard' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind, 'data-group': group},
     pick ? el('div', {class: 'dcard-pick'}, pick) : el('div', {class: 'dcard-pick'}),

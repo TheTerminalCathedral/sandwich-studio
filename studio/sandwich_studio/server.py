@@ -707,6 +707,8 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: return self.json(story_mod.Store(W.root).confirm(body.get('proposal_id'), body.get('base_version'), body.get('acknowledge_consequences'), 'HUMAN_LOCAL_BROWSER_SESSION'))
             if self.path == '/human/work-order':  # review / authorize / reject / accept a work order (browser channel only)
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                if body.get('operation') == 'PREPARE_FOLLOWUP':
+                    with LOCK: return self.json(wo_mod.Orders(W).prepare_followup(body.get('id'), actor='HUMAN'))
                 if body.get('operation') not in ('PREPARE', 'PREPARE_BATCH'):  # preparing decides nothing; the HUMAN still reviews and authorizes each order
                     if body.get('operation') not in ORDER_QUESTIONS: raise ValueError('OPERATION_NOT_AUTHORIZED')
                     if body['operation'] != 'REJECT': body.pop('reason', None)
@@ -755,7 +757,9 @@ class Handler(BaseHTTPRequestHandler):
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: r = decisions_mod.Decisions(W, A).check(body)
                 if body['answer'] == 'REQUEST_CHANGES':
-                    ask_human(f'Request changes on work order {r["facts"]["id"]}', *decision_facts(r['facts']), *([f'Preserve: {body["preserve"]}'] if body.get('preserve') else []), *([f'Change: {body["change"]}'] if body.get('change') else []), 'This preserves the submitted result in history and records your feedback. It does not approve the result or authorize a follow-up work order.', f'Request: {r["id"]}')
+                    rs = body.get('revision_scope') or {}
+                    scope_line = f"Revision scope: {rs['kind']}" + (f" ({', '.join(rs.get('panels') or [])})" if rs.get('panels') else '') if rs.get('kind') else None
+                    ask_human(f'Request changes on work order {r["facts"]["id"]}', *decision_facts(r['facts']), *([scope_line] if scope_line else []), *([f'Preserve: {body["preserve"]}'] if body.get('preserve') else []), *([f'Change: {body["change"]}'] if body.get('change') else []), 'This preserves the submitted result in history and records your feedback. It does not approve the result or authorize a follow-up work order.', f'Request: {r["id"]}')
                 else:
                     ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(r['facts']), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
                 def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)

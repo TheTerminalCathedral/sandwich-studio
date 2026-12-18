@@ -112,6 +112,29 @@ A repair is an image call too, and the most common one. What made repairs work:
 - **Never feed a rejected result back in,** and never widen the region after the call to make a result fit. A new
   attempt starts from the bound artwork again.
 
+## First usable preview and revision scope
+
+- **Show the first usable full-page preview first.** When an authorized new-page work order produces a usable full-page
+  image, submit and present that preview for the HUMAN to review before starting further creative image attempts, unless
+  the HUMAN explicitly authorized multiple drafts or passes up front. Permission for the first image is not permission
+  for unsolicited creative retries. Brief automatic retries for failed file generation or format validation remain
+  acceptable within an authorized order.
+- **Separate constraints, visual intent and creator-reserved criteria.** In the work order, identify explicit
+  constraints and cite their bound sources; keep them separate from the intended visual effect and from criteria
+  reserved for the HUMAN's judgment.
+- **Separate measured checks from visual review observations.** When presenting the first preview, clearly distinguish:
+  1. checks performed by Studio or measured directly (dimensions, file format, input hashes, region bounds);
+  2. observations from Codex's visual review of the image; and
+  3. anything that could not be verified.
+  For each relevant visual discrepancy, identify the panel, the bound source requirement, what is visible, and its
+  consequence. Never present a visual inference as a validation result.
+- **Recommend the smallest usable scope; the HUMAN chooses.** Recommend keeping the draft when its overall read holds,
+  `PANEL_REPAIR` for a localized issue (leaving unselected panels untouched), or `PAGE_REWORK` for structural changes.
+  The HUMAN chooses both acceptance and revision scope in the Studio review.
+- **Repair retry limits apply only inside an authorized repair scope.** The guidance below to try one or two attempts
+  per defect applies within an already authorized repair order; it does not authorize reworking a new page candidate
+  before the HUMAN has seen the full preview.
+
 ## Judging the result
 
 - **Checks first, eyes second.** What the record can say (size, region, inputs, which references were sent) is not

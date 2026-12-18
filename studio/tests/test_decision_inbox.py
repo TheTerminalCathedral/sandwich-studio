@@ -195,5 +195,37 @@ class Inbox(unittest.TestCase):
         self.assertEqual(rep['order']['predecessor'], wid)
         self.assertEqual(rep['state'], 'PREPARED')
 
+    def test_revision_scope_and_followup_work_order_preparation(self):
+        """Issue #84: HUMAN selects PANEL_REPAIR / PAGE_REWORK / KEEP_DRAFT scope on REQUEST_CHANGES and prepares a linked follow-up order (PREPARED, never auto-authorized)."""
+        st = self.studio()
+        wid = self.order('PAGE_001')
+        auth = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=wid)
+        c, _ = st.nav('/human/decision', {**self.item(auth), 'answer': 'CONFIRM'}); self.assertEqual(c, 200)
+        agent(self.proj, 'workorder.start', id=wid)
+        n = self.proj / 'cache' / 'agent-results' / wid / 'NOTES.md'; n.parent.mkdir(parents=True, exist_ok=True)
+        n.write_text('# Notes\n\nFIRST_USABLE_PREVIEW.\n', encoding='utf-8')
+        agent(self.proj, 'workorder.submit', id=wid, result=str(n))
+        val = agent(self.proj, 'workorder.validate', id=wid)
+        rid = val['decision_request']['id']
+        req = agent(self.proj, 'decision.show', id=rid)['request']
+        # Invalid scope (PANEL_REPAIR without panels) is refused
+        c, err = st.nav('/human/decision', {'id': rid, 'request_sha256': req['request_sha256'], 'answer': 'REQUEST_CHANGES', 'looked': True, 'revision_scope': {'kind': 'PANEL_REPAIR', 'panels': []}})
+        self.assertEqual(c, 409)
+        self.assertIn('REVISION_SCOPE_INVALID', str(err))
+        # Valid PANEL_REPAIR scope is recorded on CHANGES_REQUESTED event and outcome
+        c, res = st.nav('/human/decision', {'id': rid, 'request_sha256': req['request_sha256'], 'answer': 'REQUEST_CHANGES', 'looked': True, 'preserve': 'Keep P2 lighting', 'change': 'Fix P1 expression', 'revision_scope': {'kind': 'PANEL_REPAIR', 'panels': ['P1']}})
+        self.assertEqual(c, 200, res)
+        self.assertEqual(res['outcome']['revision_scope'], {'kind': 'PANEL_REPAIR', 'panels': ['P1']})
+        self.assertIn('Revision scope: PANEL_REPAIR (P1)', st.asked())
+        wo_after = agent(self.proj, 'workorder.show', id=wid)
+        self.assertEqual(wo_after['events'][-1]['revision_scope'], {'kind': 'PANEL_REPAIR', 'panels': ['P1']})
+        # One-click PREPARE_FOLLOWUP creates a linked PREPARED order (never auto-authorized)
+        c, fu = st.nav('/human/work-order', {'operation': 'PREPARE_FOLLOWUP', 'id': wid})
+        self.assertEqual(c, 200, fu)
+        self.assertEqual(fu['state'], 'PREPARED')
+        self.assertEqual(fu['order']['predecessor'], wid)
+        self.assertEqual(fu['order']['operation'], 'PANEL_REPAIR')
+        self.assertIn('P1', fu['order']['note'])
+
 
 if __name__ == '__main__': unittest.main()

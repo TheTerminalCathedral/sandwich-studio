@@ -113,7 +113,26 @@ class Decisions:
             O = wo_mod.Orders(self.w); s = O.show(args.get('id')); allowed = {'WORK_ORDER_AUTHORIZE': ('PREPARED', 'REVIEWED'), 'WORK_ORDER_ACCEPT': ('VALIDATED',), 'WORK_ORDER_REJECT': ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED')}[kind]
             need(s['state'] in allowed, f"WORK_ORDER_STATE_IS_{s['state']}"); need(kind == 'WORK_ORDER_REJECT' or s['currentness']['current'], 'STALE_WORK_ORDER_SOURCE')
             if kind == 'WORK_ORDER_ACCEPT': need(not O.result_drift(args['id']), 'RESULT_FILES_CHANGED_AFTER_SUBMISSION')
-            return {'id': args['id'], 'operation': s['order']['operation'], 'page': s['order']['scope']['page'], 'order_sha256': s['order']['order_sha256'], 'state': s['state'], 'result_files': (s['result'] or {}).get('files')}
+            avail_panels = []
+            if kind == 'WORK_ORDER_ACCEPT':
+                pg_id = s['order']['scope'].get('page')
+                if pg_id and pg_id in self.w.page_ids():
+                    try:
+                        pboxes = (ws.read_json(self.w.page_dir(pg_id) / 'PAGE_SPEC.json').get('panels') or [])
+                        avail_panels = [p['id'] for p in pboxes if isinstance(p, dict) and p.get('id')]
+                    except (OSError, ValueError): pass
+                if not avail_panels and s['order']['scope'].get('book_page'):
+                    try:
+                        from . import production
+                        prep = production.prepare(self.w, s['order']['scope']['book_page'])
+                        comp = (prep.get('composition') or {}).get('panels') or []
+                        avail_panels = [p['id'] for p in comp if isinstance(p, dict) and p.get('id')]
+                        if not avail_panels:
+                            n_panels = ((prep.get('page_map_row') or {}).get('panels')) or 0
+                            if isinstance(n_panels, int) and 0 < n_panels <= 24:
+                                avail_panels = [f'P{i}' for i in range(1, n_panels + 1)]
+                    except Exception: pass
+            return {'id': args['id'], 'operation': s['order']['operation'], 'page': s['order']['scope']['page'], 'order_sha256': s['order']['order_sha256'], 'state': s['state'], 'result_files': (s['result'] or {}).get('files'), **({'available_panels': avail_panels} if avail_panels else {})}
         d = self.w.page_dir(page); h = ws.read_json(d / 'draft' / 'head.json'); s = self.w._snapshot(d, h['hash']); b = next((b for b in s['balloons'] if b['id'] == args.get('balloon_id')), None)
         need(b is not None, 'BALLOON_NOT_FOUND'); need(b['locks'].get(args.get('component')) is True, 'COMPONENT_IS_NOT_LOCKED')
         return {'page': page, 'balloon_id': b['id'], 'component': args['component'], 'text': b['text'], 'head': h['hash'], 'revision': h['revision']}
@@ -171,6 +190,7 @@ class Decisions:
         if ans == 'REQUEST_CHANGES':
             for k in ('preserve', 'change'):
                 v = body.get(k); need(v is None or (isinstance(v, str) and len(v) <= 500 and v.isprintable()), f'REVISION_NOTE_INVALID: {k} must be one line, up to 500 characters')
+            wo_mod.validate_revision_scope(body.get('revision_scope'))
         return r
 
     def answer(self, body, unlock=None, via=None):
@@ -186,7 +206,8 @@ class Decisions:
             try:
                 if ans == 'REQUEST_CHANGES':
                     O = wo_mod.Orders(self.w)
-                    result = O.human({'id': f['id'], 'order_sha256': f['order_sha256'], 'operation': 'REQUEST_CHANGES', 'preserve': body.get('preserve') or '', 'change': body.get('change') or '', 'reason': body.get('reason') or ''})['event']
+                    rs = wo_mod.validate_revision_scope(body.get('revision_scope'))
+                    result = O.human({'id': f['id'], 'order_sha256': f['order_sha256'], 'operation': 'REQUEST_CHANGES', 'preserve': body.get('preserve') or '', 'change': body.get('change') or '', 'reason': body.get('reason') or '', **({'revision_scope': rs} if rs is not None else {})})['event']
                 else:
                     result = self._carry_out(r['kind'], f, body, unlock, rid)
             except ValueError as ex:
@@ -195,10 +216,12 @@ class Decisions:
                     with contextlib.suppress(OSError): intent.unlink()
                 raise
         ans_label = 'CONFIRMED' if ans == 'CONFIRM' else 'CHANGES_REQUESTED' if ans == 'REQUEST_CHANGES' else 'DECLINED'
+        rs_saved = wo_mod.validate_revision_scope(body.get('revision_scope')) if ans == 'REQUEST_CHANGES' else None
         o = {'schema': 'SANDWICH_DECISION_OUTCOME/v1', 'request_sha256': r['request_sha256'], 'answer': ans_label, 'decided_by': 'HUMAN_BROWSER_CHANNEL', 'attestation': ATTESTATION, 'requested_by': r['requested_by'],
              'decided_utc': time.time(), 'result': result,
              **({'preserve': (body.get('preserve') or '').strip()} if ans == 'REQUEST_CHANGES' and (body.get('preserve') or '').strip() else {}),
              **({'change': (body.get('change') or '').strip()} if ans == 'REQUEST_CHANGES' and (body.get('change') or '').strip() else {}),
+             **({'revision_scope': rs_saved} if rs_saved is not None else {}),
              **({'via': via} if via else {})}
         try: ap.atomic(self.w.within(self.dir(rid) / 'OUTCOME.json', 'decision outcome'), ws.canonical(json.loads(json.dumps(o, default=str))))
         except (OSError, ValueError) as ex:

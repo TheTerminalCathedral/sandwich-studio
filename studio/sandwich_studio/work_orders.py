@@ -26,6 +26,23 @@ from . import story as story_mod
 
 SCHEMA = 'SANDWICH_WORK_ORDER/v1'
 STATES = ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'CHANGES_REQUESTED', 'REJECTED', 'ACCEPTED')
+REVISION_SCOPES = ('KEEP_DRAFT', 'PANEL_REPAIR', 'PAGE_REWORK')
+PANEL_ID_RE = re.compile(r'^P[1-9]\d*$')
+
+
+def validate_revision_scope(scope):
+    if scope is None: return None
+    need(isinstance(scope, dict), 'REVISION_SCOPE_INVALID: expected an object with kind')
+    kind = scope.get('kind')
+    need(kind in REVISION_SCOPES, 'REVISION_SCOPE_INVALID: kind must be KEEP_DRAFT, PANEL_REPAIR or PAGE_REWORK')
+    panels = scope.get('panels') or []
+    need(isinstance(panels, list) and all(isinstance(p, str) and PANEL_ID_RE.match(p) for p in panels), 'REVISION_SCOPE_INVALID: panels must be panel ids like P1, P2')
+    panels = list(dict.fromkeys(panels))
+    if kind == 'PANEL_REPAIR':
+        need(len(panels) >= 1, 'REVISION_SCOPE_INVALID: PANEL_REPAIR requires at least one panel id')
+    else:
+        panels = []
+    return {'kind': kind, **({'panels': panels} if panels else {})}
 OPERATIONS = {
     'PAGE_LETTERING_REVIEW_NOTES': {'needs_page': True, 'deliverable': 'NOTES.md: plain review notes on the page\'s latest saved preview (text only, no edits).'},
     'ARTWORK_CANDIDATE_FOR_PAGE': {'needs_page': True, 'deliverable': 'One PNG or JPEG artwork candidate for the page (a local file the HUMAN supplied or authorized). It is not placed on the page.'},
@@ -517,8 +534,38 @@ class Orders:
                 v = body.get(k)
                 need(v is None or (isinstance(v, str) and len(v) <= 500 and v.isprintable()), f'REVISION_NOTE_INVALID: {k} must be one line, up to 500 characters')
                 if v and v.strip(): extra[k] = v.strip()
+            rs = validate_revision_scope(body.get('revision_scope'))
+            if rs is not None: extra['revision_scope'] = rs
         ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None, order_sha256=o['order_sha256'], **({'superseded_by': sup} if sup else {}), **extra)  # the exact order the HUMAN saw
         return {'event': ev, 'show': self.show(wid)}
+
+    def prepare_followup(self, wid, actor='HUMAN'):
+        """Prepare a linked follow-up work order from a CHANGES_REQUESTED order (issue #84).
+        Starts in PREPARED state; never auto-authorizes or approves."""
+        s = self.show(wid); o = s['order']
+        need(s['state'] == 'CHANGES_REQUESTED', f'WORK_ORDER_STATE_IS_{s["state"]}: follow-up requires CHANGES_REQUESTED')
+        ev = next((e for e in reversed(s['events']) if e.get('state') == 'CHANGES_REQUESTED'), None) or {}
+        rs = ev.get('revision_scope') or {}
+        kind = rs.get('kind') or 'PAGE_REWORK'
+        need(kind != 'KEEP_DRAFT', 'FOLLOWUP_NOT_NEEDED: revision scope was KEEP_DRAFT')
+        panels = rs.get('panels') or []
+        parts = []
+        if kind == 'PANEL_REPAIR' and panels:
+            parts.append(f"Panel repair scope: {', '.join(panels)} (keep all unselected panels unchanged).")
+        elif kind == 'PAGE_REWORK':
+            parts.append('Full-page rework requested.')
+        if ev.get('preserve'): parts.append('Preserve: ' + ev['preserve'])
+        if ev.get('change'): parts.append('Change: ' + ev['change'])
+        note = ' '.join(parts)[:500] or f'Follow-up to {wid}'
+        page = o['scope'].get('page')
+        book_page = o['scope'].get('book_page')
+        if page and page in self.w.page_ids():
+            if kind == 'PANEL_REPAIR' and len(panels) == 1:
+                return self.prepare('PANEL_REPAIR', page=page, region=panels[0], note=note, actor=actor, predecessor=wid)
+            return self.prepare('PAGE_REWORK', page=page, note=note, actor=actor, predecessor=wid)
+        if book_page is not None and o['operation'] == FROM_DIRECTION:
+            return self.prepare(FROM_DIRECTION, book_page=book_page, note=note, actor=actor, predecessor=wid)
+        return self.prepare(o['operation'], page=page, book_page=book_page, note=note, actor=actor, predecessor=wid)
 
 
 def check_result(o, r, w):
