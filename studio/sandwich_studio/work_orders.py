@@ -445,7 +445,8 @@ class Orders:
                 note=f'Validated result for {o["operation"]} ({wid}) is ready for your review.')
             out['decision_request'] = {'id': req['request']['id'], 'state': req['state'], 'link': '#decision=' + req['request']['id']}
         except Exception as ex:
-            out['inbox_queue_skipped'] = str(ex)[:200]
+            from . import problems as prob_mod
+            out['inbox_queue_skipped'] = prob_mod.explain(ex)[:200]
         return out
 
     def result_drift(self, wid):
