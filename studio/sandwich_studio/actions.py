@@ -659,6 +659,18 @@ def _ptl(c, page):
     return creator.timeline(c.w, page)
 
 
+@op('page.combined_review', READ, 'Read-only combined view of a page revision, affected source document diffs, and Inbox decision dependencies. Approves nothing.', ['Pages: Combined Revision & Source Review'], page='text*')
+def _pcombined(c, page):
+    from . import creator
+    return creator.combined_review(c.w, c.A, page)
+
+
+@op('document.propose_from_page', IMPORT, 'Create a candidate SCENE_SCRIPT document version from the exact wording on a page (CURRENT or SELECTED) with provenance. Never auto-appoints.', ['Pages: Propose script update from page wording'], page='text*', document='text*', label='text', source_version='text')
+def _dpropose_page(c, page, document, label=None, source_version='CURRENT'):
+    from . import creator
+    return creator.propose_script_from_page(c.w, c.A, page, document, label=label, source_version=source_version or 'CURRENT', actor='AGENT')
+
+
 @op('book.reader', READ, 'The pages in book order, each with the picture that says most: SELECTED, else the latest saved preview, else the artwork.', ['Reader'])
 def _brd(c):
     from . import creator
@@ -960,9 +972,9 @@ def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['pa
 
 
 @op('decision.request', REQUEST, 'Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop.',
-    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version', 'Confirm numbering', 'Rule on a reference'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', proposal='text', entity='text', sha256='text', role='text', ruling='text', reason='text', note='text')
-def _dr(c, kind, note=None, **args):
-    s = dec(c).create(kind, args, 'AGENT', note); r = s['request']
+    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version', 'Confirm numbering', 'Rule on a reference'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', proposal='text', entity='text', sha256='text', role='text', ruling='text', reason='text', note='text', depends_on='text')
+def _dr(c, kind, note=None, depends_on=None, **args):
+    s = dec(c).create(kind, args, 'AGENT', note, depends_on=depends_on); r = s['request']
     return {'id': r['id'], 'state': s['state'], 'question': r['question'], 'about': r['facts'], 'link': c.studio.url() + '#decision=' + r['id'] if c.studio else None,
             'tell_the_human': ('Open the link' if c.studio else 'Open the Studio (studio.open tells how)') + (' to see the page before and after' if kind == 'PAGE_SELECT' else ' and answer it in the Inbox') + '. Only you can decide; I cannot answer it for you.'}
 

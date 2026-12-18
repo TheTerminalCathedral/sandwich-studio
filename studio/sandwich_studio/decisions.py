@@ -145,15 +145,22 @@ class Decisions:
         need(b is not None, 'BALLOON_NOT_FOUND'); need(b['locks'].get(args.get('component')) is True, 'COMPONENT_IS_NOT_LOCKED')
         return {'page': page, 'balloon_id': b['id'], 'component': args['component'], 'text': b['text'], 'head': h['hash'], 'revision': h['revision']}
 
-    def create(self, kind, args, requested_by, note=None, direct=False):
+    def create(self, kind, args, requested_by, note=None, direct=False, depends_on=None):
         """direct: the HUMAN decides it now (see direct()): never folded into an agent's open request, never held back by the limit."""
         need(note is None or (isinstance(note, str) and len(note) <= 500 and note.isprintable()), 'DECISION_NOTE_INVALID: one line, up to 500 characters')
         need(isinstance(args, dict) and all(isinstance(v, str) and len(v) <= 200 for v in args.values()), 'DECISION_ARGUMENTS_INVALID'); f = self.facts(kind, args)
+        dep_sha = None
+        if depends_on is not None:
+            need(isinstance(depends_on, str) and ID.match(depends_on) is not None, 'DEPENDS_ON_INVALID: give a decision request id')
+            dep = self.show(depends_on)
+            need(dep['state'] in ('OPEN', 'CONFIRMED'), f"PREREQUISITE_DECISION_INVALID: {depends_on} is {dep['state']}")
+            dep_sha = dep['request']['request_sha256']
         now = [] if direct else self.list(); need(direct or sum(x['state'] == 'OPEN' for x in now) < MAX_OPEN, 'TOO_MANY_OPEN_REQUESTS: the HUMAN must answer or decline some first')
         for x in now:  # the same open question is not asked twice
-            if x['state'] == 'OPEN' and x['request']['kind'] == kind and x['request']['facts'] == f: return self.show(x['request']['id'])
+            if x['state'] == 'OPEN' and x['request']['kind'] == kind and x['request']['facts'] == f and x['request'].get('depends_on') == depends_on: return self.show(x['request']['id'])
         rid = f'DR-{len(self.ids()) + 1:04d}-{secrets.token_hex(4).upper()}'
-        r = {'schema': SCHEMA, 'id': rid, 'project_id': self.w.config['project_id'], 'kind': kind, 'question': KINDS[kind], 'args': args, 'facts': f, 'requested_by': requested_by, 'note': (note or None), 'created_utc': time.time()}
+        r = {'schema': SCHEMA, 'id': rid, 'project_id': self.w.config['project_id'], 'kind': kind, 'question': KINDS[kind], 'args': args, 'facts': f, 'requested_by': requested_by, 'note': (note or None), 'created_utc': time.time(),
+             **({'depends_on': depends_on, 'depends_on_sha256': dep_sha} if depends_on else {})}
         r['request_sha256'] = ws.digest(r); ap.atomic(self.w.within(self.base / rid / 'REQUEST.json', 'decision request'), ws.canonical(r)); return self.show(rid)
 
     def ids(self): return sorted(p.name for p in self.base.iterdir() if ID.match(p.name) and (p / 'REQUEST.json').is_file()) if self.base.is_dir() else []
@@ -194,6 +201,10 @@ class Decisions:
         allowed_ans = ('CONFIRM', 'DECLINE', 'REQUEST_CHANGES') if r['kind'] == 'WORK_ORDER_ACCEPT' else ('CONFIRM', 'DECLINE')
         need(ans in allowed_ans, 'DECISION_ANSWER_INVALID')
         need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); need(ans == 'DECLINE' or seen(r, body), 'LOOK_AT_IT_FIRST')
+        if ans == 'CONFIRM' and r.get('depends_on'):
+            dep = self.show(r['depends_on'])
+            need(dep['request']['request_sha256'] == r.get('depends_on_sha256'), 'PREREQUISITE_DECISION_CHANGED: ' + r['depends_on'])
+            need(dep['state'] == 'CONFIRMED', f"PREREQUISITE_DECISION_NOT_CONFIRMED: confirm {r['depends_on']} first (currently {dep['state']})")
         need(body.get('reason') is None or (isinstance(body['reason'], str) and len(body['reason']) <= 200 and body['reason'].isprintable()), 'REASON_INVALID: one line, up to 200 characters')
         if ans == 'REQUEST_CHANGES':
             for k in ('preserve', 'change'):
@@ -207,6 +218,10 @@ class Decisions:
         allowed_ans = ('CONFIRM', 'DECLINE', 'REQUEST_CHANGES') if r['kind'] == 'WORK_ORDER_ACCEPT' else ('CONFIRM', 'DECLINE')
         need(ans in allowed_ans, 'DECISION_ANSWER_INVALID')
         need(s['state'] in ('OPEN', 'STALE') if ans == 'DECLINE' else s['state'] == 'OPEN', 'DECISION_IS_' + s['state']); result = None
+        if ans == 'CONFIRM' and r.get('depends_on'):
+            dep = self.show(r['depends_on'])
+            need(dep['request']['request_sha256'] == r.get('depends_on_sha256'), 'PREREQUISITE_DECISION_CHANGED: ' + r['depends_on'])
+            need(dep['state'] == 'CONFIRMED', f"PREREQUISITE_DECISION_NOT_CONFIRMED: confirm {r['depends_on']} first (currently {dep['state']})")
         if ans in ('CONFIRM', 'REQUEST_CHANGES'):
             need(seen(r, body), 'LOOK_AT_IT_FIRST'); intent = self.w.within(self.dir(rid) / 'INTENT.json', 'decision intent')
             try: ap.atomic(intent, ws.canonical({'request_sha256': r['request_sha256'], 'answer': ans, 'at': time.time()}))

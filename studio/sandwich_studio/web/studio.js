@@ -391,7 +391,46 @@ async function decisions(id, pg) {
   }
   if (st.status === 'HUMAN_REVIEW_APPROVED') box.append(more('Withdraw the approval', el('p', {class: 'muted'}, 'All work and history are kept. The selected copy is marked as work in progress.'), el('button', {id: 'withdraw-approval', onclick: async () => {
     try { await reviewAction({operation: 'WITHDRAW_PAGE_APPROVAL', page: id, version_id: st.version_id, approval_revision: st.revision, approval_base_hash: st.hash, confirmation: ph.withdraw}); await page(id); } catch (e) { fail(e); } }}, 'Withdraw active approval')));
-  box.append(msg); $('#page-decisions').append(box);
+  box.append(msg);
+  const combWrap = el('div', {class: 'combined-review-box'});
+  const loadCombined = async () => {
+    combWrap.replaceChildren(el('p', {class: 'muted'}, 'Loading combined review…'));
+    try {
+      const cr = await get(`/api/page/${encodeURIComponent(id)}/combined-review`);
+      const kids = [el('p', {class: 'muted small'}, cr.note)];
+      const pics = [];
+      if (cr.selected) pics.push(el('figure', {}, el('img', {class: 'art', alt: 'SELECTED', style: 'max-height:220px', src: cr.selected.image}), el('figcaption', {}, 'SELECTED')));
+      if (cr.latest_preview) pics.push(el('figure', {}, el('img', {class: 'art', alt: 'Latest preview', style: 'max-height:220px', src: cr.latest_preview.image}), el('figcaption', {}, `Latest preview (rev ${cr.latest_preview.revision})`)));
+      if (pics.length) kids.push(el('div', {class: 'row'}, ...pics));
+      const scripts = (cr.source_documents || []).filter(doc => doc.type === 'SCENE_SCRIPT');
+      if (scripts.length) {
+        const scSel = el('select', {'aria-label': 'Scene script'}, ...scripts.map(sc => el('option', {value: sc.document}, `${sc.title} (${sc.document})`)));
+        const propMsg = el('div', {role: 'status', class: 'small'});
+        kids.push(el('div', {class: 'row'}, scSel, el('button', {class: 'ghost', onclick: async () => {
+          propMsg.textContent = 'Creating candidate script version…';
+          try {
+            const res = await post('/human/propose-script-from-page', {page: id, document: scSel.value, source_version: cr.selected ? 'SELECTED' : 'CURRENT'});
+            propMsg.className = 'ok small'; propMsg.textContent = `Candidate ${res.label} created (not appointed). Review it in Library or Inbox.`;
+            loadCombined();
+          } catch (e) { tell(propMsg, e, 'Could not propose script update: '); }
+        }}, 'Propose script update from page wording')), propMsg);
+      }
+      if ((cr.source_documents || []).length) {
+        kids.push(el('h4', {}, 'Source documents'), ...cr.source_documents.map(doc => el('div', {class: 'card small'},
+          el('strong', {}, `${doc.title || doc.document} (${doc.type || ''})`),
+          doc.has_unappointed_candidate ? el('span', {class: 'st draft'}, ' Unappointed candidate') : el('span', {class: 'muted'}, ' Current'),
+          doc.diff && doc.diff.lines ? el('pre', {class: 'mono small'}, doc.diff.lines.slice(0, 40).join('\n')) : '')));
+      }
+      if ((cr.open_decisions || []).length) {
+        kids.push(el('h4', {}, 'Open Inbox decisions & dependencies'), el('ul', {}, ...cr.open_decisions.map(od => el('li', {},
+          el('b', {}, od.id), ` · ${od.kind}`,
+          od.depends_on ? ` (depends on ${od.depends_on}: ${od.prerequisite_state}${od.blocked_by_prerequisite ? ' — BLOCKED until confirmed' : ''})` : ''))));
+      }
+      combWrap.replaceChildren(...kids);
+    } catch (e) { tell(combWrap, e, 'Combined review unavailable: '); }
+  };
+  box.append(more('Combined Revision & Source Review', el('button', {class: 'ghost', onclick: loadCombined}, 'Load combined page & source review'), combWrap));
+  $('#page-decisions').append(box);
   // details: exact versions, identities and the decision history
   const cur = d.versions.filter(v => head && v.identity.state_hash === head.hash && v.editor_revision === head.revision).pop();
   const rows = [...d.history.map(e => ({kind: 'SELECTED', ...e})), ...d.final_history.map(e => ({kind: 'FINAL', ...e}))].sort((a, b) => b.time_utc - a.time_utc);

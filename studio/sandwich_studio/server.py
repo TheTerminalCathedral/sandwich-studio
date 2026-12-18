@@ -562,6 +562,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(pg)
             if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'artwork':
                 with LOCK: return self.json(artwork_mod.candidates(W, parts[3]))
+            if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'combined-review':
+                from . import creator
+                with LOCK: return self.json(creator.combined_review(W, A, parts[3]))
             if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'approvals':
                 with LOCK: return self.json({'status': A.status(parts[3]), 'history': A.history(parts[3]), 'versions': A.versions(parts[3]),
                                               'final': A.final_status(parts[3]), 'final_history': A.final_history(parts[3]),
@@ -762,6 +765,11 @@ class Handler(BaseHTTPRequestHandler):
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: s = decisions_mod.Decisions(W, A).create('DOCUMENT_APPOINT', {'document': str(body.get('id')), 'version_id': str(body.get('version_id'))}, 'HUMAN')
                 return self.json({'id': s['request']['id'], 'state': s['state']})
+            if self.path == '/human/propose-script-from-page':  # creates a candidate SCENE_SCRIPT version from exact page wording; never auto-appoints
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                from . import creator
+                with LOCK: return self.json(creator.propose_script_from_page(W, A, body.get('page'), body.get('document'), label=body.get('label') or None, source_version=body.get('source_version') or 'CURRENT', actor='HUMAN'))
             if self.path == '/human/decision':  # the HUMAN answers what an agent asked
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: r = decisions_mod.Decisions(W, A).check(body)
