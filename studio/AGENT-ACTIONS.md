@@ -142,6 +142,9 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `document.impact` | What appointing a document version would change: pages whose dialogue no longer matches (scripts), book pages whose page map row or direction section changes, and the open work orders that would go stale. | document*, version_id* |
 | `project.index` | The current sources of truth in one place: the story, every document with its CURRENT version and who appointed it, the style authority, the page map, the numbering, the library and the pages. | - |
 | `page.timeline` | Everything recorded for a page, newest first: draft revisions, review versions, SELECTED and FINAL records, checkpoints, runs and work orders. | page* |
+| `page.combined_review` | Read-only combined view of a page revision, affected source document diffs, and Inbox decision dependencies. Approves nothing. | page* |
+| `page.parse_script` | Parse an appointed SCENE_SCRIPT document deterministically into structured dialogue entries, marking each line CONFIDENT or NEEDS_REVIEW without guessing. | document*, version_id |
+| `page.alternates` | Side-by-side comparison data for a page and any unnumbered alternate drafts (<PAGE_ID>_ALT_<n>). Writes nothing. | page* |
 | `book.reader` | The pages in book order, each with the picture that says most: SELECTED, else the latest saved preview, else the artwork. | - |
 
 **PREVIEW**
@@ -182,6 +185,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `regions.apply` | Apply the region proposals of a PAGE_REGION_PROPOSAL work order the HUMAN accepted for this page and artwork: a new draft revision that can be undone. It replaces only placeholder speaker targets and earlier proposals. Findings against the regions are advice to the HUMAN. | page*, state_hash*, revision*, work_order* |
 | `lettering.undo` | Back to the previous revision. | page*, state_hash*, revision* |
 | `page.prepare_review` | Prepare an immutable review version of the current draft (needs a saved preview). Not an approval. | page*, state_hash*, revision* |
+| `page.propose_dialogue_revision` | Prepare and validate a page-scoped dialogue revision proposal (add, replace, or remove entries) without modifying the draft or appointed script. Ask the HUMAN in the Inbox with decision.request kind=DIALOGUE_REVISION. | page*, ops_json*, note |
 | `project.set_language` | Set the content language of this project (a tag such as en, fr, pt-BR) for results people read. | language* |
 | `run.add_attempt` | Add an attempt beside the earlier ones from a work order of the page: the order, its journal, its result receipt and its result files. Changes no page; decides nothing. | page*, run*, work_order*, note |
 | `run.create` | Start a new production run for a page (written once; then run.add_attempt). | page*, label*, purpose |
@@ -206,7 +210,7 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `document.create` | Create a new, empty document of a type (then document.add_version); a CANON document may have a category (STORY, CHARACTERS, SYSTEMS, WORLD, VISUAL). | document*, type*, title*, language, category |
 | `document.import` | Import existing document versions byte for byte. An imported CURRENT label is recorded as an imported label; nothing is appointed by the HUMAN. | package* |
 | `master.import` | Import characters and their files with roles, byte for byte. SELECTED and APPROVED are imported labels with their source; nothing is decided. | package* |
-| `page.add` | New page from artwork and dialogue of the appointed story. With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign, work_order |
+| `page.add` | New page from artwork and dialogue of the appointed story (or from an appointed SCENE_SCRIPT via script_document). With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both. | page*, title*, art_file, art_asset, from_plan, dialogue, panels, assign, work_order, script_document, script_entries_json, script_sha256 |
 | `history.import` | Keep a history package as evidence in this project. Approves, selects, finalizes, appoints and makes current nothing. | package* |
 | `page.import_existing` | Import an existing lettering page from an import package as a TEST_ONLY draft. Approves, selects, finalizes and appoints nothing; history is kept as evidence. | package* |
 | `reference.add` | Copy a reference image for a character, group, location or prop; with a role it is a CANDIDATE for that role (for example IDENTITY or DESIGN). With work_order (a CREATIVE_IMAGE the HUMAN accepted), file is one of its images (its name) and the entry records where it came from. | character*, file*, role, label, work_order |
@@ -219,12 +223,13 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 | `master.link_source` | Link a library entry to a section of a document version (its heading, as written; at most 16 KB): shown with the entry, checked by hash. | entity*, document*, version_id*, heading* |
 | `ideas.add` | Add one line to the working ideas (a new version of the WORKING_IDEAS note). It decides and directs nothing. | text* |
 | `page.checkpoint` | Record a named checkpoint of a page: its exact draft revision, its SELECTED version and approval record, its FINAL record. Written once; approves, flattens and changes nothing. | page*, label* |
+| `document.propose_from_page` | Create a candidate SCENE_SCRIPT document version from the exact wording on a page (CURRENT or SELECTED) with provenance. Never auto-appoints. | page*, document*, label, source_version |
 
 **RUN_WORK_ORDER**
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). Pass predecessor=<WO id> to link a replacement to its predecessor. See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region, repair_source, panels, border_style, intensity, size_fit, purpose, subject, from_images, predecessor |
+| `workorder.prepare` | Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page (and optional replace_page=<PAGE_ID> to prepare an unnumbered alternate draft <PAGE_ID>_ALT_<n> without moving book numbers). An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). Pass predecessor=<WO id> to link a replacement to its predecessor. See docs/IMAGE-METHOD.md. | operation*, page, note, language, book_page, cast, reference_limit, region, repair_source, panels, border_style, intensity, size_fit, purpose, subject, from_images, predecessor, replace_page |
 | `workorder.start` | Start a HUMAN-authorized work order. | id* |
 | `workorder.submit` | Submit the result file or folder (write it to cache/agent-results/<id>/ in the project first). | id*, result* |
 | `workorder.validate` | Let the product check the submitted result. | id* |
@@ -234,10 +239,11 @@ powershell -ExecutionPolicy Bypass -File "<program folder>\scripts\studio.ps1" -
 
 | Operation | Does | Arguments (`*` required) |
 |---|---|---|
-| `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, proposal, entity, sha256, role, ruling, reason, note |
+| `decision.request` | Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop. | kind*, page, version_id, proposal_id, id, balloon_id, component, document, proposal, entity, sha256, role, ruling, reason, note, depends_on |
 | `decision.retract` | Retract an unanswered agent-filed Inbox request (optionally linked to its replacement). Never decides, rejects, or launches anything. | id*, reason, superseded_by |
 | `pages.insert` | Propose inserting a new book page at a number: the pages from it on move one on, and an id is reserved for the new page. Files decision PAGE_NUMBERING; only the HUMAN confirms it. numbered_documents: appointed page maps or direction packs (comma-separated) already written for the new numbering. | at*, reason*, numbered_documents, note |
 | `pages.renumber` | Propose other book numbers for pages (PAGE_004=5,PAGE_005=4). Files decision PAGE_NUMBERING; only the HUMAN confirms it. Pages keep their ids. | numbers*, reason*, numbered_documents, note |
+| `pages.propose_alternate_swap` | Propose promoting an unnumbered alternate page into the exact book number of current_page, retiring current_page to unnumbered history while preserving all later book numbers, approvals, and history. Files decision PAGE_NUMBERING; only the HUMAN confirms it. | current_page*, alternate_page*, reason*, note |
 
 
 ## Every Studio action and how Codex reaches it
