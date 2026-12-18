@@ -129,5 +129,32 @@ class Inbox(unittest.TestCase):
         c, done = st.nav('/human/decision', {**self.item(again), 'answer': 'CONFIRM'}); self.assertEqual(c, 200, done)
         self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['state'], 'ACCEPTED')
 
+    def test_withdraw_superseded_inbox_request_and_retire_work_order(self):
+        """Issue #82: requester withdraws own unanswered Inbox request with optional replacement link; cannot withdraw HUMAN or answered requests."""
+        st = self.studio()
+        w1, w2 = self.order('PAGE_001'), self.order('PAGE_002')
+        r1 = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=w1)
+        r2 = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=w2)
+        wd = agent(self.proj, 'decision.withdraw', id=r1['id'], reason='Replaced by revised brief', superseded_by=r2['id'])
+        self.assertEqual(wd['state'], 'WITHDRAWN')
+        self.assertEqual(wd['outcome']['superseded_by'], r2['id'])
+        self.assertEqual(wd['outcome']['reason'], 'Replaced by revised brief')
+        self.assertFalse(decisions.confirmed(self.proj, r1['id'], 'WORK_ORDER_AUTHORIZE', {'id': w1}), 'withdrawal is never confirmation')
+        self.assertEqual(self.state(w1), 'PREPARED', 'withdrawing request does not reject or authorize the work order')
+        # Cannot confirm or withdraw a withdrawn request
+        c, err = st.nav('/human/decision', {**self.item(r1), 'answer': 'CONFIRM'})
+        self.assertEqual(c, 409); self.assertIn('DECISION_IS_WITHDRAWN', err['error'])
+        self.assertIn('DECISION_ALREADY_ANSWERED', agent(self.proj, 'decision.withdraw', ok=False, id=r1['id']))
+        # Agent cannot withdraw a HUMAN-filed request
+        s = dm.Store(self.proj); s.create('NOTES82', 'NOTE', 'Notes 82'); v1 = s.add_version('NOTES82', b'hi\n', 'v1', 'HUMAN')['version_id']
+        c, hreq = st.nav('/human/document-appoint-request', {'id': 'NOTES82', 'version_id': v1}); self.assertEqual(c, 200, hreq)
+        self.assertIn('WITHDRAW_ONLY_OWN_REQUEST', agent(self.proj, 'decision.withdraw', ok=False, id=hreq['id']))
+        # HUMAN can retire awaiting work order as superseded with replacement link, keeping history
+        o1 = agent(self.proj, 'workorder.show', id=w1)['order']
+        c, ret = st.nav('/human/work-order', {'id': w1, 'order_sha256': o1['order_sha256'], 'operation': 'REJECT', 'reason': 'Superseded by replacement', 'superseded_by': w2})
+        self.assertEqual(c, 200, ret)
+        self.assertEqual(ret['event']['state'], 'REJECTED')
+        self.assertEqual(ret['event']['superseded_by'], w2)
+
 
 if __name__ == '__main__': unittest.main()

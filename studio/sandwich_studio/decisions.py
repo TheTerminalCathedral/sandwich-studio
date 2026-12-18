@@ -185,6 +185,25 @@ class Decisions:
             return dict(self.show(rid), result=json.loads(json.dumps(result, default=str)), decision_state='RECORDED', answer_record='NOT_WRITTEN', answer_note='Your decision is recorded. Only the answer of this request could not be filed. ' + problems.explain(ex))
         return self.show(rid)
 
+    def withdraw(self, rid, actor, reason=None, superseded_by=None):
+        """Withdraw an unanswered Inbox request (issue #82). Never approves, rejects, or launches anything."""
+        s = self.show(rid); r = s['request']
+        need(s['outcome'] is None, 'DECISION_ALREADY_ANSWERED: an answered request stays in history and cannot be withdrawn')
+        need(s['state'] in ('OPEN', 'STALE'), 'DECISION_IS_' + s['state'])
+        human_actors = {'HUMAN', 'HUMAN_UI', 'HUMAN_BROWSER_CHANNEL'}
+        if actor not in human_actors:
+            need(r.get('requested_by') not in human_actors, 'WITHDRAW_ONLY_OWN_REQUEST: an agent may withdraw only its own unanswered requests')
+        need(reason is None or (isinstance(reason, str) and len(reason) <= 200 and reason.isprintable()), 'REASON_INVALID: one line, up to 200 characters')
+        if superseded_by is not None:
+            need(isinstance(superseded_by, str) and (ID.match(superseded_by) is not None or wo_mod.WO_ID.match(superseded_by) is not None), 'SUPERSEDED_BY_INVALID: give a request id or work order id')
+            if ID.match(superseded_by): self.dir(superseded_by)
+            else: wo_mod.Orders(self.w).order(superseded_by)
+        o = {'schema': 'SANDWICH_DECISION_OUTCOME/v1', 'request_sha256': r['request_sha256'], 'answer': 'WITHDRAWN', 'decided_by': actor,
+             'requested_by': r['requested_by'], 'withdrawn_utc': time.time(), 'reason': (reason or 'Withdrawn by requester'),
+             **({'superseded_by': superseded_by} if superseded_by else {}), 'result': None}
+        ap.atomic(self.w.within(self.dir(rid) / 'OUTCOME.json', 'decision outcome'), ws.canonical(o))
+        return self.show(rid)
+
     # ---- several answers with one HUMAN confirmation (an exact selection the HUMAN saw) ----
     def on_its_own(self, s):
         """Why this request cannot be confirmed in a batch, or None."""

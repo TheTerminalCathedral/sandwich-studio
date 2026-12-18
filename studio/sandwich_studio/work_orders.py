@@ -490,7 +490,12 @@ class Orders:
                 drift = self.result_drift(wid); need(not drift, drift[0] if drift else '')
                 need(not check_result(o, self.dir(wid) / 'result', self.w), 'RESULT_NO_LONGER_VALID')
                 return accept_effect(o, self.dir(wid) / 'result', self.w, json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8'))['files'])
-        expect, new = HUMAN[op]; ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None, order_sha256=o['order_sha256'])  # the exact order the HUMAN saw
+        expect, new = HUMAN[op]
+        sup = body.get('superseded_by') or None
+        if sup is not None:
+            need(op == 'REJECT' and isinstance(sup, str) and WO_ID.match(sup) is not None and sup != wid, 'SUPERSEDED_BY_INVALID: give another work order id')
+            self.order(sup)
+        ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None, order_sha256=o['order_sha256'], **({'superseded_by': sup} if sup else {}))  # the exact order the HUMAN saw
         return {'event': ev, 'show': self.show(wid)}
 
 

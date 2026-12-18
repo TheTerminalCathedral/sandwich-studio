@@ -963,6 +963,10 @@ def _dl(c): return [{'id': d['request']['id'], 'kind': d['request']['kind'], 'st
 def _ds(c, id): return dec(c).show(id)
 
 
+@op('decision.withdraw', REQUEST, 'Withdraw an unanswered agent-filed Inbox request (optionally linked to its replacement). Never decides, rejects, or launches anything.', ['Inbox: withdraw'], id='text*', reason='text', superseded_by='text')
+def _dw(c, id, reason=None, superseded_by=None): return dec(c).withdraw(id, 'AGENT', reason=reason, superseded_by=superseded_by)
+
+
 @op('decision.news', READ, 'What the HUMAN decided since you last looked (issue #67): answers and batches recorded after the token you pass, oldest first. Pass back "next" the next time; without since: everything. Each answer is checked again with decision.show before you act on it.', ['Inbox: answers'], since='text')
 def _dn(c, since=None):
     need(since is None or re.fullmatch(r'\d{1,12}(\.\d{1,6})?', since) is not None, 'SINCE_INVALID: pass the "next" value of the last decision.news')
