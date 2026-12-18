@@ -249,11 +249,16 @@ def combined_review(w, a, page_id):
     by_id = {x['request']['id']: x for x in all_reqs}
     doc_ids = {d['document'] for d in docs}
     related = []
+    direct_ids = set()
     for x in all_reqs:
         if x['state'] != 'OPEN': continue
         r = x['request']; f = r['facts']
-        if f.get('page') == page_id or f.get('document') in doc_ids or r.get('depends_on'):
-            dep_id = r.get('depends_on')
+        if f.get('page') == page_id or f.get('document') in doc_ids:
+            direct_ids.add(r['id'])
+    for x in all_reqs:
+        if x['state'] != 'OPEN': continue
+        r = x['request']; f = r['facts']; dep_id = r.get('depends_on')
+        if r['id'] in direct_ids or (dep_id and dep_id in direct_ids):
             dep = by_id.get(dep_id) if dep_id else None
             dep_state = dep['state'] if dep else None
             related.append({

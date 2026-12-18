@@ -63,7 +63,12 @@ class DialogueRevisions(unittest.TestCase):
         self.assertIn('D_CAP_NEW', by_id)
         self.assertEqual(by_id['D_CAP_NEW']['expressive']['balloon_style'], 'CAPTION')
 
-        # Second revision: remove the added caption (composes cleanly on top of previous revision)
+        # Second revision: preview + remove the added caption (verifies preview works on a page that already has panel_dialogue_revision, and expressive_overrides property keys are preserved)
+        self.assertIn('font_family', s1.get('expressive_overrides', {}))
+        self.assertIn('font_size_micropt', s1.get('expressive_overrides', {}))
+        prev2 = dr.preview(w, 'PAGE_001', [{'op': 'remove', 'entry_id': 'D_CAP_NEW'}])
+        self.assertTrue(prev2['valid'], prev2)
+        self.assertEqual(len(prev2['diff']['removed']), 1)
         res2 = dr.apply(w, 'PAGE_001', [{'op': 'remove', 'entry_id': 'D_CAP_NEW'}], actor='HUMAN')
         s2 = w._snapshot(pdir, res2['new_head'])
         self.assertNotIn('D_CAP_NEW', {b['id'] for b in s2['balloons']})

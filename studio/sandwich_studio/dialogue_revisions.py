@@ -55,10 +55,14 @@ def _next_balloons(state, after_entries):
         if eid in old_by_id:
             b = copy.deepcopy(old_by_id[eid])
             text_changed = b['text'] != e['text']
+            panel_changed = b['panel'] != pid
             b['speaker'] = e['speaker']
             b['text'] = e['text']
             b['order'] = e['reading_order']
             b['panel'] = pid
+            if panel_changed:
+                tgt = next((r['id'] for r in state.get('regions', []) if r.get('panel') == pid and r.get('kind') == 'SPEAKER_TARGET'), None)
+                b['target_id'] = None if not e['speaker'] else tgt
             if text_changed:
                 ex = dict(b.get('expressive') or {})
                 ex['text_sha256'] = xp.text_hash(e['text'])
@@ -120,22 +124,23 @@ def _build_record(w, page_id, combined_ops, actor='HUMAN', note=None):
     }
 
 
-def _clean_state_refs(state, valid_ids, text_changed_ids=()):
-    """Remove references to deleted balloon ids and drop stale text_style_spans on text-changed balloons only."""
+def _clean_state_refs(state, valid_ids):
+    """Remove references to deleted balloon ids from optional state maps without touching unaffected balloons."""
     if isinstance(state.get('expressive_overrides'), dict):
         cleaned = {}
-        for k, v in state['expressive_overrides'].items():
-            if k not in valid_ids: continue
-            if k in text_changed_ids and isinstance(v, dict):
-                nv = {sk: sv for sk, sv in v.items() if sk not in ('text_style_spans', 'text_sha256', 'spans')}
-                if nv: cleaned[k] = nv
+        for prop, mapping in state['expressive_overrides'].items():
+            if isinstance(mapping, dict):
+                cleaned[prop] = {k: v for k, v in mapping.items() if k in valid_ids}
             else:
-                cleaned[k] = v
+                cleaned[prop] = mapping
         state['expressive_overrides'] = cleaned
     if isinstance(state.get('bubble_layer_order'), list):
         state['bubble_layer_order'] = [x for x in state['bubble_layer_order'] if x in valid_ids]
-    if isinstance(state.get('bubble_connections'), list):
-        state['bubble_connections'] = [c for c in state['bubble_connections'] if isinstance(c, dict) and c.get('a') in valid_ids and c.get('b') in valid_ids]
+    bc = state.get('bubble_connections')
+    if isinstance(bc, dict):
+        state['bubble_connections'] = {k: v for k, v in bc.items() if k in valid_ids and (not isinstance(v, dict) or v.get('target') in valid_ids)}
+    elif isinstance(bc, list):
+        state['bubble_connections'] = [c for c in bc if isinstance(c, dict) and c.get('a') in valid_ids and c.get('b') in valid_ids]
 
 
 def _validate_in_subprocess(project_root, page_id, state, rev_record):
@@ -165,10 +170,9 @@ def preview(w, page_id, ops, actor='HUMAN', note=None):
     combined_ops, before_entries, after_entries = _compose_ops(w, page_id, state, ops)
     rec = _build_record(w, page_id, combined_ops, actor=actor, note=note)
     nxt = copy.deepcopy(state)
-    old_text = {b['id']: b['text'] for b in state['balloons']}
     nxt['balloons'] = _next_balloons(state, after_entries)
-    changed_text = {b['id'] for b in nxt['balloons'] if old_text.get(b['id']) != b['text']}
-    _clean_state_refs(nxt, {b['id'] for b in nxt['balloons']}, changed_text)
+    _clean_state_refs(nxt, {b['id'] for b in nxt['balloons']})
+    nxt['panel_dialogue_revision'] = {'path': '__PREVIEW__', 'sha256': '0' * 64}
     res = _validate_in_subprocess(w.root, page_id, nxt, rec)
     return {
         'page': page_id, 'head': h['hash'], 'revision': h['revision'],
@@ -265,8 +269,7 @@ def _cli_check(argv):
         return orig_record(r_root, ref, schema, code)
     de.record = _mem_record
     try:
-        if 'panel_dialogue_revision' not in state:
-            state = dict(state, panel_dialogue_revision={'path': '__PREVIEW__', 'sha256': '0' * 64})
+        state = dict(state, panel_dialogue_revision={'path': '__PREVIEW__', 'sha256': '0' * 64})
         sc = sv.scene_for(state)
     finally:
         de.record = orig_record

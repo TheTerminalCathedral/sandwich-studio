@@ -128,8 +128,10 @@ def propose(w, insert_at=None, numbers_text=None, reason='', numbered_documents=
     need(len(new) <= MAX_PAGES, 'NUMBERING_TOO_MANY_PAGES'); changes = _diff(now, new)
     need(changes, 'NUMBERING_UNCHANGED: every page already has that number')
     docs = _appointed_documents(w); kept = sorted(set(numbered_documents or [])); need(set(kept) <= set(docs), 'NUMBERING_DOCUMENT_UNKNOWN: numbered_documents are appointed page maps or page direction packs')
+    unnum = sorted(set((e or {}).get('unnumbered') or []) - set(new))
     body = {'schema': PROPOSAL, 'project_id': w.config['project_id'], 'base_epoch': e and e['epoch_sha256'], 'numbers': dict(sorted(new.items())), 'changes': changes, 'reserved': reserved,
-            'insert_at': insert_at, 'reason': reason, 'numbered_documents': kept, 'proposed_by': actor, 'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+            'insert_at': insert_at, 'reason': reason, 'numbered_documents': kept, 'proposed_by': actor, 'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+            **({'unnumbered': unnum} if unnum else {})}
     data = _bytes(body); h = ic.sha(data); dest = base(w) / 'proposals' / f'{h}.json'
     if not dest.exists(): safe_files.put(dest, data)
     return dict(body, proposal_sha256=h)

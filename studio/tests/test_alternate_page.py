@@ -64,6 +64,16 @@ class AlternatePageRebuild(unittest.TestCase):
         self.assertEqual(after_nums.get('PAGE_002'), 2, 'later book numbers must not shift')
         self.assertTrue((self.proj / 'pages' / 'PAGE_001' / 'DIALOGUE_BINDING.json').is_file(), 'superseded draft files preserved')
 
+        # Subsequent pages.insert carries forward retired unnumbered PAGE_001 and never resurrects it
+        ins = agent(self.proj, 'pages.insert', at=2, reason='Insert bridge page')
+        req_ins = agent(self.proj, 'decision.show', id=ins['decision'])['request']
+        c, res_ins = self.st.nav('/human/decision', {'id': req_ins['id'], 'request_sha256': req_ins['request_sha256'], 'answer': 'CONFIRM', 'looked': True})
+        self.assertEqual(c, 200, res_ins)
+        final_nums = numbering.numbers(ws.Workspace(self.proj))
+        self.assertNotIn('PAGE_001', final_nums, 'retired draft must never be resurrected by later insert')
+        self.assertEqual(final_nums.get('PAGE_001_ALT_1'), 1)
+        self.assertEqual(final_nums.get('PAGE_002'), 3)
+
 
 if __name__ == '__main__':
     unittest.main()

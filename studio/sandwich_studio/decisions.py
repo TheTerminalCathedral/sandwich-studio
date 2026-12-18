@@ -130,7 +130,7 @@ class Decisions:
                         comp = (prep.get('composition') or {}).get('panels') or []
                         avail_panels = [p['id'] for p in comp if isinstance(p, dict) and p.get('id')]
                         if not avail_panels:
-                            n_panels = ((prep.get('page_map_row') or {}).get('panels')) or 0
+                            n_panels = (((prep.get('page_map') or {}).get('row') or {}).get('panels')) or 0
                             if isinstance(n_panels, int) and 0 < n_panels <= 24:
                                 avail_panels = [f'P{i}' for i in range(1, n_panels + 1)]
                     except Exception: pass
@@ -411,6 +411,7 @@ class Decisions:
         elif k == 'LETTERING_UNLOCK': need(unlock is not None, 'UNLOCK_NOT_AVAILABLE'); result = unlock(f, rid)
         elif k == 'DIALOGUE_REVISION':
             from . import dialogue_revisions as dr_mod
+            if unlock is not None and hasattr(unlock, 'require_no_editor'): unlock.require_no_editor()
             result = dr_mod.apply_proposal(self.w, f['page'], f['proposal_id'], f['proposal_sha256'], request_id=rid)
         elif k == 'PAGE_NUMBERING':
             from . import numbering

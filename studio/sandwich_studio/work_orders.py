@@ -577,8 +577,8 @@ class Orders:
                 return self.prepare('PANEL_REPAIR', page=page, region=panels[0], note=note, actor=actor, predecessor=wid)
             return self.prepare('PAGE_REWORK', page=page, note=note, actor=actor, predecessor=wid)
         if book_page is not None and o['operation'] == FROM_DIRECTION:
-            return self.prepare(FROM_DIRECTION, book_page=book_page, note=note, actor=actor, predecessor=wid)
-        return self.prepare(o['operation'], page=page, book_page=book_page, note=note, actor=actor, predecessor=wid)
+            return self.prepare(FROM_DIRECTION, book_page=book_page, note=note, actor=actor, predecessor=wid, replace_page=o['scope'].get('replace_page'))
+        return self.prepare(o['operation'], page=page, book_page=book_page, note=note, actor=actor, predecessor=wid, replace_page=o['scope'].get('replace_page'))
 
 
 def check_result(o, r, w):
