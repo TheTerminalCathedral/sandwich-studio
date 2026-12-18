@@ -901,10 +901,10 @@ def _wr(c, id, path):
     f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
 
 
-@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). Pass predecessor=<WO id> to link a replacement to its predecessor. See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text', panels='text', border_style='text', intensity='int', size_fit='bool', purpose='text', subject='text', from_images='text', predecessor='text')
-def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None, predecessor=None):
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page (and optional replace_page=<PAGE_ID> to prepare an unnumbered alternate draft <PAGE_ID>_ALT_<n> without moving book numbers). An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). Pass predecessor=<WO id> to link a replacement to its predecessor. See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text', panels='text', border_style='text', intensity='int', size_fit='bool', purpose='text', subject='text', from_images='text', predecessor='text', replace_page='text')
+def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None, predecessor=None, replace_page=None):
     need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
-    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source, panels=panels, border_style=border_style, intensity=intensity, size_fit=size_fit, purpose=purpose, subject=subject, from_images=from_images, predecessor=predecessor)
+    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source, panels=panels, border_style=border_style, intensity=intensity, size_fit=size_fit, purpose=purpose, subject=subject, from_images=from_images, predecessor=predecessor, replace_page=replace_page)
 
 
 @op('workorder.draft_revision_notes', EDIT, 'Draft revision notes (what to preserve and what to change) for a VALIDATED work order result (issue #83). Never decides or changes work order state.', ['Inbox: draft revision notes'], id='text*', preserve='text', change='text')
@@ -971,6 +971,22 @@ def _pins(c, at, reason, numbered_documents=None, note=None): return _numbering_
 def _pren(c, numbers, reason, numbered_documents=None, note=None): return _numbering_request(c, note, numbers_text=numbers, reason=reason, numbered_documents=_docs_list(numbered_documents))
 
 
+@op('page.alternates', READ, 'Side-by-side comparison data for a page and any unnumbered alternate drafts (<PAGE_ID>_ALT_<n>). Writes nothing.', ['Pages: Compare alternates'], page='text*')
+def _palts(c, page):
+    from . import numbering
+    return numbering.alternates(c.w, c.A, page)
+
+
+@op('pages.propose_alternate_swap', REQUEST, 'Propose promoting an unnumbered alternate page into the exact book number of current_page, retiring current_page to unnumbered history while preserving all later book numbers, approvals, and history. Files decision PAGE_NUMBERING; only the HUMAN confirms it.', ['Confirm numbering'], current_page='text*', alternate_page='text*', reason='text*', note='text')
+def _palt_swap(c, current_page, alternate_page, reason, note=None):
+    from . import numbering
+    r = numbering.propose_alternate_swap(c.w, current_page, alternate_page, reason=reason, actor='AGENT')
+    s = dec(c).create('PAGE_NUMBERING', {'proposal': r['proposal_sha256']}, 'AGENT', note); q = s['request']
+    return {'proposal': r['proposal_sha256'], 'changes': r['changes'], 'decision': q['id'], 'state': s['state'],
+            'link': c.studio.url() + '#decision=' + q['id'] if c.studio else None,
+            'tell_the_human': 'Open the link (or the Studio) to compare the alternate side-by-side and confirm in the Inbox. Only you can swap the book slot; all earlier drafts and approvals stay in history.'}
+
+
 # ---- HUMAN decisions: an agent asks -----------------------------------------------------------------------------------------------------
 def dec(c):
     from . import decisions
@@ -978,7 +994,7 @@ def dec(c):
 
 
 @op('decision.kinds', READ, 'What can be asked, and the arguments each kind needs.')
-def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id'], 'PAGE_NUMBERING': ['proposal'], 'REFERENCE_RULING': ['entity', 'sha256', 'role', 'ruling (APPROVE, SELECT, REJECT, STYLE_COMPATIBLE, STYLE_INCOMPATIBLE)', 'reason']}
+def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id'], 'PAGE_NUMBERING': ['proposal'], 'REFERENCE_RULING': ['entity', 'sha256', 'role', 'ruling (APPROVE, SELECT, REJECT, STYLE_COMPATIBLE, STYLE_INCOMPATIBLE)', 'reason'], 'DIALOGUE_REVISION': ['page', 'proposal_id']}
 
 
 @op('decision.request', REQUEST, 'Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop.',

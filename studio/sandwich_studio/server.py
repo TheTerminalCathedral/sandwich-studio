@@ -568,6 +568,9 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'combined-review':
                 from . import creator
                 with LOCK: return self.json(creator.combined_review(W, A, parts[3]))
+            if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'alternates':
+                from . import numbering
+                with LOCK: return self.json(numbering.alternates(W, A, parts[3]))
             if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'approvals':
                 with LOCK: return self.json({'status': A.status(parts[3]), 'history': A.history(parts[3]), 'versions': A.versions(parts[3]),
                                               'final': A.final_status(parts[3]), 'final_history': A.final_history(parts[3]),
@@ -825,6 +828,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/human/numbering-proposal':  # the HUMAN arranges the book: a proposal to look at, decided with /human/decide; nothing moves before that
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 from . import numbering
+                if body.get('replace_page') and body.get('alternate_page'):
+                    with LOCK: r = numbering.propose_alternate_swap(W, body['replace_page'], body['alternate_page'], reason=body.get('reason') or '', actor='HUMAN')
+                    return self.json({'proposal': r['proposal_sha256'], 'changes': r['changes'], 'reserved': r['reserved']})
                 if not isinstance(body.get('numbers'), str) or not isinstance(body.get('reason'), str): raise ValueError('NUMBERING_PROPOSAL_INVALID')
                 with LOCK: r = numbering.propose(W, numbers_text=body['numbers'], reason=body['reason'], actor='HUMAN')
                 return self.json({'proposal': r['proposal_sha256'], 'changes': r['changes'], 'reserved': r['reserved']})

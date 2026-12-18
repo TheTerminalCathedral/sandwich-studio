@@ -254,16 +254,29 @@ class Orders:
         p = self.w.studio.get('content_language')
         return {'language': language or p or 'en', 'from': 'TASK' if language else 'PROJECT' if p else 'DEFAULT', 'note': 'Write the result in this language. Quote dialogue exactly as it is; never translate or change existing content.'}
 
-    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None, predecessor=None):
+    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None, predecessor=None, replace_page=None):
         """dry: assemble and check the whole order exactly as it would be prepared, and write nothing (the preflight)."""
         need(operation in OPERATIONS, 'WORK_ORDER_OPERATION_UNKNOWN: ' + ', '.join(OPERATIONS)); spec = OPERATIONS[operation]
         need(bool(page) == spec['needs_page'], 'WORK_ORDER_PAGE_SCOPE_INVALID')
         need(book_page is None or spec.get('needs_book_page', False), 'WORK_ORDER_BOOK_PAGE_SCOPE_INVALID: only PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page')
         prep = None
+        need(replace_page is None or spec.get('needs_book_page', False), 'WORK_ORDER_REPLACE_PAGE_SCOPE_INVALID: only PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take replace_page')
+        alt_page_id = None
         if spec.get('needs_book_page'):
             from . import production
             need(book_page is None or type(book_page) is int, 'BOOK_PAGE_INVALID: a page number from 1'); prep = production.prepare(self.w, book_page); book_page = prep['book_page']  # none given: the next page
-            need(not prep['blockers'], 'PAGE_NOT_PREPARED: ' + '; '.join(prep['blockers'])); need(operation != COMPOSITION or prep['page_map']['row']['panels'] <= 12, f"COMPOSITION_TOO_MANY_PANELS: the page map row has {prep['page_map']['row']['panels']} panels; a composition has at most 12"); need(not prep['page_in_project'], f"PAGE_ALREADY_IN_PROJECT: {prep['page']}; a rework of it is PAGE_REWORK")
+            need(not prep['blockers'], 'PAGE_NOT_PREPARED: ' + '; '.join(prep['blockers'])); need(operation != COMPOSITION or prep['page_map']['row']['panels'] <= 12, f"COMPOSITION_TOO_MANY_PANELS: the page map row has {prep['page_map']['row']['panels']} panels; a composition has at most 12")
+            if replace_page is not None:
+                need(replace_page in self.w.page_ids(), f'REPLACE_PAGE_UNKNOWN: {replace_page}')
+                need(prep['page'] == replace_page, f"REPLACE_PAGE_SLOT_MISMATCH: book page {book_page} is {prep['page']}, not {replace_page}")
+                existing = set(self.w.page_ids())
+                for k_alt in range(1, 1000):
+                    cand_id = f'{replace_page}_ALT_{k_alt}'
+                    if cand_id not in existing:
+                        alt_page_id = cand_id; break
+                need(alt_page_id is not None, 'ALTERNATE_PAGE_ID_EXHAUSTED')
+            else:
+                need(not prep['page_in_project'], f"PAGE_ALREADY_IN_PROJECT: {prep['page']}; a rework of it is PAGE_REWORK (or pass replace_page={prep['page']} to build an unnumbered alternate)")
         need(note is None or (isinstance(note, str) and len(note) <= 2000 and story_mod.text_ok(note, 2000, True)), 'WORK_ORDER_NOTE_INVALID')
         if predecessor is not None:
             need(isinstance(predecessor, str) and WO_ID.match(predecessor) is not None, 'PREDECESSOR_INVALID: give a work order id')
@@ -325,7 +338,7 @@ class Orders:
             inputs = rin + inputs
             refplan = {'cast': [c + (f'/{l}' if l else '') for c, l in rf.parse_cast(cast)], 'limit': reference_limit, 'images': len(groups) + len(direct), 'plan': rec, 'warnings': rwarn, 'note': rf.note()}
         o = {'schema': SCHEMA, 'id': wid, 'created_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'project_id': self.w.config['project_id'], 'operation': operation,
-             'scope': {'page': page, **({'book_page': book_page, 'new_page': prep['page'], 'panels': prep['page_map']['row']['panels']} if prep else {}), **({'region': box} if box else {}), **({'repair_source': rsrc} if rsrc else {}), **(bscope or {}), **({'creative': cscope} if cscope else {}), **({'page_panels': lay['panels'], 'panel_bounds': lay['exact'], 'speaker_targets': lay['targets']} if lay else {})},
+             'scope': {'page': page, **({'book_page': book_page, 'new_page': alt_page_id or prep['page'], 'panels': prep['page_map']['row']['panels'], **({'replace_page': replace_page} if replace_page else {})} if prep else {}), **({'region': box} if box else {}), **({'repair_source': rsrc} if rsrc else {}), **(bscope or {}), **({'creative': cscope} if cscope else {}), **({'page_panels': lay['panels'], 'panel_bounds': lay['exact'], 'speaker_targets': lay['targets']} if lay else {})},
              **({'references': refplan} if refplan else {}), 'source': source, 'inputs': inputs, 'allowed_outputs': [out + '/'], 'deliverables': [spec['deliverable']], 'result_language': self.result_language(language), 'note': note,
              'validation': [f'python -m sandwich_studio work-order validate --project <project> --id {wid}'],
              'currentness': 'The bound page preparation (page map, page direction, previous page), the approved composition when one is bound, and story version must still be current when the work starts and when the HUMAN accepts the result.' if prep else 'The bound style authority (when one is appointed) and the reference sheets must still be what they were when it was prepared; it is bound to no story version and no page.' if operation == CREATIVE else 'The bound story version and page head must still be current when the work starts and when the HUMAN accepts the result.',

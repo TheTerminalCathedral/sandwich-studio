@@ -430,6 +430,28 @@ async function decisions(id, pg) {
     } catch (e) { tell(combWrap, e, 'Combined review unavailable: '); }
   };
   box.append(more('Combined Revision & Source Review', el('button', {class: 'ghost', onclick: loadCombined}, 'Load combined page & source review'), combWrap));
+  const altWrap = el('div', {class: 'alternates-box'});
+  const loadAlts = async () => {
+    altWrap.replaceChildren(el('p', {class: 'muted'}, 'Loading alternates…'));
+    try {
+      const al = await get(`/api/page/${encodeURIComponent(id)}/alternates`);
+      if (!(al.alternates || []).length) { altWrap.replaceChildren(el('p', {class: 'muted'}, 'No alternate drafts for this page yet.')); return; }
+      const cards = [
+        el('figure', {}, el('img', {class: 'art', alt: al.current.page, style: 'max-height:220px', src: al.current.image}), el('figcaption', {}, `Current: ${al.current.page} (book page ${al.current.book_page ?? 'unnumbered'})`)),
+        ...al.alternates.map(a => el('figure', {}, el('img', {class: 'art', alt: a.page, style: 'max-height:220px', src: a.image}), el('figcaption', {}, `${a.page} (${a.book_page ? 'book page ' + a.book_page : 'unnumbered alternate'})`),
+          al.current.book_page && !a.book_page ? el('button', {class: 'primary', onclick: async () => {
+            try {
+              const p = await post('/human/numbering-proposal', {replace_page: al.current.page, alternate_page: a.page, reason: `Promote ${a.page} into book page ${al.current.book_page}`});
+              await human('/human/decide', {kind: 'PAGE_NUMBERING', arguments: {proposal: p.proposal}});
+              notice(`Promoted ${a.page} to book page ${al.current.book_page}. ${al.current.page} kept in unnumbered history.`, 'ok');
+              await project();
+            } catch (e) { fail(e); }
+          }}, `Promote to book page ${al.current.book_page}`) : '')),
+      ];
+      altWrap.replaceChildren(el('p', {class: 'muted small'}, al.note), el('div', {class: 'row'}, ...cards));
+    } catch (e) { tell(altWrap, e, 'Alternates unavailable: '); }
+  };
+  box.append(more('Compare alternate drafts', el('button', {class: 'ghost', onclick: loadAlts}, 'Compare alternates side-by-side'), altWrap));
   $('#page-decisions').append(box);
   // details: exact versions, identities and the decision history
   const cur = d.versions.filter(v => head && v.identity.state_hash === head.hash && v.editor_revision === head.revision).pop();
