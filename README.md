@@ -31,7 +31,7 @@ into your assistant, and it does the technical steps, checks every download, and
 > [`studio/INSTALL-ANTIGRAVITY.md`](studio/INSTALL-ANTIGRAVITY.md) for the portable `.agents/skills/sandwich-studio/SKILL.md`
 > skill, image-generation work orders, and opt-in decision wakeup.
 
-| | For whom | What Codex does |
+| | For whom | What the assistant does |
 |---|---|---|
 | **[Install with Codex](#install-with-codex)** | You do not have Sandwich Studio yet | Downloads the newest published release, checks it, installs it in a new folder, and starts it once |
 | **[Upgrade with Codex](#upgrade-with-codex)** | You already have Sandwich Studio | Tells you what changed since your version, installs the newest published release **beside** your current one, backs up your comics, and switches only when you say so |
