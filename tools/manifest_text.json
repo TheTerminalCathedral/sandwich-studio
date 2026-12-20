@@ -1,6 +1,12 @@
 {
  "version": "0.9.0-beta.1",
  "status": "APACHE_2_0_SOURCE_PUBLIC_PRE_RELEASE",
+ "install": [
+  "Windows 11 x64, Python 3.12, Node.js 20.9+",
+  "powershell -ExecutionPolicy Bypass -File scripts\\install-windows.ps1",
+  ".venv\\Scripts\\python -m unittest discover -s tests -v",
+  "details: INSTALL-HUMAN.md, INSTALL-CODEX.md, INSTALL-ANTIGRAVITY.md"
+ ],
  "known_limitations": [
   "public pre-release; experimental beta",
   "the Creative Workspace, Inbox workflows (retract, request changes, revision scope), page-scoped dialogue revisions, combined review, scene-script lettering, alternate page rebuilds, and safe upgrade close were tested with simulated people and synthetic comics only",

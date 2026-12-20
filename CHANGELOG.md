@@ -51,6 +51,12 @@ rollback to 0.8.0-beta.1 stays intact.
 - **Tail-free caption and narration boxes (issue #73).**
   - Added `CAPTION` balloon style (rectangular tail-free box) in the lettering engine, editor UI, and agent actions while
     preserving `NORMAL`, `JAGGED`, and `WHISPER` rendering unchanged.
+- **Dialogue-free pages and covers (issue #88).**
+  - Creating a page with an empty dialogue list (from an appointed plan, an appointed scene script, or the *New page*
+    form) now creates a normal 0-balloon draft using the accepted artwork and its panel geometry — with no extra opt-in
+    flag, no placeholder dialogue, and no automatic approval — while preserving all existing dialogue-ID validation when
+    dialogue is supplied. Covers and wordless pages participate in preview, review, lettering/edit (including later adding
+    dialogue via #78), book numbering, and export.
 - **Page-scoped dialogue editing (issue #78).**
   - Added `DIALOGUE_REVISION/v1` records (authored by HUMAN or proposed via `page.propose_dialogue_revision` and confirmed
     in the Inbox) to add, replace, or remove dialogue lines on an existing page without rewriting the appointed story or
