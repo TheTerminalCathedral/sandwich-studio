@@ -229,6 +229,23 @@ def require_no_editor():
     if other: raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: ' + other[0])
 
 
+def managed_editor_state():
+    """Under EDITOR_LOCK: return Studio's managed editor page if it is the only editor running
+    on this project, None if no editor is running, or raise CLOSE_THE_LETTERING_EDITOR_FIRST
+    if an external editor is running or the managed editor is still starting (issue #89)."""
+    p = CHILD['proc']
+    if CHILD['starting']:
+        raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: the lettering editor is still starting; wait a moment and try again')
+    if not (p and p.poll() is None):
+        require_no_editor()
+        return None
+    from sandwich_lettering import draft_store
+    for lk in sorted((W.root / 'pages').glob('*/draft/' + draft_store.LOCK)):
+        if lk.parent.parent.name != CHILD['page'] and draft_store.held(lk):
+            raise ValueError(f'CLOSE_THE_LETTERING_EDITOR_FIRST: page {lk.parent.parent.name} is open in another lettering editor')
+    return CHILD['page']
+
+
 def change_token():
     """A short digest of the names, sizes and times of the comic's files (not the cache): it changes when an assistant, another
     window or the HUMAN changed something, so the open views can be drawn again. It reads no file content."""
@@ -771,12 +788,40 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({'recorded': True})
             if self.path == '/human/open-lettering': return self.json(open_editor(body['page']))
             if self.path == '/human/restart-lettering': return self.json(open_editor(body['page'], restart=True))
-            if self.path in ('/human/artwork-preview', '/human/replace-artwork'):
+            if self.path == '/human/artwork-preview':
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
-                with EDITOR_LOCK:  # no editor can start while the draft is checked or written
-                    require_no_editor()
-                    with LOCK: return self.json((artwork_mod.preview(W, body.get('page'), body.get('candidate'), NODE) if self.path.endswith('preview') else artwork_mod.apply(W, body.get('page'), body, NODE)))
+                page_id = body.get('page')
+                with EDITOR_LOCK:
+                    open_pg = managed_editor_state()
+                    with LOCK: return self.json(artwork_mod.preview(W, page_id, body.get('candidate'), NODE, editor_open=(open_pg == page_id)))
+            if self.path == '/human/replace-artwork':
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                page_id = body.get('page'); cand = body.get('candidate')
+                with EDITOR_LOCK:
+                    open_pg = managed_editor_state()
+                    with LOCK:
+                        artwork_mod.candidate_file(W, cand)
+                        h = W.page(page_id)['lettering']['head']
+                        if h is None: raise ValueError('NO_LETTERING_DRAFT: open the page once in the lettering editor first')
+                        if body.get('expected_state_hash') != h['hash'] or body.get('expected_revision') != h['revision']:
+                            raise ValueError('PREVIEW_IS_STALE: look at the preview again')
+                    short_sha = Path(cand).name.split('.')[0][:12]
+                    ask_human('Use this replacement artwork in a new draft revision?', f'Page: {page_id}', f'Candidate: {short_sha}',
+                              'Existing balloons, dialogue, and locks stay intact.', 'Only creates a working draft; SELECTED and FINAL do not change.')
+                    if open_pg == page_id:
+                        stop_editor()
+                        try:
+                            with LOCK: res = artwork_mod.apply(W, page_id, body, NODE, confirmed_by_window=True)
+                        except Exception:
+                            try: open_editor(open_pg)
+                            except Exception: pass
+                            raise
+                        ed_info = open_editor(open_pg)
+                        res['editor_restarted'] = True; res['editor'] = ed_info
+                        return self.json(res)
+                    with LOCK: return self.json(artwork_mod.apply(W, page_id, body, NODE, confirmed_by_window=True))
             if self.path in ('/human/dialogue-revision-preview', '/human/dialogue-revision-apply'):
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')

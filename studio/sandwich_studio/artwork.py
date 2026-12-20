@@ -58,20 +58,24 @@ def _check(w, page_id, rel, head, revision, node=None):
     return json.loads(r.stdout.decode('utf-8').strip().splitlines()[-1])
 
 
-def _plan(w, page_id, rel, node):
-    d = w.page_dir(page_id); draft_store.recover(d / 'draft'); candidate_file(w, rel); h = w.page(page_id)['lettering']['head']
+def _plan(w, page_id, rel, node, recover=True):
+    d = w.page_dir(page_id)
+    if recover: draft_store.recover(d / 'draft')
+    candidate_file(w, rel); h = w.page(page_id)['lettering']['head']
     need(h is not None, 'NO_LETTERING_DRAFT: open the page once in the lettering editor first')
     need(draft_store.aligned(d / 'draft'), 'DRAFT_HISTORY_INCOMPLETE: this page cannot be changed until its history is complete')
     r = _check(w, page_id, rel, h['hash'], h['revision'], node); svg, state = r.pop('svg'), r.pop('state')
     need(ws.digest(state) == r['new_hash'], 'ARTWORK_CHECK_INCONSISTENT'); return dict(r, preview_digest=ws.digest(r), svg=svg, phrase=PHRASE), state
 
 
-def preview(w, page_id, rel, node=None):
+def preview(w, page_id, rel, node=None, editor_open=False):
+    if editor_open:
+        return _plan(w, page_id, rel, node, recover=False)[0]
     with draft_store.PageLock(w.page_dir(page_id)): return _plan(w, page_id, rel, node)[0]
 
 
-def apply(w, page_id, body, node=None, provenance=None):
-    need(body.get('confirmation') == PHRASE, 'ARTWORK_REPLACEMENT_PHRASE_REQUIRED')
+def apply(w, page_id, body, node=None, provenance=None, confirmed_by_window=False):
+    need(confirmed_by_window or body.get('confirmation') == PHRASE, 'ARTWORK_REPLACEMENT_PHRASE_REQUIRED')
     with draft_store.PageLock(w.page_dir(page_id)):  # from the check to the commit, no editor can write this page
         p, state = _plan(w, page_id, body.get('candidate'), node)
         need(body.get('expected_state_hash') == p['head'] and body.get('expected_revision') == p['revision'] and body.get('preview_digest') == p['preview_digest'], 'PREVIEW_IS_STALE: look at the preview again')

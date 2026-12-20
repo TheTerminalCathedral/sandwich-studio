@@ -140,7 +140,8 @@ class ReplaceArtwork(Base):
         code, a = self.upload(st, picture()); self.assertEqual(code, 200, a); self.assertEqual(st.http.get('/api/page/PAGE_001')[1]['lettering']['head']['hash'], first['state_hash'], 'staging changes no page')
         self.assertIn(a['path'], [c['path'] for c in st.http.get('/api/page/PAGE_001/artwork')[1]['candidates']]); self.assertEqual(st.http.req('GET', '/art-candidate?path=' + a['path'])[1], picture())
         code, p = st.nav('/human/artwork-preview', {'page': 'PAGE_001', 'candidate': a['path']}); self.assertEqual(code, 200, p); self.assertIn('<svg', p['svg']); self.assertEqual(st.http.get('/api/page/PAGE_001')[1]['lettering']['head']['hash'], first['state_hash'], 'preview changes no draft')
-        for body, code_ in ((self.apply_body(p, confirmation='ok'), 'ARTWORK_REPLACEMENT_PHRASE_REQUIRED'), (self.apply_body(p, preview_digest='0' * 64), 'PREVIEW_IS_STALE'), (self.apply_body(p, expected_revision=99), 'PREVIEW_IS_STALE'), (self.apply_body(p, actor='HUMAN'), 'HUMAN_BROWSER_CHANNEL_REQUIRED')):
+        c, r = st.post('/human/replace-artwork', self.apply_body(p), yes=False); self.assertEqual(c, 409); self.assertIn('NOT_CONFIRMED_BY_HUMAN', r['error'], 'strict native confirmation window required with no phrase bypass')
+        for body, code_ in ((self.apply_body(p, preview_digest='0' * 64), 'PREVIEW_IS_STALE'), (self.apply_body(p, expected_revision=99), 'PREVIEW_IS_STALE'), (self.apply_body(p, actor='HUMAN'), 'HUMAN_BROWSER_CHANNEL_REQUIRED')):
             c, r = st.nav('/human/replace-artwork', body); self.assertEqual(c, 409); self.assertIn(code_, r['error'])
         c, r = st.nav('/human/replace-artwork', self.apply_body(p)); self.assertEqual(c, 200, r)  # TEST ACTION
         new = json.loads((pd / 'draft/snapshots' / (r['new_head'] + '.json')).read_text(encoding='utf-8'))
@@ -169,11 +170,21 @@ class ReplaceArtwork(Base):
         for bad in ('assets/art/../../x.png', 'assets/art/' + 'A' * 64 + '.png', 'C:/x.png', None, 'pages/PAGE_001/INITIAL_STATE.json'): self.assertEqual(st.nav('/human/artwork-preview', {'page': 'PAGE_001', 'candidate': bad})[0], 409, bad)
         self.assertEqual(content(self.proj), before)
         c, ok = self.upload(st, picture(color=(1, 2, 3))); before = content(self.proj); p = st.nav('/human/artwork-preview', {'page': 'PAGE_001', 'candidate': ok['path']})[1]
-        self.assertEqual(st.nav('/human/open-lettering', {'page': 'PAGE_001'})[0], 200); c, r = st.nav('/human/replace-artwork', self.apply_body(p)); self.assertIn('CLOSE_THE_LETTERING_EDITOR_FIRST', r['error'])
+        self.assertEqual(st.nav('/human/open-lettering', {'page': 'PAGE_001'})[0], 200)
         ed = Editor(st.editor_port); s0 = ed.state(); b = s0['state']['balloons'][0]; self.assertEqual(ed.command({'operation': 'MOVE', 'balloon_id': b['id'], 'origin_micropt': [b['origin_micropt'][0] + 1000000, b['origin_micropt'][1]], 'base_hash': s0['head']['hash'], 'revision': s0['head']['revision']})[0], 200)
-        st.nav('/human/close-lettering', {}); c, r = st.nav('/human/replace-artwork', self.apply_body(p)); self.assertIn('PREVIEW_IS_STALE', r['error'], 'the page moved on after the preview')
-        p = st.nav('/human/artwork-preview', {'page': 'PAGE_001', 'candidate': ok['path']})[1]; before = content(self.proj); f = self.proj / ok['path']; good = f.read_bytes(); f.write_bytes(good + b'x')
+        c, r = st.nav('/human/replace-artwork', self.apply_body(p)); self.assertEqual(c, 409); self.assertIn('PREVIEW_IS_STALE', r['error'], 'intervening edit in open editor is detected')
+        # Preview while managed editor stays open (#89), cancel refuses cleanly (#90), and corrupt candidate refuses without stranding editor
+        c, p = st.nav('/human/artwork-preview', {'page': 'PAGE_001', 'candidate': ok['path']}); self.assertEqual(c, 200, p)
+        c, r = st.post('/human/replace-artwork', self.apply_body(p), yes=False); self.assertEqual(c, 409); self.assertIn('NOT_CONFIRMED_BY_HUMAN', r['error'])
+        self.assertEqual(st.http.get('/api/editor')[1]['state'], 'EDITOR_READY')
+        before = content(self.proj); f = self.proj / ok['path']; good = f.read_bytes(); f.write_bytes(good + b'x')
         c, r = st.nav('/human/replace-artwork', self.apply_body(p)); self.assertIn('ARTWORK_CANDIDATE_BYTES_CHANGED', r['error']); f.write_bytes(good); self.assertEqual(content(self.proj), before)
+        self.assertEqual(st.http.get('/api/editor')[1]['state'], 'EDITOR_READY', 'editor remains ready after refused replacement')
+        # Confirmed replacement while managed editor is open applies cleanly, preserves moved balloon, and auto-restarts editor (#89)
+        c, r = st.nav('/human/replace-artwork', self.apply_body(p)); self.assertEqual(c, 200, r); self.assertTrue(r.get('editor_restarted'))
+        self.assertEqual(st.http.get('/api/editor')[1]['state'], 'EDITOR_READY')
+        s1 = Editor(st.editor_port).state(); self.assertEqual(s1['head']['hash'], r['new_head']); self.assertEqual(s1['state']['balloons'][0]['origin_micropt'][0], b['origin_micropt'][0] + 1000000)
+        st.nav('/human/close-lettering', {})
 
     def test_no_command_commits_artwork_and_bound_pages_are_refused(self):
         st = self.studio(); first = self.save(st); _, a = self.upload(st, picture(color=(9, 9, 9))); st.kill(); self.st = None; pd = self.proj / 'pages/PAGE_001'; h = json.loads((pd / 'draft/head.json').read_text(encoding='utf-8')); before = content(self.proj)

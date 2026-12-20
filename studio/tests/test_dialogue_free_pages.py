@@ -4,7 +4,6 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import PRODUCT
 from test_studio import Studio
 from test_story_projects import EXAMPLE, cli
 from sandwich_studio import actions, approvals, connection, export, story as st_mod, workspace
