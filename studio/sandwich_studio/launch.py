@@ -116,11 +116,12 @@ def already(ch, browser):
 def main(a):
     home = Path(a.home).resolve() if a.home else ws.PRODUCT_ROOT.parent
     try:
-        if not a.project and (getattr(a, 'welcome', False) or not projects(home)):  # the first time, or asked for: the two choices in the browser
+        found = [] if a.project else projects(home)
+        if not a.project and (getattr(a, 'welcome', False) or len(found) != 1):  # 0 or several comics, or asked for: choose in the browser
             from . import welcome
             p = welcome.serve(home, None, not a.no_browser)
             if not p: return stop('No comic was chosen. Nothing was changed.', 'Double-click Start-Sandwich-Studio.cmd again when you want to start.')
-        else: p = a.project or choose(home)
+        else: p = a.project or found[0][0]
     except OSError as ex: return stop('The folder next to the Studio could not be read.', problems.explain(ex))
     if not p: return stop('No comic was chosen.', 'Put your comic folder next to the Sandwich Studio folder and double-click again.', 'To create a new comic or bring in an existing one: python -m sandwich_studio open --welcome')
     return open_project(p, a.port, not a.no_browser, home)

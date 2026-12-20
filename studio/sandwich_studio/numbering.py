@@ -25,6 +25,7 @@ def _bytes(v): return (json.dumps(v, indent=1, sort_keys=True, ensure_ascii=Fals
 
 
 def suffix_number(page_id):
+    if '_ALT_' in (page_id or ''): return None
     m = NUMBER.search(page_id or ''); return int(m.group(1)) if m else None
 
 
@@ -36,10 +37,13 @@ def _numbers_ok(v):
 
 
 def _changes_ok(v):
-    return isinstance(v, list) and all(isinstance(c, dict) and set(c) == {'page', 'from', 'to'} and isinstance(c['page'], str) and (c['from'] is None or type(c['from']) is int) and type(c['to']) is int for c in v)
+    return isinstance(v, list) and all(isinstance(c, dict) and set(c) == {'page', 'from', 'to'} and isinstance(c['page'], str) and (c['from'] is None or type(c['from']) is int) and (c['to'] is None or type(c['to']) is int) for c in v)
 
 
-def _diff(now, new): return sorted(({'page': p, 'from': now.get(p), 'to': n} for p, n in new.items() if now.get(p) != n), key=lambda c: c['to'])
+def _diff(now, new):
+    moved_in = [{'page': p, 'from': now.get(p), 'to': n} for p, n in new.items() if now.get(p) != n]
+    removed = [{'page': p, 'from': n, 'to': None} for p, n in now.items() if p not in new]
+    return sorted(moved_in + removed, key=lambda c: (c['to'] is None, c['to'] or 0, c['page']))
 
 
 def epochs(w):
@@ -66,9 +70,11 @@ def current(w):
 
 def numbers(w, epoch=None):
     """{page id: book number} now: the epoch's numbers, then the number at the end of each other project page's id; and
-    the ids the epoch reserved for pages not yet made."""
+    the ids the epoch reserved for pages not yet made. Pages explicitly retired to unnumbered history stay unnumbered."""
     e = current(w) if epoch is None else epoch; out = {}
+    unnum = set((e or {}).get('unnumbered') or [])
     for p in w.page_ids():
+        if p in unnum and p not in (e or {}).get('numbers', {}): continue
         n = (e or {}).get('numbers', {}).get(p, suffix_number(p)) if e else suffix_number(p)
         if n is not None: out[p] = n
     for p, n in ((e or {}).get('numbers') or {}).items():
@@ -122,8 +128,10 @@ def propose(w, insert_at=None, numbers_text=None, reason='', numbered_documents=
     need(len(new) <= MAX_PAGES, 'NUMBERING_TOO_MANY_PAGES'); changes = _diff(now, new)
     need(changes, 'NUMBERING_UNCHANGED: every page already has that number')
     docs = _appointed_documents(w); kept = sorted(set(numbered_documents or [])); need(set(kept) <= set(docs), 'NUMBERING_DOCUMENT_UNKNOWN: numbered_documents are appointed page maps or page direction packs')
+    unnum = sorted(set((e or {}).get('unnumbered') or []) - set(new))
     body = {'schema': PROPOSAL, 'project_id': w.config['project_id'], 'base_epoch': e and e['epoch_sha256'], 'numbers': dict(sorted(new.items())), 'changes': changes, 'reserved': reserved,
-            'insert_at': insert_at, 'reason': reason, 'numbered_documents': kept, 'proposed_by': actor, 'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+            'insert_at': insert_at, 'reason': reason, 'numbered_documents': kept, 'proposed_by': actor, 'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+            **({'unnumbered': unnum} if unnum else {})}
     data = _bytes(body); h = ic.sha(data); dest = base(w) / 'proposals' / f'{h}.json'
     if not dest.exists(): safe_files.put(dest, data)
     return dict(body, proposal_sha256=h)
@@ -139,11 +147,13 @@ def facts(w, h):
     documents that are for the earlier numbering."""
     r = proposal(w, h); e = current(w); need(r['base_epoch'] == (e and e['epoch_sha256']), 'NUMBERING_CHANGED_SINCE_PROPOSED: propose again')
     need(_numbers_ok(r.get('numbers')) and _changes_ok(r.get('changes')), 'NUMBERING_PROPOSAL_INVALID: its numbers have the wrong form')
-    now = numbers(w); need(_diff(now, r['numbers']) == r['changes'] and all(p in r['numbers'] for p in now), 'NUMBERING_CHANGED_SINCE_PROPOSED: propose again (what it changes is computed again from its numbers)')
+    now = numbers(w); unnum = set(r.get('unnumbered') or [])
+    need(_diff(now, r['numbers']) == r['changes'] and all(p in r['numbers'] or p in unnum for p in now), 'NUMBERING_CHANGED_SINCE_PROPOSED: propose again (what it changes is computed again from its numbers)')
     need(r['reserved'] is None or r['reserved'] not in w.config['pages'], 'NUMBERING_CHANGED_SINCE_PROPOSED: the reserved id is a page now')
     docs = _appointed_documents(w)
     return {'proposal_sha256': h, 'base_epoch': r['base_epoch'], 'changes': r['changes'], 'reserved': r['reserved'], 'insert_at': r['insert_at'], 'reason': r['reason'],
-            'documents_for_earlier_numbering': sorted(d for d in docs if d not in r['numbered_documents']), 'numbered_documents': r['numbered_documents'], 'documents': docs}
+            'documents_for_earlier_numbering': sorted(d for d in docs if d not in r['numbered_documents']), 'numbered_documents': r['numbered_documents'], 'documents': docs,
+            **({'unnumbered': sorted(unnum)} if unnum else {})}
 
 
 def confirm(w, f, decision_request, channel):
@@ -152,6 +162,7 @@ def confirm(w, f, decision_request, channel):
     r = proposal(w, f['proposal_sha256']); all_ = epochs(w); n = len(all_) + 1
     e = {'schema': EPOCH, 'n': n, 'previous': all_[-1]['epoch_sha256'] if all_ else None, 'numbers': r['numbers'], 'changes': r['changes'], 'reserved': r['reserved'], 'insert_at': r['insert_at'], 'reason': r['reason'],
          'proposal_sha256': f['proposal_sha256'], 'documents_for_earlier_numbering': {d: f['documents'][d] for d in f['documents_for_earlier_numbering']},
+         **({'unnumbered': r['unnumbered']} if r.get('unnumbered') else {}),
          'decided': {'by': 'HUMAN', 'channel': channel, 'decision_request': decision_request}, 'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     dest = base(w) / 'epochs' / f'{n:04d}.json'; need(not dest.exists(), 'NUMBERING_BUSY: another epoch was written; propose again')
     safe_files.put(dest, _bytes(e)); return {'epoch': n, 'changes': len(r['changes']), 'reserved': r['reserved']}
@@ -172,6 +183,44 @@ def earlier_document(w, e, doc):
     try: c = dm.Store(w.root).current(doc)
     except (OSError, ValueError, KeyError, TypeError): return True
     return bool(c) and [c['version_id'], c.get('decision_request')] == was
+
+
+def propose_alternate_swap(w, current_page, alternate_page, reason='', actor='AGENT'):
+    """Propose promoting an unnumbered alternate draft into current_page's exact book number (issue #87).
+    Moves current_page to unnumbered history while preserving all later book numbers, approvals, and history.
+    Decides nothing until HUMAN confirms PAGE_NUMBERING."""
+    ic.text(reason or f'Promote {alternate_page} into {current_page} book slot', 'reason', 1000)
+    e = current(w); now = numbers(w)
+    need(current_page in now, f'CURRENT_PAGE_HAS_NO_BOOK_NUMBER: {current_page}')
+    need(alternate_page in w.config['pages'] and alternate_page != current_page, f'ALTERNATE_PAGE_UNKNOWN: {alternate_page}')
+    need(alternate_page not in now, f'ALTERNATE_PAGE_ALREADY_NUMBERED: {alternate_page} is book page {now.get(alternate_page)}')
+    slot = now[current_page]
+    new = dict(now); del new[current_page]; new[alternate_page] = slot
+    unnum = sorted((set((e or {}).get('unnumbered') or []) - {alternate_page}) | {current_page})
+    changes = _diff(now, new)
+    docs = _appointed_documents(w)
+    body = {'schema': PROPOSAL, 'project_id': w.config['project_id'], 'base_epoch': e and e['epoch_sha256'],
+            'numbers': dict(sorted(new.items())), 'unnumbered': unnum, 'changes': changes, 'reserved': None,
+            'insert_at': None, 'reason': reason or f'Promote {alternate_page} into book page {slot} (replacing {current_page})',
+            'numbered_documents': sorted(docs), 'proposed_by': actor,
+            'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+    data = _bytes(body); h = ic.sha(data); dest = base(w) / 'proposals' / f'{h}.json'
+    if not dest.exists(): safe_files.put(dest, data)
+    return dict(body, proposal_sha256=h)
+
+
+def alternates(w, a, page_id):
+    """Side-by-side comparison data for a page and any unnumbered alternate drafts (<page_id>_ALT_<n>). Reads only."""
+    import urllib.parse
+    need(page_id in w.config['pages'], 'PAGE_NOT_FOUND')
+    nums = numbers(w)
+    def _card(pid):
+        pg = w.page(pid); ap_h = a.head(pid); saved = [r for r in pg['saved_revisions'] if r['verified']]
+        img = f"/page/{pid}/version/{ap_h['version_id']}/REVIEW.png" if ap_h.get('status') == 'HUMAN_REVIEW_APPROVED' and ap_h.get('version_id') else (f"/page/{pid}/export/{saved[-1]['state_hash']}/REVIEW.png" if saved else '/asset?path=' + urllib.parse.quote(w.current_source(pid)['path'], safe=''))
+        return {'page': pid, 'title': w.config['pages'][pid]['title'], 'book_page': nums.get(pid), 'draft_revision': pg['lettering']['head']['revision'] if pg['lettering']['head'] else None, 'approval': ap_h.get('status'), 'image': img}
+    prefix = page_id + '_ALT_'
+    alts = [_card(p) for p in w.page_ids() if p != page_id and (p.startswith(prefix) or (p not in nums and page_id.startswith(p + '_ALT_')))]
+    return {'current': _card(page_id), 'alternates': alts, 'note': 'Read only. Promoting an alternate is a HUMAN PAGE_NUMBERING decision; earlier drafts and approvals stay in history.'}
 
 
 def show(w):

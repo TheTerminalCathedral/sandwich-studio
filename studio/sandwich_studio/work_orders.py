@@ -25,7 +25,24 @@ from sandwich_lettering import safe_files
 from . import story as story_mod
 
 SCHEMA = 'SANDWICH_WORK_ORDER/v1'
-STATES = ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'REJECTED', 'ACCEPTED')
+STATES = ('PREPARED', 'REVIEWED', 'AUTHORIZED', 'EXECUTING', 'RESULT_READY', 'VALIDATED', 'CHANGES_REQUESTED', 'REJECTED', 'ACCEPTED')
+REVISION_SCOPES = ('KEEP_DRAFT', 'PANEL_REPAIR', 'PAGE_REWORK')
+PANEL_ID_RE = re.compile(r'^P[1-9]\d*$')
+
+
+def validate_revision_scope(scope):
+    if scope is None: return None
+    need(isinstance(scope, dict), 'REVISION_SCOPE_INVALID: expected an object with kind')
+    kind = scope.get('kind')
+    need(kind in REVISION_SCOPES, 'REVISION_SCOPE_INVALID: kind must be KEEP_DRAFT, PANEL_REPAIR or PAGE_REWORK')
+    panels = scope.get('panels') or []
+    need(isinstance(panels, list) and all(isinstance(p, str) and PANEL_ID_RE.match(p) for p in panels), 'REVISION_SCOPE_INVALID: panels must be panel ids like P1, P2')
+    panels = list(dict.fromkeys(panels))
+    if kind == 'PANEL_REPAIR':
+        need(len(panels) >= 1, 'REVISION_SCOPE_INVALID: PANEL_REPAIR requires at least one panel id')
+    else:
+        panels = []
+    return {'kind': kind, **({'panels': panels} if panels else {})}
 OPERATIONS = {
     'PAGE_LETTERING_REVIEW_NOTES': {'needs_page': True, 'deliverable': 'NOTES.md: plain review notes on the page\'s latest saved preview (text only, no edits).'},
     'ARTWORK_CANDIDATE_FOR_PAGE': {'needs_page': True, 'deliverable': 'One PNG or JPEG artwork candidate for the page (a local file the HUMAN supplied or authorized). It is not placed on the page.'},
@@ -57,8 +74,8 @@ BOOK_PAGE_OPS = (FROM_DIRECTION, COMPOSITION)
 AUTHORIZE_PHRASE = 'AUTHORIZE THIS WORK ORDER'
 ACCEPT_PHRASE = 'ACCEPT THIS RESULT AS A CANDIDATE'
 AGENT = {'start': ('AUTHORIZED', 'EXECUTING'), 'submit': ('EXECUTING', 'RESULT_READY')}
-HUMAN = {'REVIEW': ({'PREPARED'}, 'REVIEWED'), 'AUTHORIZE': ({'REVIEWED'}, 'AUTHORIZED'), 'REJECT': ({'PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED'}, 'REJECTED'),
-         'ACCEPT': ({'VALIDATED'}, 'ACCEPTED')}
+HUMAN = {'REVIEW': ({'PREPARED'}, 'REVIEWED'), 'AUTHORIZE': ({'REVIEWED'}, 'AUTHORIZED'), 'REJECT': ({'PREPARED', 'REVIEWED', 'AUTHORIZED', 'RESULT_READY', 'VALIDATED', 'CHANGES_REQUESTED'}, 'REJECTED'),
+         'REQUEST_CHANGES': ({'VALIDATED'}, 'CHANGES_REQUESTED'), 'ACCEPT': ({'VALIDATED'}, 'ACCEPTED')}
 MAX_RESULT_FILES, MAX_RESULT_BYTES = 200, 40 * 1024 * 1024
 WO_ID = re.compile(r'^WO-[0-9]{4}-[0-9A-F]{8}$')
 
@@ -148,12 +165,14 @@ class Orders:
 
     def show(self, wid):
         o = self.order(wid); st = self.state(wid)
-        if o['scope'].get('book_page') and st in ('ACCEPTED', 'REJECTED'): cur = {'current': None, 'closed': st, 'now': {}, 'bound': o['source']}  # closed: making the page from it changes its preparation
+        if o['scope'].get('book_page') and st in ('ACCEPTED', 'REJECTED', 'CHANGES_REQUESTED'): cur = {'current': None, 'closed': st, 'now': {}, 'bound': o['source']}  # closed: making the page from it changes its preparation
         else:
             try: cur = self.currentness(o)
             except (ValueError, OSError, KeyError, TypeError) as ex: cur = {'current': False, 'now': {}, 'problem': said(ex)[:200]}  # its page cannot be read: never current, and the other orders are not affected
+        draft = self.rec(wid) / 'REVISION_DRAFT.json'
         return {'order': o, 'state': st, 'events': self.events(wid), 'currentness': cur,
-                                     'result': json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8')) if (self.rec(wid) / 'RESULT.json').is_file() else None}
+                'result': json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8')) if (self.rec(wid) / 'RESULT.json').is_file() else None,
+                **({'revision_draft': json.loads(draft.read_text(encoding='utf-8'))} if draft.is_file() else {})}
 
     def list(self):
         if not self.base.is_dir(): return {'work_orders': [], 'phrases': {'authorize': AUTHORIZE_PHRASE, 'accept': ACCEPT_PHRASE}}
@@ -235,17 +254,33 @@ class Orders:
         p = self.w.studio.get('content_language')
         return {'language': language or p or 'en', 'from': 'TASK' if language else 'PROJECT' if p else 'DEFAULT', 'note': 'Write the result in this language. Quote dialogue exactly as it is; never translate or change existing content.'}
 
-    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None):
+    def prepare(self, operation, page=None, note=None, actor='AGENT', language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, dry=False, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None, predecessor=None, replace_page=None):
         """dry: assemble and check the whole order exactly as it would be prepared, and write nothing (the preflight)."""
         need(operation in OPERATIONS, 'WORK_ORDER_OPERATION_UNKNOWN: ' + ', '.join(OPERATIONS)); spec = OPERATIONS[operation]
         need(bool(page) == spec['needs_page'], 'WORK_ORDER_PAGE_SCOPE_INVALID')
         need(book_page is None or spec.get('needs_book_page', False), 'WORK_ORDER_BOOK_PAGE_SCOPE_INVALID: only PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page')
         prep = None
+        need(replace_page is None or spec.get('needs_book_page', False), 'WORK_ORDER_REPLACE_PAGE_SCOPE_INVALID: only PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take replace_page')
+        alt_page_id = None
         if spec.get('needs_book_page'):
             from . import production
             need(book_page is None or type(book_page) is int, 'BOOK_PAGE_INVALID: a page number from 1'); prep = production.prepare(self.w, book_page); book_page = prep['book_page']  # none given: the next page
-            need(not prep['blockers'], 'PAGE_NOT_PREPARED: ' + '; '.join(prep['blockers'])); need(operation != COMPOSITION or prep['page_map']['row']['panels'] <= 12, f"COMPOSITION_TOO_MANY_PANELS: the page map row has {prep['page_map']['row']['panels']} panels; a composition has at most 12"); need(not prep['page_in_project'], f"PAGE_ALREADY_IN_PROJECT: {prep['page']}; a rework of it is PAGE_REWORK")
+            need(not prep['blockers'], 'PAGE_NOT_PREPARED: ' + '; '.join(prep['blockers'])); need(operation != COMPOSITION or prep['page_map']['row']['panels'] <= 12, f"COMPOSITION_TOO_MANY_PANELS: the page map row has {prep['page_map']['row']['panels']} panels; a composition has at most 12")
+            if replace_page is not None:
+                need(replace_page in self.w.page_ids(), f'REPLACE_PAGE_UNKNOWN: {replace_page}')
+                need(prep['page'] == replace_page, f"REPLACE_PAGE_SLOT_MISMATCH: book page {book_page} is {prep['page']}, not {replace_page}")
+                existing = set(self.w.page_ids())
+                for k_alt in range(1, 1000):
+                    cand_id = f'{replace_page}_ALT_{k_alt}'
+                    if cand_id not in existing:
+                        alt_page_id = cand_id; break
+                need(alt_page_id is not None, 'ALTERNATE_PAGE_ID_EXHAUSTED')
+            else:
+                need(not prep['page_in_project'], f"PAGE_ALREADY_IN_PROJECT: {prep['page']}; a rework of it is PAGE_REWORK (or pass replace_page={prep['page']} to build an unnumbered alternate)")
         need(note is None or (isinstance(note, str) and len(note) <= 2000 and story_mod.text_ok(note, 2000, True)), 'WORK_ORDER_NOTE_INVALID')
+        if predecessor is not None:
+            need(isinstance(predecessor, str) and WO_ID.match(predecessor) is not None, 'PREDECESSOR_INVALID: give a work order id')
+            self.order(predecessor)
         need(not spec.get('needs_note') or (note and note.strip()), 'WORK_ORDER_NOTE_REQUIRED: say what is to be repaired or reworked (for example the panel and the problem)')
         cur = story_mod.Store(self.w.root).current() if (self.w.root / 'sources/story/proposals').is_dir() else None
         source = {} if operation == CREATIVE else {'story_version': cur['version_id'] if cur else None}; inputs = []
@@ -286,13 +321,15 @@ class Orders:
         lay = page_layout(self.w, page) if operation == REGIONS else None
         need(not (cast or reference_limit) or operation in REFERENCE_OPS, 'WORK_ORDER_REFERENCES_SCOPE_INVALID: ' + ', '.join(REFERENCE_OPS) + ' take a cast and a reference limit')
         refplan, sheets = None, {}
-        need(operation == BORDERS or (panels is None and border_style is None and intensity is None and size_fit is None), 'WORK_ORDER_BORDER_SCOPE_INVALID: only PANEL_BORDER takes panels, a border style, an intensity and a size-only fit')
+        need(operation == BORDERS or (panels is None and border_style is None and intensity is None and (size_fit is None or operation == 'PAGE_REWORK')), 'WORK_ORDER_BORDER_SCOPE_INVALID: only PANEL_BORDER takes panels, a border style, an intensity (and only PANEL_BORDER or PAGE_REWORK takes size_fit)')
         bscope = None
         if operation == BORDERS:
             from . import borders as bd
             try: bin_, bfiles, bscope = bd.plan(self.w, page, wid, panels, border_style, intensity, bool(size_fit))
             except bd.BorderError as ex: raise WorkOrderError(said(ex)) from None
             inputs += bin_; sheets.update(bfiles)
+        elif operation == 'PAGE_REWORK' and size_fit:
+            bscope = {'size_fit': True}
         if operation in REFERENCE_OPS:
             from . import references as rf
             try:
@@ -303,13 +340,13 @@ class Orders:
             inputs = rin + inputs
             refplan = {'cast': [c + (f'/{l}' if l else '') for c, l in rf.parse_cast(cast)], 'limit': reference_limit, 'images': len(groups) + len(direct), 'plan': rec, 'warnings': rwarn, 'note': rf.note()}
         o = {'schema': SCHEMA, 'id': wid, 'created_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'project_id': self.w.config['project_id'], 'operation': operation,
-             'scope': {'page': page, **({'book_page': book_page, 'new_page': prep['page'], 'panels': prep['page_map']['row']['panels']} if prep else {}), **({'region': box} if box else {}), **({'repair_source': rsrc} if rsrc else {}), **(bscope or {}), **({'creative': cscope} if cscope else {}), **({'page_panels': lay['panels'], 'panel_bounds': lay['exact'], 'speaker_targets': lay['targets']} if lay else {})},
+             'scope': {'page': page, **({'book_page': book_page, 'new_page': alt_page_id or prep['page'], 'panels': prep['page_map']['row']['panels'], **({'replace_page': replace_page} if replace_page else {})} if prep else {}), **({'region': box} if box else {}), **({'repair_source': rsrc} if rsrc else {}), **(bscope or {}), **({'creative': cscope} if cscope else {}), **({'page_panels': lay['panels'], 'panel_bounds': lay['exact'], 'speaker_targets': lay['targets']} if lay else {})},
              **({'references': refplan} if refplan else {}), 'source': source, 'inputs': inputs, 'allowed_outputs': [out + '/'], 'deliverables': [spec['deliverable']], 'result_language': self.result_language(language), 'note': note,
              'validation': [f'python -m sandwich_studio work-order validate --project <project> --id {wid}'],
              'currentness': 'The bound page preparation (page map, page direction, previous page), the approved composition when one is bound, and story version must still be current when the work starts and when the HUMAN accepts the result.' if prep else 'The bound style authority (when one is appointed) and the reference sheets must still be what they were when it was prepared; it is bound to no story version and no page.' if operation == CREATIVE else 'The bound story version and page head must still be current when the work starts and when the HUMAN accepts the result.',
              'authorization': 'Starts PREPARED. Only the HUMAN, in the Studio browser, can review and authorize it. Preparing a work order (in the Studio or by an agent) does not authorize it.',
              'error_policy': 'On any error: stop, write nothing outside the allowed output, and report the error. Never retry with a wider scope. A failed validation rejects the result.',
-             'prepared_by': actor}
+             **({'predecessor': predecessor} if predecessor else {}), 'prepared_by': actor}
         o['order_sha256'] = digest(o)
         if dry: return {'order': o, 'dry_run': True}
         self.recs.mkdir(parents=True, exist_ok=True); rwork = self.recs / f'.incoming-{wid}'; (rwork / 'events').mkdir(parents=True)
@@ -436,7 +473,18 @@ class Orders:
         r = d / 'result'; problems = self.result_drift(wid)
         if not problems: problems = check_result(o, r, self.w)
         if problems: return self._transition(wid, {'RESULT_READY'}, 'REJECTED', actor, reason='VALIDATION_FAILED', problems=problems[:20])
-        return self._transition(wid, {'RESULT_READY'}, 'VALIDATED', actor, checks=['result files match RESULT.json', 'operation-specific checks passed'])
+        ev = self._transition(wid, {'RESULT_READY'}, 'VALIDATED', actor, checks=['result files match RESULT.json', 'operation-specific checks passed'])
+        out = dict(ev)
+        try:
+            from . import approvals, decisions
+            req = decisions.Decisions(self.w, approvals.Approvals(self.w)).create(
+                'WORK_ORDER_ACCEPT', {'id': wid}, requested_by=actor,
+                note=f'Validated result for {o["operation"]} ({wid}) is ready for your review.')
+            out['decision_request'] = {'id': req['request']['id'], 'state': req['state'], 'link': '#decision=' + req['request']['id']}
+        except Exception as ex:
+            from . import problems as prob_mod
+            out['inbox_queue_skipped'] = prob_mod.explain(ex)[:200]
+        return out
 
     def result_drift(self, wid):
         """Problems if the result folder is not exactly the submitted bytes (RESULT.json + the submission event)."""
@@ -456,6 +504,17 @@ class Orders:
         """One submitted result file for HUMAN viewing, only while it is exactly the submitted bytes."""
         need(not self.result_drift(wid), 'RESULT_FILES_CHANGED_AFTER_SUBMISSION'); res = json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8'))
         need(rel in res['files'], 'RESULT_FILE_NOT_FOUND'); f = (self.dir(wid) / 'result' / rel); need(f.resolve().is_relative_to(self.dir(wid).resolve()), 'RESULT_PATH_ESCAPES'); return f
+
+    def draft_revision_notes(self, wid, preserve=None, change=None, actor='AGENT'):
+        """Draft revision notes for a validated work order result (issue #83). Never decides or changes work order state."""
+        self.order(wid); need(self.state(wid) == 'VALIDATED', 'WORK_ORDER_MUST_BE_VALIDATED')
+        for k, v in (('preserve', preserve), ('change', change)):
+            need(v is None or (isinstance(v, str) and len(v) <= 500 and v.isprintable()), f'REVISION_NOTE_INVALID: {k} must be one line, up to 500 characters')
+        need(bool((preserve or '').strip() or (change or '').strip()), 'REVISION_NOTE_EMPTY: give preserve or change text')
+        d = {'schema': 'SANDWICH_REVISION_DRAFT/v1', 'work_order': wid, 'preserve': (preserve or '').strip(), 'change': (change or '').strip(),
+             'drafted_by': actor, 'drafted_utc': time.time(), 'note': 'Draft revision notes only; not a HUMAN decision.'}
+        synced(self.rec(wid) / 'REVISION_DRAFT.json', json.dumps(d, indent=1, ensure_ascii=False).encode('utf-8'))
+        return d
 
     def human(self, body):
         """HUMAN browser channel (the server has already checked session token, Origin and same-origin fetch)."""
@@ -479,8 +538,180 @@ class Orders:
                 drift = self.result_drift(wid); need(not drift, drift[0] if drift else '')
                 need(not check_result(o, self.dir(wid) / 'result', self.w), 'RESULT_NO_LONGER_VALID')
                 return accept_effect(o, self.dir(wid) / 'result', self.w, json.loads((self.rec(wid) / 'RESULT.json').read_text(encoding='utf-8'))['files'])
-        expect, new = HUMAN[op]; ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None, order_sha256=o['order_sha256'])  # the exact order the HUMAN saw
+        expect, new = HUMAN[op]
+        sup = body.get('superseded_by') or None
+        if sup is not None:
+            need(op == 'REJECT' and isinstance(sup, str) and WO_ID.match(sup) is not None and sup != wid, 'SUPERSEDED_BY_INVALID: give another work order id')
+            self.order(sup)
+        extra = {}
+        if op == 'REQUEST_CHANGES':
+            for k in ('preserve', 'change'):
+                v = body.get(k)
+                need(v is None or (isinstance(v, str) and len(v) <= 500 and v.isprintable()), f'REVISION_NOTE_INVALID: {k} must be one line, up to 500 characters')
+                if v and v.strip(): extra[k] = v.strip()
+            rs = validate_revision_scope(body.get('revision_scope'))
+            if rs is not None: extra['revision_scope'] = rs
+        ev = self._transition(wid, expect, new, 'HUMAN', before=before, channel='HUMAN_LOCAL_BROWSER_SESSION', reason=(body.get('reason') or '')[:500] or None, order_sha256=o['order_sha256'], **({'superseded_by': sup} if sup else {}), **extra)  # the exact order the HUMAN saw
         return {'event': ev, 'show': self.show(wid)}
+
+    def prepare_crop(self, wid, aspect=None):
+        """Prepare a model-friendly aspect-ratio crop (PANEL_REPAIR) or neutral-grey padded canvas (PAGE_REWORK)
+        so fixed-aspect generative image tools (such as Antigravity image-generator / Nano Banana) never distort
+        artwork or fail exact-pixel checks. Writes only under cache/agent-crops/<wid>/."""
+        from PIL import Image
+        from . import authoring
+        MODEL_ASPECTS = [('1:1', 1, 1), ('4:3', 4, 3), ('3:4', 3, 4), ('3:2', 3, 2), ('2:3', 2, 3), ('16:9', 16, 9), ('9:16', 9, 16)]
+        s = self.show(wid); o = s['order']
+        need(s['state'] in ('AUTHORIZED', 'EXECUTING'), f'WORK_ORDER_STATE_IS_{s["state"]}: prepare_crop requires AUTHORIZED or EXECUTING')
+        need(s['currentness']['current'], 'STALE_WORK_ORDER_SOURCE')
+        op = o['operation']
+        need(op in ('PANEL_REPAIR', 'PAGE_REWORK'), 'PREPARE_CROP_OPERATION_UNSUPPORTED: use PANEL_REPAIR or PAGE_REWORK')
+        if op == 'PANEL_REPAIR':
+            need(bool(o['scope'].get('region')), 'PREPARE_CROP_REQUIRES_REGION: PANEL_REPAIR must name a region or panel')
+        src_in = next(i for i in o['inputs'] if i['sha256'] == o['source']['artwork_sha256'] and 'page artwork' in i['role'])
+        sp = self.w.path(src_in['path'], 'page artwork')
+        need(sha(sp) == src_in['sha256'], 'SOURCE_ARTWORK_CHANGED')
+        data, _, (W, H) = authoring.read_image(sp)
+        with Image.open(io.BytesIO(data)) as im0:
+            im = im0.convert('RGB')
+        def _pick_aspect(w0, h0, want):
+            if want:
+                m = next((x for x in MODEL_ASPECTS if x[0] == want), None)
+                need(m is not None, 'ASPECT_INVALID: use ' + ', '.join(x[0] for x in MODEL_ASPECTS))
+                return m
+            r0 = w0 / h0
+            return min(MODEL_ASPECTS, key=lambda x: abs((x[1] / x[2]) - r0))
+        GREY = (95, 95, 95)
+        if op == 'PAGE_REWORK':
+            aname, aw, ah = _pick_aspect(W, H, aspect)
+            target_r = aw / ah
+            if W / H <= target_r:
+                ch = H; cw = max(W, int(round(H * target_r)))
+            else:
+                cw = W; ch = max(H, int(round(W / target_r)))
+            ox = (cw - W) // 2; oy = (ch - H) // 2
+            canvas = Image.new('RGB', (cw, ch), GREY)
+            canvas.paste(im, (ox, oy))
+            spec = {
+                'schema': 'SANDWICH_CROP_SPEC/v1', 'mode': 'PAGE_REWORK', 'work_order': wid,
+                'order_sha256': o['order_sha256'], 'source_path': src_in['path'], 'source_sha256': src_in['sha256'],
+                'source_size': [W, H], 'canvas_size': [cw, ch], 'paste_offset': [ox, oy],
+                'aspect_name': aname, 'aspect_ratio': round(cw / ch, 6),
+            }
+        else:
+            rx, ry, rw, rh = o['scope']['region']
+            pad_x = max(16, int(round(rw * 0.2))); pad_y = max(16, int(round(rh * 0.2)))
+            cx0 = max(0, rx - pad_x); cy0 = max(0, ry - pad_y)
+            cx1 = min(W, rx + rw + pad_x); cy1 = min(H, ry + rh + pad_y)
+            bw, bh = cx1 - cx0, cy1 - cy0
+            aname, aw, ah = _pick_aspect(bw, bh, aspect)
+            target_r = aw / ah
+            if bw / bh <= target_r:
+                ch = bh; cw = max(bw, int(round(bh * target_r)))
+            else:
+                cw = bw; ch = max(bh, int(round(bw / target_r)))
+            # Expand crop inside page bounds first where possible, pad neutral grey only if hitting page edge
+            extra_w = cw - bw; extra_h = ch - bh
+            x0 = max(0, cx0 - extra_w // 2); x1 = min(W, x0 + cw); x0 = max(0, x1 - cw)
+            y0 = max(0, cy0 - extra_h // 2); y1 = min(H, y0 + ch); y0 = max(0, y1 - ch)
+            crop = im.crop((x0, y0, x1, y1))
+            ox = (cw - crop.width) // 2; oy = (ch - crop.height) // 2
+            canvas = Image.new('RGB', (cw, ch), GREY)
+            canvas.paste(crop, (ox, oy))
+            spec = {
+                'schema': 'SANDWICH_CROP_SPEC/v1', 'mode': 'PANEL_REPAIR', 'work_order': wid,
+                'order_sha256': o['order_sha256'], 'source_path': src_in['path'], 'source_sha256': src_in['sha256'],
+                'source_size': [W, H], 'region': [rx, ry, rw, rh], 'crop_box': [x0, y0, x1 - x0, y1 - y0],
+                'canvas_size': [cw, ch], 'paste_offset': [ox, oy],
+                'aspect_name': aname, 'aspect_ratio': round(cw / ch, 6),
+            }
+        cdir = self.w.within(self.w.root / 'cache' / 'agent-crops' / wid, 'crop cache')
+        cdir.mkdir(parents=True, exist_ok=True)
+        buf = io.BytesIO(); canvas.save(buf, 'PNG')
+        inp_path = cdir / 'CROP_INPUT.png'; spec_path = cdir / 'CROP_SPEC.json'
+        safe_files.put(inp_path, buf.getvalue())
+        safe_files.put(spec_path, (json.dumps(spec, indent=1) + '\n').encode('utf-8'))
+        return {**spec, 'crop_input': inp_path.relative_to(self.w.root).as_posix(), 'crop_input_abs': str(inp_path),
+                'note': 'Pass crop_input to the image tool, then run workorder.stitch_crop with the returned image path.'}
+
+    def stitch_crop(self, wid, generated, output=None):
+        """Verify aspect ratio of a generated crop/padded image, resample cleanly to the prepared canvas size,
+        and stitch/unpad back to exact bound page artwork pixel dimensions inside cache/agent-results/<wid>/."""
+        from PIL import Image
+        from . import authoring
+        s = self.show(wid); o = s['order']
+        need(s['state'] in ('AUTHORIZED', 'EXECUTING'), f'WORK_ORDER_STATE_IS_{s["state"]}: stitch_crop requires AUTHORIZED or EXECUTING')
+        need(s['currentness']['current'], 'STALE_WORK_ORDER_SOURCE')
+        cdir = self.w.within(self.w.root / 'cache' / 'agent-crops' / wid, 'crop cache')
+        spec_path = cdir / 'CROP_SPEC.json'
+        need(spec_path.is_file(), 'CROP_SPEC_NOT_FOUND: run workorder.prepare_crop first')
+        spec = json.loads(spec_path.read_text(encoding='utf-8'))
+        need(spec.get('work_order') == wid and spec.get('order_sha256') == o['order_sha256'], 'CROP_SPEC_STALE')
+        sp = self.w.path(spec['source_path'], 'page artwork')
+        need(sha(sp) == spec['source_sha256'], 'SOURCE_ARTWORK_CHANGED')
+        gen_path = Path(generated)
+        need(gen_path.is_file(), 'GENERATED_IMAGE_NOT_FOUND')
+        gdata, _, (gw, gh) = authoring.read_image(gen_path); authoring.upright(gdata)
+        cw, ch = spec['canvas_size']; target_r = cw / ch; got_r = gw / gh
+        need(abs(got_r - target_r) <= 0.015 * target_r, f'STITCH_ASPECT_DIFFERS: generated {gw}x{gh} (ratio {got_r:.4f}) differs from prepared canvas {cw}x{ch} (ratio {target_r:.4f}) by more than 1.5%')
+        W, H = spec['source_size']; ox, oy = spec['paste_offset']
+        with Image.open(io.BytesIO(gdata)) as gim0:
+            gim = gim0.convert('RGB').resize((cw, ch), Image.LANCZOS)
+        if spec['mode'] == 'PAGE_REWORK':
+            final_im = gim.crop((ox, oy, ox + W, oy + H))
+            default_name = 'REWORKED.png'
+        else:
+            x0, y0, bw, bh = spec['crop_box']
+            rx, ry, rw, rh = spec['region']
+            inner = gim.crop((ox, oy, ox + bw, oy + bh))
+            with Image.open(sp) as base0:
+                final_im = base0.convert('RGB').copy()
+            # Paste ONLY the authorized repair region into the bound artwork (pixels outside region untouched!)
+            rel_box = (rx - x0, ry - y0, rx - x0 + rw, ry - y0 + rh)
+            final_im.paste(inner.crop(rel_box), (rx, ry))
+            default_name = 'REPAIRED.png'
+        need(final_im.size == (W, H), 'STITCH_SIZE_MISMATCH')
+        out_dir = self.w.within(self.w.root / 'cache' / 'agent-results' / wid, 'agent result')
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_name = Path(output).name if output else default_name
+        need(out_name.lower().endswith('.png'), 'STITCH_OUTPUT_MUST_BE_PNG')
+        out_path = self.w.within(out_dir / out_name, 'stitched result')
+        buf = io.BytesIO(); final_im.save(buf, 'PNG')
+        safe_files.put(out_path, buf.getvalue())
+        return {
+            'work_order': wid, 'mode': spec['mode'], 'generated_size': [gw, gh],
+            'canvas_size': [cw, ch], 'output_size': [W, H], 'aspect_name': spec['aspect_name'],
+            'output_path': out_path.relative_to(self.w.root).as_posix(),
+            'note': 'Stitched to exact bound page pixel dimensions. Add the required markdown record and submit with workorder.submit.',
+        }
+
+    def prepare_followup(self, wid, actor='HUMAN'):
+        """Prepare a linked follow-up work order from a CHANGES_REQUESTED order (issue #84).
+        Starts in PREPARED state; never auto-authorizes or approves."""
+        s = self.show(wid); o = s['order']
+        need(s['state'] == 'CHANGES_REQUESTED', f'WORK_ORDER_STATE_IS_{s["state"]}: follow-up requires CHANGES_REQUESTED')
+        ev = next((e for e in reversed(s['events']) if e.get('state') == 'CHANGES_REQUESTED'), None) or {}
+        rs = ev.get('revision_scope') or {}
+        kind = rs.get('kind') or 'PAGE_REWORK'
+        need(kind != 'KEEP_DRAFT', 'FOLLOWUP_NOT_NEEDED: revision scope was KEEP_DRAFT')
+        panels = rs.get('panels') or []
+        parts = []
+        if kind == 'PANEL_REPAIR' and panels:
+            parts.append(f"Panel repair scope: {', '.join(panels)} (keep all unselected panels unchanged).")
+        elif kind == 'PAGE_REWORK':
+            parts.append('Full-page rework requested.')
+        if ev.get('preserve'): parts.append('Preserve: ' + ev['preserve'])
+        if ev.get('change'): parts.append('Change: ' + ev['change'])
+        note = ' '.join(parts)[:500] or f'Follow-up to {wid}'
+        page = o['scope'].get('page')
+        book_page = o['scope'].get('book_page')
+        if page and page in self.w.page_ids():
+            if kind == 'PANEL_REPAIR' and len(panels) == 1:
+                return self.prepare('PANEL_REPAIR', page=page, region=panels[0], note=note, actor=actor, predecessor=wid)
+            return self.prepare('PAGE_REWORK', page=page, note=note, actor=actor, predecessor=wid)
+        if book_page is not None and o['operation'] == FROM_DIRECTION:
+            return self.prepare(FROM_DIRECTION, book_page=book_page, note=note, actor=actor, predecessor=wid, replace_page=o['scope'].get('replace_page'))
+        return self.prepare(o['operation'], page=page, book_page=book_page, note=note, actor=actor, predecessor=wid, replace_page=o['scope'].get('replace_page'))
 
 
 def check_result(o, r, w):
@@ -543,7 +774,10 @@ def check_result(o, r, w):
                 except (OSError, ValueError): same = False
                 if not same: return ['REPAIR_SOURCE_CHANGED: the repair source is not what the work order was prepared with']
         except authoring.AuthoringError as ex: return [said(ex)]
-        if tuple(size) != tuple(src): return [f'RESULT_SIZE_DIFFERS: {size[0]}x{size[1]}, the bound page artwork is {src[0]}x{src[1]}']
+        if tuple(size) != tuple(src):
+            if op == 'PAGE_REWORK' and o['scope'].get('size_fit') and abs((size[0] / size[1]) - (src[0] / src[1])) <= 0.01 * (src[0] / src[1]):
+                return []
+            return [f'RESULT_SIZE_DIFFERS: {size[0]}x{size[1]}, the bound page artwork is {src[0]}x{src[1]}']
         return []
     if op == REGIONS:
         if files != ['REGIONS.json']: return ['RESULT_MUST_BE_EXACTLY_REGIONS.json']
@@ -691,11 +925,20 @@ def accept_effect(o, r, w, expected=None):
     if o['operation'] == CREATIVE:
         return dict(creative_images(w, o, data), note='kept in assets/creative as working material; no page, library entry or CANON changed. A library reference is made from one with reference.add work_order=' + o['id'] + '.')
     if o['operation'] in PRODUCTION:
-        (name, b), = [(k, v) for k, v in data.items() if k.lower().endswith(('.png', '.jpg', '.jpeg'))]; d, fmt, size = authoring.read_image_bytes(b); local = None
+        (name, b), = [(k, v) for k, v in data.items() if k.lower().endswith(('.png', '.jpg', '.jpeg'))]; d, fmt, size = authoring.read_image_bytes(b); local = None; fit_info = None
+        if o['operation'] == 'PAGE_REWORK' and o['scope'].get('size_fit'):
+            src_in = next(i for i in o['inputs'] if i['sha256'] == o['source']['artwork_sha256'] and 'page artwork' in i['role'])
+            src_size = authoring.read_image(w.path(src_in['path'], 'page artwork'))[2]
+            if tuple(size) != tuple(src_size):
+                from PIL import Image
+                with Image.open(io.BytesIO(d)) as im0:
+                    im_fit = im0.convert('RGB').resize(tuple(src_size), Image.LANCZOS)
+                buf = io.BytesIO(); im_fit.save(buf, 'PNG'); d = buf.getvalue(); fmt = 'PNG'
+                fit_info = {'fit': 'SIZE_ONLY', 'original_size': list(size), 'fitted_size': list(src_size)}
         if o['scope'].get('region'):  # bounded repair: only the region is taken from the result, into a copy of the bound artwork
             d, fmt, local = composite_region(w, o, d)
         a = authoring.store_image(w, d, fmt, 'art', f'{o["id"]}/{name}')
-        return {'artwork_candidate': a, 'source_artwork_sha256': o['source']['artwork_sha256'], **({'region': o['scope']['region'], 'locality': local} if local else {}), **({'repair_source': o['scope']['repair_source']} if o['scope'].get('repair_source') else {}), 'note': 'copied into assets/art as a candidate; no page was changed. Using it on the page is artwork.replace with this work order.'}
+        return {'artwork_candidate': a, 'source_artwork_sha256': o['source']['artwork_sha256'], **({'region': o['scope']['region'], 'locality': local} if local else {}), **({'size_fit': fit_info} if fit_info else {}), **({'repair_source': o['scope']['repair_source']} if o['scope'].get('repair_source') else {}), 'note': 'copied into assets/art as a candidate; no page was changed. Using it on the page is artwork.replace with this work order.'}
     if o['operation'] == FROM_DIRECTION:
         (name, b), = [(k, v) for k, v in data.items() if k.lower().endswith(('.png', '.jpg', '.jpeg'))]; d, fmt, size = authoring.read_image_bytes(b); a = authoring.store_image(w, d, fmt, 'art', f'{o["id"]}/{name}')
         return {'artwork_candidate': a, 'book_page': o['scope']['book_page'], 'new_page': o['scope']['new_page'], 'preparation_sha256': o['source']['preparation_sha256'],

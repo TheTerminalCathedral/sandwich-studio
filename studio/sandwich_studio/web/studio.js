@@ -49,7 +49,7 @@ const get = async p => { const r = await fetch(p, {cache: 'no-store'}); const j 
 const post = async (p, body) => { const r = await fetch(p, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Session': window.STUDIO_SESSION}, body: JSON.stringify(body)}); const j = await r.json(); if (!r.ok) throw Object.assign(problem(j.error || r.status), {decision: j.decision_state}); return j; };
 // A decision is confirmed in a small window that the Studio opens on this desktop; the request waits for the answer.
 const ASKS = p => p === '/human/story' || p === '/human/decision' || p === '/human/decisions' || p === '/human/decide' || p === '/human/pages-approve';
-const human = async (p, body) => { const asks = ASKS(p) || (p === '/human/page-review' && body.operation !== 'PREPARE_PAGE_REVIEW') || (p === '/human/work-order' && !['PREPARE', 'PREPARE_BATCH'].includes(body.operation)); if (asks) $('#confirm-note').hidden = false;
+const human = async (p, body) => { const asks = ASKS(p) || (p === '/human/page-review' && body.operation !== 'PREPARE_PAGE_REVIEW') || (p === '/human/work-order' && !['PREPARE', 'PREPARE_BATCH', 'PREPARE_FOLLOWUP'].includes(body.operation)); if (asks) $('#confirm-note').hidden = false;
   try { return await post(p, body); } finally { if (asks) $('#confirm-note').hidden = true; } };
 window.name = window.name || 'sandwich-studio';  // the lettering editor links back to this tab
 const more = (label, ...kids) => el('details', {class: 'more', 'data-more': label}, el('summary', {}, label), ...kids);
@@ -89,7 +89,7 @@ let current = null, editorUrl = null, looking = null, closed = false;
 // Views without their own destination belong to one: the review views to Pages, the AI steps to the AI workspace, the backup to Settings.
 const HOME = {review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
 const PLACE = {overview: 'Overview', decisions: 'Inbox', story: 'Story', masters: 'Visuals', pages: 'Pages', production: 'Production', documents: 'Library', history: 'Archive', ai: 'AI workspace', orders: 'Work orders', lettering: 'Lettering', export: 'Export', reader: 'Reader', settings: 'Settings', start: 'Guide',
-  review: 'Saved revision', look: 'Review', connect: 'Connect Codex', layer1: 'Start Layer 1', chats: 'New AI chats', backup: 'Backup'};
+  review: 'Saved revision', look: 'Review', connect: 'Connect AI Assistant', layer1: 'Start Layer 1', chats: 'New AI chats', backup: 'Backup'};
 const PARENT = {lettering: 'pages', export: 'pages', production: 'pages', orders: 'ai', review: 'pages', look: 'pages', connect: 'ai', layer1: 'ai', chats: 'ai', backup: 'settings'};
 let viewNow = null, viewTyped = false;  // viewTyped: text or an edit that is not saved yet in the open view
 const turns = {}, turn = v => (turns[v] = (turns[v] || 0) + 1);
@@ -290,7 +290,7 @@ async function page(id) {
       el('div', {class: 'row', id: 'page-actions'},
         el('button', {id: 'look-at-page', class: 'primary', onclick: () => look(id)}, 'Review this page'),
         el('button', {id: 'open-editor', onclick: () => openEditor(id)}, 'Open in lettering editor'),
-        el('button', {class: 'ghost', onclick: () => askCodex(pageContext(pg), 'this page')}, 'Ask Codex…'), el('button', {class: 'ghost', onclick: () => page(id)}, 'Refresh'), fold)),
+        el('button', {class: 'ghost', onclick: () => askCodex(pageContext(pg), 'this page')}, 'Ask AI Assistant…'), el('button', {class: 'ghost', onclick: () => page(id)}, 'Refresh'), fold)),
     el('p', {id: 'open-result', class: 'muted', role: 'status'}),
     el('div', {class: 'page-body' + (insp ? '' : ' no-inspector')},
       el('div', {class: 'page-canvas'}, viewer(src, {id: 'page-picture', label: pg.title}), src[0] && src[0].note ? el('p', {class: 'muted small'}, src[0].note) : '', pg.artwork.current ? '' : el('div', {class: 'bad'}, 'The artwork file has changed since it was added to this page.')),
@@ -334,14 +334,14 @@ async function newPage() {
   const plan = (m.page_plan || []).find(x => x.page === pid.value), lines = [], boxes = [];
   for (const sc of m.scenes.slice().sort((a, b) => a.order - b.order)) for (const d of sc.dialogue || []) { const c = el('input', {type: 'checkbox', value: d.id, checked: plan && (plan.dialogue || []).includes(d.id) ? '' : null, onchange: () => sync()}); boxes.push(c); lines.push(el('label', {class: 'line-pick'}, c, el('span', {class: 'muted small'}, `${sc.title}: `), el('b', {}, (m.characters.find(x => x.id === d.speaker) || {}).name || d.speaker), ' ', d.text)); }
   const go = el('button', {class: 'primary', id: 'new-page-create', disabled: ''}, 'Make the page');
-  const sync = () => { go.disabled = !(art && title.value.trim() && boxes.some(b => b.checked)); }; title.oninput = sync;
+  const sync = () => { go.disabled = !(art && title.value.trim()); }; title.oninput = sync;
   go.onclick = async () => { msg.className = 'muted'; msg.textContent = '';
     try { const r = await task('page-new', 'Making the page', () => post('/human/page-new', {page: pid.value.trim(), title: title.value.trim(), art_asset: art, dialogue: boxes.filter(b => b.checked).map(b => b.value).join(',')}), {button: go, stage: 'Placing the lines and drawing the first preview'}); if (!r) return;
-      thumbs = {}; const gap = (r.not_placed && r.not_placed.found) || []; notice(`The page ${pid.value} is made. It is a draft: open it in the lettering editor to place the lines.` + (gap.length ? ` Not placed: ${gap.length} line(s) in the ${[...new Set(gap.map(g => g.where))].join(' and ')} describe a caption or other text (${gap.slice(0, 2).map(g => '“' + g.line.slice(0, 60) + '”').join(', ')}${gap.length > 2 ? ', …' : ''}). Only spoken dialogue becomes balloons: add it yourself.` : ''), gap.length ? 'warn' : 'ok'); await project(); await page(pid.value.trim()); } catch (e) { tell(msg, e, 'The page was not made: '); } };
+      thumbs = {}; const gap = (r.not_placed && r.not_placed.found) || []; const madeMsg = r.balloons === 0 ? `The page ${pid.value} is made (0 balloons). It is a draft: you can preview, review, or add dialogue later.` : `The page ${pid.value} is made. It is a draft: open it in the lettering editor to place the lines.`; notice(madeMsg + (gap.length ? ` Not placed: ${gap.length} line(s) in the ${[...new Set(gap.map(g => g.where))].join(' and ')} describe a caption or other text (${gap.slice(0, 2).map(g => '“' + g.line.slice(0, 60) + '”').join(', ')}${gap.length > 2 ? ', …' : ''}). Only spoken dialogue becomes balloons: add it yourself.` : ''), gap.length ? 'warn' : 'ok'); await project(); await page(pid.value.trim()); } catch (e) { tell(msg, e, 'The page was not made: '); } };
   box.replaceChildren(el('div', {class: 'page-head'}, el('h2', {}, 'New page'), el('p', {class: 'muted'}, 'From your own artwork and lines of the story. It is a draft; nothing is approved.')),
     el('div', {class: 'new-page'}, el('div', {class: 'card'}, el('h3', {}, '1. Artwork'), el('div', {class: 'row'}, el('button', {onclick: () => file.click()}, 'Choose a file…'), file), pic),
       el('div', {class: 'card'}, el('h3', {}, '2. Name'), el('div', {class: 'row'}, pid, title)),
-      el('div', {class: 'card'}, el('h3', {}, '3. Lines on this page'), el('p', {class: 'muted small'}, plan ? 'The lines the story plans for this page are ticked. Change them as you like.' : 'Tick the lines that belong on this page. They are placed in reading order; you move them in the lettering editor.'), el('div', {class: 'line-list'}, ...lines))),
+      el('div', {class: 'card'}, el('h3', {}, '3. Lines on this page'), el('p', {class: 'muted small'}, plan ? 'The lines the story plans for this page are ticked. Change them as you like, or leave all unticked for a cover or dialogue-free page.' : 'Tick the lines that belong on this page, or leave all unticked for a cover or dialogue-free page. Ticked lines are placed in reading order; you move them in the lettering editor.'), el('div', {class: 'line-list'}, ...lines))),
     el('div', {class: 'row'}, go, el('button', {class: 'ghost', onclick: () => show('pages', true)}, 'Cancel')), msg);
 }
 
@@ -391,7 +391,74 @@ async function decisions(id, pg) {
   }
   if (st.status === 'HUMAN_REVIEW_APPROVED') box.append(more('Withdraw the approval', el('p', {class: 'muted'}, 'All work and history are kept. The selected copy is marked as work in progress.'), el('button', {id: 'withdraw-approval', onclick: async () => {
     try { await reviewAction({operation: 'WITHDRAW_PAGE_APPROVAL', page: id, version_id: st.version_id, approval_revision: st.revision, approval_base_hash: st.hash, confirmation: ph.withdraw}); await page(id); } catch (e) { fail(e); } }}, 'Withdraw active approval')));
-  box.append(msg); $('#page-decisions').append(box);
+  box.append(msg);
+  const combWrap = el('div', {class: 'combined-review-box'});
+  const loadCombined = async () => {
+    combWrap.replaceChildren(el('p', {class: 'muted'}, 'Loading combined review…'));
+    try {
+      const cr = await get(`/api/page/${encodeURIComponent(id)}/combined-review`);
+      const kids = [el('p', {class: 'muted small'}, cr.note)];
+      const pics = [];
+      if (cr.selected) pics.push(el('figure', {}, el('img', {class: 'art', alt: 'SELECTED', style: 'max-height:220px', src: cr.selected.image}), el('figcaption', {}, 'SELECTED')));
+      if (cr.latest_preview) pics.push(el('figure', {}, el('img', {class: 'art', alt: 'Latest preview', style: 'max-height:220px', src: cr.latest_preview.image}), el('figcaption', {}, `Latest preview (rev ${cr.latest_preview.revision})`)));
+      if (pics.length) kids.push(el('div', {class: 'row'}, ...pics));
+      const scripts = (cr.source_documents || []).filter(doc => doc.type === 'SCENE_SCRIPT');
+      if (scripts.length) {
+        const scSel = el('select', {'aria-label': 'Scene script'}, ...scripts.map(sc => el('option', {value: sc.document}, `${sc.title} (${sc.document})`)));
+        const propMsg = el('div', {role: 'status', class: 'small'});
+        kids.push(el('div', {class: 'row'}, scSel, el('button', {class: 'ghost', onclick: async () => {
+          propMsg.textContent = 'Creating candidate script version…';
+          try {
+            const res = await post('/human/propose-script-from-page', {page: id, document: scSel.value, source_version: cr.selected ? 'SELECTED' : 'CURRENT'});
+            propMsg.className = 'ok small'; propMsg.textContent = `Candidate ${res.label} created (not appointed). Review it in Library or Inbox.`;
+            loadCombined();
+          } catch (e) { tell(propMsg, e, 'Could not propose script update: '); }
+        }}, 'Propose script update from page wording')), propMsg);
+      }
+      if ((cr.source_documents || []).length) {
+        kids.push(el('h4', {}, 'Source documents'), ...cr.source_documents.map(doc => el('div', {class: 'card small'},
+          el('strong', {}, `${doc.title || doc.document} (${doc.type || ''})`),
+          doc.has_unappointed_candidate ? el('span', {class: 'st draft'}, ' Unappointed candidate') : el('span', {class: 'muted'}, ' Current'),
+          doc.diff && doc.diff.lines ? el('pre', {class: 'mono small'}, doc.diff.lines.slice(0, 40).join('\n')) : '')));
+      }
+      if ((cr.open_decisions || []).length) {
+        kids.push(el('h4', {}, 'Open Inbox decisions & dependencies'), el('ul', {}, ...cr.open_decisions.map(od => el('li', {},
+          el('b', {}, od.id), ` · ${od.kind}`,
+          od.depends_on ? ` (depends on ${od.depends_on}: ${od.prerequisite_state}${od.blocked_by_prerequisite ? ' — BLOCKED until confirmed' : ''})` : ''))));
+      }
+      combWrap.replaceChildren(...kids);
+    } catch (e) { tell(combWrap, e, 'Combined review unavailable: '); }
+  };
+  box.append(more('Combined Revision & Source Review', el('button', {class: 'ghost', onclick: loadCombined}, 'Load combined page & source review'), combWrap));
+  const altWrap = el('div', {class: 'alternates-box'});
+  const loadAlts = async () => {
+    altWrap.replaceChildren(el('p', {class: 'muted'}, 'Loading alternates…'));
+    try {
+      const al = await get(`/api/page/${encodeURIComponent(id)}/alternates`);
+      if (!(al.alternates || []).length) { altWrap.replaceChildren(el('p', {class: 'muted'}, 'No alternate drafts for this page yet.')); return; }
+      const cards = [
+        el('figure', {}, el('img', {class: 'art', alt: al.current.page, style: 'max-height:220px', src: al.current.image}), el('figcaption', {}, `Current: ${al.current.page} (book page ${al.current.book_page ?? 'unnumbered'})`)),
+        ...al.alternates.map(a => el('figure', {}, el('img', {class: 'art', alt: a.page, style: 'max-height:220px', src: a.image}), el('figcaption', {}, `${a.page} (${a.book_page ? 'book page ' + a.book_page : 'unnumbered alternate'})`),
+          al.current.book_page && !a.book_page ? el('button', {class: 'primary', onclick: async () => {
+            try {
+              const p = await post('/human/numbering-proposal', {replace_page: al.current.page, alternate_page: a.page, reason: `Promote ${a.page} into book page ${al.current.book_page}`});
+              await human('/human/decide', {kind: 'PAGE_NUMBERING', arguments: {proposal: p.proposal}});
+              notice(`Promoted ${a.page} to book page ${al.current.book_page}. ${al.current.page} kept in unnumbered history.`, 'ok');
+              await project();
+            } catch (e) { fail(e); }
+          }}, `Promote to book page ${al.current.book_page}`) : '')),
+      ];
+      altWrap.replaceChildren(el('p', {class: 'muted small'}, al.note), el('div', {class: 'row'}, ...cards));
+    } catch (e) { tell(altWrap, e, 'Alternates unavailable: '); }
+  };
+  box.append(more('Compare alternate drafts', el('button', {class: 'ghost', onclick: loadAlts}, 'Compare alternates side-by-side'), altWrap));
+  const dlgOps = el('textarea', {rows: 3, style: 'width:100%', placeholder: '[{"op":"replace","entry_id":"...","text":"..."}]', 'aria-label': 'Dialogue revision operations JSON'});
+  const dlgMsg = el('div', {role: 'status', class: 'small'});
+  box.append(more('Edit dialogue', el('p', {class: 'muted small'}, 'Preview or apply page-scoped dialogue revisions (add, replace, remove) as a new draft without rewriting the appointed script.'), dlgOps,
+    el('div', {class: 'row'},
+      el('button', {class: 'ghost', onclick: async () => { try { const r = await post('/human/dialogue-revision-preview', {page: id, ops: JSON.parse(dlgOps.value)}); dlgMsg.className = 'ok small'; dlgMsg.textContent = `Preview valid=${r.valid}: +${r.diff.added.length} ~${r.diff.replaced.length} -${r.diff.removed.length}`; } catch (e) { tell(dlgMsg, e, 'Preview failed: '); } }}, 'Preview dialogue revision'),
+      el('button', {class: 'primary', onclick: async () => { try { const r = await post('/human/dialogue-revision-apply', {page: id, ops: JSON.parse(dlgOps.value)}); dlgMsg.className = 'ok small'; dlgMsg.textContent = `Applied draft revision ${r.new_revision}.`; await page(id); } catch (e) { tell(dlgMsg, e, 'Apply failed: '); } }}, 'Apply dialogue revision')), dlgMsg));
+  $('#page-decisions').append(box);
   // details: exact versions, identities and the decision history
   const cur = d.versions.filter(v => head && v.identity.state_hash === head.hash && v.editor_revision === head.revision).pop();
   const rows = [...d.history.map(e => ({kind: 'SELECTED', ...e})), ...d.final_history.map(e => ({kind: 'FINAL', ...e}))].sort((a, b) => b.time_utc - a.time_utc);
@@ -449,7 +516,7 @@ async function stillCurrent() {  // the page may have changed, or another decisi
 const clip = async (text, area, out, done) => { let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; } out.className = ok ? 'ok' : 'muted'; out.textContent = ok ? done : 'Your browser did not allow copying. Select the text and copy it.'; if (!ok) { area.focus(); area.select(); } };
 function changeForm(form, id, r) {
   const area = el('textarea', {id: 'change-text', rows: 3, 'aria-label': 'What should be different?', placeholder: 'What should be different? For example: move the second balloon up, away from the face.'}), out = el('p', {role: 'status'});
-  form.replaceChildren(area, el('div', {class: 'row'}, el('button', {id: 'change-copy', onclick: () => { const t = `On the page “${r.title}” (${id}, revision ${r.after.revision}): ${area.value.trim()}`; if (!area.value.trim()) { out.className = 'muted'; out.textContent = 'Write what should be different first.'; return; } const pre = form.querySelector('.copy-text') || el('textarea', {class: 'copy-text', readonly: '', rows: 3, 'aria-label': 'Text for Codex'}); pre.value = t; if (!pre.parentNode) form.append(pre); clip(t, pre, out, 'Copied. Paste it into your Codex conversation. Nothing has been decided.'); }}, 'Copy for Codex'), el('button', {onclick: () => { show('pages'); openEditor(id); }}, 'Change it myself')), out); area.focus();
+  form.replaceChildren(area, el('div', {class: 'row'}, el('button', {id: 'change-copy', onclick: () => { const t = `On the page “${r.title}” (${id}, revision ${r.after.revision}): ${area.value.trim()}`; if (!area.value.trim()) { out.className = 'muted'; out.textContent = 'Write what should be different first.'; return; } const pre = form.querySelector('.copy-text') || el('textarea', {class: 'copy-text', readonly: '', rows: 3, 'aria-label': 'Text for AI assistant'}); pre.value = t; if (!pre.parentNode) form.append(pre); clip(t, pre, out, 'Copied. Paste it into your AI assistant conversation. Nothing has been decided.'); }}, 'Copy for AI Assistant'), el('button', {onclick: () => { show('pages'); openEditor(id); }}, 'Change it myself')), out); area.focus();
 }
 
 // ---- Connect Codex: this comic, this folder, this version ------------------------------------------------------------------
@@ -457,13 +524,19 @@ async function connect() {
   show('connect'); const box = $('#view-connect'); let c; const msg = el('div', {role: 'status', id: 'connect-msg'});
   try { c = await get('/api/connect'); } catch (e) { tell(msg, e); box.replaceChildren(msg); return; }
   const out = el('div', {id: 'connect-text'});
-  const go = el('button', {id: 'connect-copy', class: 'primary', disabled: c.ready ? null : '', onclick: async () => { go.disabled = true; try { const r = await human('/human/connect', {}); const pre = el('textarea', {id: 'connect-message', readonly: '', rows: 14, 'aria-label': 'First message for Codex'}); pre.value = r.message; const note = el('p', {role: 'status'}); out.replaceChildren(note, pre); await clip(r.message, pre, note, 'Copied. Open a new Codex conversation in the folder of your comic, paste it and send it.'); } catch (e) { tell(msg, e, 'Not connected: '); } finally { go.disabled = false; } }}, 'Copy the first message for Codex');
+  const go = el('button', {id: 'connect-copy', class: 'primary', disabled: c.ready ? null : '', onclick: async () => { go.disabled = true; try { const r = await human('/human/connect', {}); const pre = el('textarea', {id: 'connect-message', readonly: '', rows: 14, 'aria-label': 'First message for AI assistant'}); pre.value = r.message; const note = el('p', {role: 'status'}); out.replaceChildren(note, pre); await clip(r.message, pre, note, 'Copied. Open a new AI assistant conversation in the folder of your comic, paste it and send it.'); } catch (e) { tell(msg, e, 'Not connected: '); } finally { go.disabled = false; } }}, 'Copy the first message for your AI assistant');
   const row = (a, b) => el('tr', {}, el('th', {scope: 'row'}, a), el('td', {}, b));
-  box.replaceChildren(el('h2', {}, 'Connect Codex'), el('p', {class: 'lead', id: 'connect-project'}, 'This connects Codex to ', el('b', {}, c.name), ` with Sandwich Studio ${c.studio_version}.`),
-    el('p', {id: 'connect-ready', class: c.ready ? 'ok' : 'bad'}, c.ready ? (c.last_used_utc && c.connections ? `✓ Codex is connected. Last used ${new Date(c.last_used_utc * 1000).toTimeString().slice(0, 5)}.` : '✓ Ready to connect.') : 'Codex cannot be connected now. ' + c.problems.map(why).join(' ')),
-    el('ol', {}, el('li', {}, go), el('li', {}, 'In Codex, start a new conversation in the folder of your comic, with its normal permissions (not full access): ', el('span', {class: 'mono', id: 'connect-folder'}, c.project_folder), ' ', el('button', {id: 'connect-copy-folder', onclick: ev => { const n = el('span', {role: 'status'}); ev.target.after(n); clip(c.project_folder, {focus() {}, select() {}}, n, ' Copied.'); }}, 'Copy folder')), el('li', {}, 'Paste the message and send it. Codex answers with the name of this comic. Then ask in your own words.')), out, msg,
-    el('p', {class: 'muted'}, 'Codex can then work on this comic only: in any other comic it is refused before anything is changed. It can never approve anything; only you can.'),
-    more('Details', el('table', {id: 'connect-details'}, row('Project id', c.project_id), row('Project folder', c.project_folder), row('Studio program folder', c.program_folder), row('Program', c.program_verified ? `matches its release (${c.program_identity})` : 'development copy, not a verified release'), row('Instructions for Codex', c.agents_md === 'present' ? 'AGENTS.md in the project (never changed by connecting)' : 'the project has no AGENTS.md; the message names the guides'), row('Operations Codex can use', c.operations), row('Connections now', c.connections)),
+  box.replaceChildren(el('h2', {}, 'Connect AI Assistant'), el('p', {class: 'lead', id: 'connect-project'}, 'This connects your AI assistant (Google Antigravity, OpenAI Codex, or compatible) to ', el('b', {}, c.name), ` with Sandwich Studio ${c.studio_version}.`),
+    (() => {
+      const cb = el('input', {type: 'checkbox', id: 'decision-wake-toggle', checked: c.decision_wake ? '' : null});
+      const st = el('span', {class: 'muted small', id: 'decision-wake-status'}, c.decision_wake ? 'ON — waiting assistant wakes after you confirm in Inbox (grants no permission).' : 'OFF — assistant checks decision.news when you return.');
+      cb.onchange = async () => { try { const r = await post('/human/decision-wake', {enabled: cb.checked}); st.textContent = r.enabled ? 'ON — waiting assistant wakes after you confirm in Inbox (grants no permission).' : 'OFF — assistant checks decision.news when you return.'; } catch (e) { cb.checked = !cb.checked; notice(e.message, 'bad'); } };
+      return el('div', {class: 'card'}, el('label', {class: 'check'}, cb, ' ', el('strong', {}, 'Wake connected assistant after decisions (opt-in)')), ' ', st);
+    })(),
+    el('p', {id: 'connect-ready', class: c.ready ? 'ok' : 'bad'}, c.ready ? (c.last_used_utc && c.connections ? `✓ AI assistant is connected. Last used ${new Date(c.last_used_utc * 1000).toTimeString().slice(0, 5)}.` : '✓ Ready to connect.') : 'AI assistant cannot be connected now. ' + c.problems.map(why).join(' ')),
+    el('ol', {}, el('li', {}, go), el('li', {}, 'In your AI assistant (Google Antigravity, OpenAI Codex, or compatible), start a new conversation in the folder of your comic, with its normal permissions (not full access): ', el('span', {class: 'mono', id: 'connect-folder'}, c.project_folder), ' ', el('button', {id: 'connect-copy-folder', onclick: ev => { const n = el('span', {role: 'status'}); ev.target.after(n); clip(c.project_folder, {focus() {}, select() {}}, n, ' Copied.'); }}, 'Copy folder')), el('li', {}, 'Paste the message and send it. The assistant answers with the name of this comic. Then ask in your own words.')), out, msg,
+    el('p', {class: 'muted'}, 'The assistant can then work on this comic only: in any other comic it is refused before anything is changed. It can never approve anything; only you can.'),
+    more('Details', el('table', {id: 'connect-details'}, row('Project id', c.project_id), row('Project folder', c.project_folder), row('Studio program folder', c.program_folder), row('Program', c.program_verified ? `matches its release (${c.program_identity})` : 'development copy, not a verified release'), row('Instructions for AI assistant', c.agents_md === 'present' ? 'AGENTS.md in the project (never changed by connecting)' : 'the project has no AGENTS.md; the message names the guides'), row('Operations the assistant can use', c.operations), row('Connections now', c.connections)),
       el('button', {id: 'connect-end', onclick: async () => { try { await human('/human/disconnect', {}); await connect(); $('#connect-msg').textContent = 'All connections to this comic have ended.'; } catch (e) { tell(msg, e); } }}, 'End all connections')));
 }
 
@@ -539,17 +612,16 @@ async function replaceArt(id) {
   const layer = (src, p, label) => { const [x, y, w, h] = p.art_rect_bleed_pt; return el('figure', {}, el('div', {class: 'overlay', style: 'position:relative;width:400px;aspect-ratio:495/756;background:#fff'},
     el('img', {alt: label, src, style: `max-height:none;max-width:none;position:absolute;left:${x / 4.95}%;top:${y / 7.56}%;width:${w / 4.95}%;height:${h / 7.56}%`}),
     el('img', {alt: 'existing lettering', class: 'lettering', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.svg), style: 'max-height:none;max-width:none;position:absolute;left:0;top:0;width:100%;height:100%'})), el('figcaption', {}, label)); };
-  const showPreview = p => { const phrase = el('input', {id: 'replace-phrase', size: 44, placeholder: 'type: ' + p.phrase}); const ok = el('button', {id: 'replace-apply', disabled: ''}, 'Use this artwork in a new draft revision');
-    phrase.oninput = () => { ok.disabled = phrase.value !== p.phrase; };
-    ok.onclick = async () => { ok.disabled = true; try { await human('/human/replace-artwork', {page: id, candidate: p.candidate, expected_state_hash: p.head, expected_revision: p.revision, preview_digest: p.preview_digest, confirmation: phrase.value}); await page(id).catch(unsure); $('#open-result').textContent = 'Created a new draft revision with the replacement artwork. It is not approved. Use Undo in the lettering editor to go back to the earlier artwork.'; } catch (e) { unsure(e); ok.disabled = false; } };
+  const showPreview = p => { const ok = el('button', {id: 'replace-apply', class: 'primary'}, 'Use this artwork in a new draft revision');
+    ok.onclick = async () => { ok.disabled = true; try { const r = await human('/human/replace-artwork', {page: id, candidate: p.candidate, expected_state_hash: p.head, expected_revision: p.revision, preview_digest: p.preview_digest}); if (r.editor_restarted && r.editor && r.editor.url) { editorUrl = r.editor.url; const fr = $('#lettering-frame'); if (fr) fr.src = r.editor.url + '?reloaded=' + Date.now(); } await page(id).catch(unsure); $('#open-result').textContent = 'Created a new draft revision with the replacement artwork. It is not approved. Use Undo in the lettering editor to go back to the earlier artwork.' + (r.editor_restarted ? ' The open lettering editor was refreshed.' : ''); } catch (e) { unsure(e); ok.disabled = false; } };
     out.replaceChildren(el('div', {class: 'thumbs'}, layer('/asset?path=' + encodeURIComponent(p.current.path), p, 'Now'), layer('/art-candidate?path=' + encodeURIComponent(p.candidate), p, 'With the replacement')),
       el('p', {}, `Same size (${p.dimensions.join(' × ')} px). ${p.balloons} balloon(s) stay exactly as they are. ${p.hard_findings} hard finding(s), ${p.warnings} warning(s), ${p.new_findings.length} new.`),
       ...p.new_findings.map(f => el('div', {class: 'bad'}, `${f.level} ${f.code}`)),
-      el('p', {class: 'muted'}, 'The check compares size, files and lettering. It cannot judge whether the balloons still fit the new drawing: compare the two images. This only creates a working draft; SELECTED and FINAL do not change.'), el('div', {class: 'row'}, phrase, ok)); };
+      el('p', {class: 'muted'}, 'The check compares size, files and lettering. It cannot judge whether the balloons still fit the new drawing: compare the two images. This only creates a working draft; SELECTED and FINAL do not change. Studio will ask you to confirm in a window on your desktop.'), el('div', {class: 'row'}, ok)); };
   const name = el('span', {class: 'muted'}, 'No file chosen');
   const file = el('input', {type: 'file', id: 'replace-file', hidden: '', accept: 'image/png,image/jpeg', onchange: async () => { const f = file.files[0]; if (!f) return; name.textContent = f.name; try {
     const r = await fetch('/human/art-candidate?name=' + encodeURIComponent(f.name), {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Session': window.STUDIO_SESSION}, body: f}); const j = await r.json(); if (!r.ok) throw problem(j.error || r.status); await choose(j.path); } catch (e) { fail(e); } }});
-  box.replaceChildren(el('h3', {}, 'Replace artwork, keep lettering'), el('p', {class: 'muted'}, 'Choose a PNG or JPEG with exactly the same pixel dimensions as the current artwork. Close the lettering editor first.'), el('div', {class: 'row'}, el('button', {id: 'replace-choose', onclick: () => file.click()}, 'Choose a file…'), name, file), msg,
+  box.replaceChildren(el('h3', {}, 'Replace artwork, keep lettering'), el('p', {class: 'muted'}, 'Choose a PNG or JPEG with exactly the same pixel dimensions as the current artwork. The lettering editor can stay open; Studio refreshes it automatically after you confirm.'), el('div', {class: 'row'}, el('button', {id: 'replace-choose', onclick: () => file.click()}, 'Choose a file…'), name, file), msg,
     d.candidates.length ? el('div', {class: 'thumbs'}, 'Already in this project: ', ...d.candidates.map(c => el('figure', {}, el('img', {class: 'art', loading: 'lazy', alt: 'candidate', style: 'max-height:140px', src: '/art-candidate?path=' + encodeURIComponent(c.path)}), el('button', {'data-candidate': c.path, onclick: () => choose(c.path)}, 'Preview ' + short(c.sha256))))) : '', out);
 }
 
@@ -765,7 +837,7 @@ async function masters() {
           const res = await fetch('/human/reference-upload?' + q, {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Session': window.STUDIO_SESSION}, body: f}); const j = await res.json(); if (!res.ok) throw problem(j.error || res.status); return j; }); if (!r) return;
         notice(`The picture is added to ${x.name} as a candidate. Rule on it when you are ready.`, 'ok'); masters(); } catch (e) { tell(msg, e, 'Not added: '); } }});
     detail.replaceChildren(el('section', {class: 'card vis-detail', 'data-master': x.id}, el('div', {class: 'view-head'}, el('div', {}, el('div', {class: 'dcard-kind'}, KIND_WORDS[x.kind] || x.kind, x.role ? ' · ' + x.role : ''), el('h3', {class: 'vis-name'}, x.name), x.description ? el('p', {}, x.description) : ''),
-        el('div', {class: 'actions'}, role, label, el('button', {class: 'primary', id: 'reference-add', onclick: () => file.click()}, 'Add a picture…'), file, el('button', {class: 'ghost', onclick: () => askCodex(`Comic: ${$('#project').textContent}\n${KIND_WORDS[x.kind] || x.kind}: ${x.name} (library id ${x.id}), ${x.assets.length} picture(s)`, x.name)}, 'Ask Codex…'))),
+        el('div', {class: 'actions'}, role, label, el('button', {class: 'primary', id: 'reference-add', onclick: () => file.click()}, 'Add a picture…'), file, el('button', {class: 'ghost', onclick: () => askCodex(`Comic: ${$('#project').textContent}\n${KIND_WORDS[x.kind] || x.kind}: ${x.name} (library id ${x.id}), ${x.assets.length} picture(s)`, x.name)}, 'Ask AI Assistant…'))),
       el('div', {class: 'muted small'}, `${x.id} · ${x.state}${x.members ? ' · members: ' + x.members.join(', ') : ''} · on pages: ${x.assigned_pages.join(', ') || 'none yet'}`),
       x.roles && x.roles.length ? el('div', {class: 'mono small', 'data-roles': x.id}, 'Roles: ' + x.roles.map(r => `${r.role} ${r.status}${r.files > 1 ? ' ×' + r.files : ''}`).join(' · ')) : '',
       ...(x.issues || []).map(i => el('div', {class: 'bad'}, i)),
@@ -892,7 +964,7 @@ async function orders() {
   const sourceIn = el('input', {id: 'wo-repair-source', size: 30, placeholder: 'repair source (optional)', title: 'For PANEL_REPAIR with a region: an earlier artwork of the page to repair the region from (its project path, or an ART file of a run attempt, as Production shows it). The current artwork stays the target.'});
   const noteIn = el('input', {id: 'wo-note', size: 40, placeholder: 'What Codex is to do (needed for a repair or a rework)', title: 'For example: panel 3, the hand has six fingers; repair the hand only.'});
   const pageSel = el('select', {id: 'wo-page'}, el('option', {value: ''}, '(no page)'), ...pj.pages.map(p => el('option', {value: p.id}, p.id)));
-  box.replaceChildren(el('h2', {}, 'Codex work orders'), el('p', {class: 'muted'}, 'Codex executes authorized work orders from the command line. A prepared work order is not authorized. Only you can review, authorize, accept or reject work orders, and only here. Accepting a result never selects, finalizes or appoints anything.'), msg,
+  box.replaceChildren(el('h2', {}, 'AI work orders'), el('p', {class: 'muted'}, 'Your AI assistant executes authorized work orders from the command line. A prepared work order is not authorized. Only you can review, authorize, accept or reject work orders, and only here. Accepting a result never selects, finalizes or appoints anything.'), msg,
     el('div', {class: 'card row'}, 'Prepare: ', opSel, pageSel, el('button', {id: 'wo-prepare', onclick: () => act({operation: 'PREPARE', work_operation: opSel.value, page: pageSel.value || null, ...(['PAGE_ARTWORK_FROM_DIRECTION', 'COMPOSITION_PROPOSAL'].includes(opSel.value) ? {page: null, ...(bookIn.value.trim() ? {book_page: Number(bookIn.value.trim())} : {})} : {}), ...(opSel.value === 'CREATIVE_IMAGE' ? {page: null, purpose: purposeSel.value, ...(subjectIn.value.trim() ? {subject: subjectIn.value.trim()} : {}), ...(fromIn.value.trim() ? {from_images: fromIn.value.trim()} : {})} : {}), ...(noteIn.value.trim() ? {note: noteIn.value.trim()} : {}), ...(langIn.value.trim() ? {language: langIn.value.trim()} : {}), ...(castIn.value.trim() ? {cast: castIn.value.trim()} : {}), ...(limitIn.value.trim() ? {reference_limit: Number(limitIn.value.trim())} : {}), ...(regionIn.value.trim() ? {region: regionIn.value.trim()} : {}), ...(sourceIn.value.trim() ? {repair_source: sourceIn.value.trim()} : {}), ...(opSel.value === 'PANEL_BORDER' ? {...(panelsIn.value.trim() ? {panels: panelsIn.value.trim()} : {}), ...(styleIn.value.trim() ? {border_style: styleIn.value.trim()} : {}), ...(intensityIn.value.trim() ? {intensity: Number(intensityIn.value.trim())} : {}), ...(fitIn.checked ? {size_fit: true} : {})} : {})})}, 'Prepare work order'), ' ', noteIn, ' Result language: ', langIn),
     el('div', {class: 'card row'}, 'Image work orders: ', castIn, ' ', limitIn, ' ', regionIn, ' ', sourceIn),
     el('div', {class: 'card row'}, 'Creative images (no page: style experiments, designs, concept art; the note is the brief): ', purposeSel, ' ', subjectIn, ' ', fromIn),
@@ -912,7 +984,7 @@ async function orders() {
         t.text = t.text.replaceAll('--connection CONNECTION_CODE', '--connection ' + (await human('/human/connect', {})).code);
         const pre = el('textarea', {class: 'codex-task-text', readonly: '', rows: 14, style: 'width:100%'}); pre.value = t.text; let done = false; try { await navigator.clipboard.writeText(t.text); done = true; } catch (e) { done = false; }
         task.replaceChildren(el('p', {class: done ? 'ok' : 'muted'}, done ? 'Copied, with a connection to this comic. Paste it into a new Codex conversation. Copying decides nothing and authorizes nothing.' : 'Your browser did not allow copying. Select the text below and copy it.'), pre); if (!done) pre.select();
-      } catch (e) { task.replaceChildren(el('p', {class: 'bad'}, 'Could not prepare the task: ' + e.message)); } }}, 'COPY CODEX TASK');
+      } catch (e) { task.replaceChildren(el('p', {class: 'bad'}, 'Could not prepare the task: ' + e.message)); } }}, 'COPY WORK ORDER TASK');
       return el('section', {class: 'card', 'data-work-order': o.id}, el('h3', {}, `${o.id} · ${o.operation}`), el('div', {}, el('span', {class: 'state'}, w.state), ` page ${o.scope.page || (o.scope.book_page ? 'new ' + o.scope.new_page + ' (book page ' + o.scope.book_page + ')' : '—')} · prepared by ${o.prepared_by}`),
         ...(o.scope.region ? [el('div', {class: 'wo-region'}, `Repair region (only this is taken from the result): x,y,w,h = ${o.scope.region.join(',')}`)] : []),
         ...(o.scope.border_panels ? [el('div', {class: 'wo-border-panels'}, `Panels: ${Object.keys(o.scope.border_panels).join(', ')} · ${o.scope.calls} call(s)` + (o.scope.border_style ? ` · style ${o.scope.border_style.id} at ${o.scope.border_style.intensity}%` : ' · no style') + (o.scope.size_fit ? ' · size-only fit allowed' : '')),
@@ -927,7 +999,7 @@ async function orders() {
           ? el('span', {class: 'wo-pic'}, el('img', {class: 'art', alt: f, style: 'max-height:240px', src: `/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`}), el('a', {class: 'ghost-link small', href: `/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`, download: `${o.id} ${f}`}, 'Download'))
           : el('button', {onclick: async ev => { const r = await fetch(`/api/work-order/result?id=${encodeURIComponent(o.id)}&path=${encodeURIComponent(f)}`); ev.target.replaceWith(el('pre', {}, await r.text())); }}, 'Show ' + f))) : '',
         el('table', {}, ...w.events.map(e => el('tr', {}, el('td', {}, e.n), el('td', {}, e.state), el('td', {}, e.actor), el('td', {class: 'mono'}, e.at), el('td', {class: 'mono'}, (e.problems || []).join('; ') || (e.effect ? JSON.stringify(e.effect) : '')))) ),
-        el('div', {class: 'row'}, copy, ...actions), task); }));
+        el('div', {class: 'row'}, copy, ...actions, ...(w.state === 'CHANGES_REQUESTED' ? [el('button', {class: 'primary wo-followup', onclick: () => act({operation: 'PREPARE_FOLLOWUP', id: o.id})}, 'Prepare linked follow-up order')] : [])), task); }));
 }
 
 // ---- Arrange the book: move pages, look at what changes, then decide it yourself (one window). Pages keep their ids. ----
@@ -1066,12 +1138,12 @@ async function lettering(id) {
 
 // ---- Ask Codex, from where you are: a message with exactly what you are looking at. Copying it decides nothing. ----
 function askCodex(context, label) {
-  const dlg = el('div', {class: 'ask', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ask Codex'}), area = el('textarea', {rows: 5, 'aria-label': 'What should Codex do?', placeholder: 'In your own words: what should Codex do? For example: draw a second version of panel 3 with the fox closer.'}), out = el('p', {role: 'status'});
+  const dlg = el('div', {class: 'ask', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ask AI Assistant'}), area = el('textarea', {rows: 5, 'aria-label': 'What should the assistant do?', placeholder: 'In your own words: what should your assistant do? For example: draw a second version of panel 3 with the fox closer.'}), out = el('p', {role: 'status'});
   const back = document.activeElement, close = () => { dlg.remove(); document.removeEventListener('keydown', esc); if (back && back.focus) back.focus(); };
   const esc = ev => { if (ev.key === 'Escape') close(); if (ev.key === 'Tab') { const f = [...dlg.querySelectorAll('button,textarea,input,a[href]')].filter(x => !x.disabled); if (!f.length) return; const first = f[0], last = f[f.length - 1]; if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); } else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); } } };
   const text = () => `${context}\n\nWhat I would like: ${area.value.trim()}\n\nPrepare what is needed and ask me in the Studio before anything is decided.`;
-  const copy = el('button', {class: 'primary', onclick: () => { if (!area.value.trim()) { out.className = 'muted'; out.textContent = 'Write what Codex should do first.'; return; } const pre = dlg.querySelector('.copy-text') || el('textarea', {class: 'copy-text', readonly: '', rows: 6, 'aria-label': 'Message for Codex'}); pre.value = text(); if (!pre.parentNode) dlg.querySelector('.ask-body').append(pre); clip(pre.value, pre, out, 'Copied. Paste it into your Codex conversation. Nothing has been decided.'); }}, 'Copy for Codex');
-  dlg.append(el('div', {class: 'ask-body card'}, el('h3', {}, 'Ask Codex about ' + label), el('p', {class: 'muted small'}, 'Codex works on this comic only, and only what you authorize. Not connected yet? ', el('button', {class: 'ghost', onclick: () => { close(); connect(); }}, 'Connect Codex')),
+  const copy = el('button', {class: 'primary', onclick: () => { if (!area.value.trim()) { out.className = 'muted'; out.textContent = 'Write what the assistant should do first.'; return; } const pre = dlg.querySelector('.copy-text') || el('textarea', {class: 'copy-text', readonly: '', rows: 6, 'aria-label': 'Message for AI assistant'}); pre.value = text(); if (!pre.parentNode) dlg.querySelector('.ask-body').append(pre); clip(pre.value, pre, out, 'Copied. Paste it into your AI assistant conversation. Nothing has been decided.'); }}, 'Copy for AI Assistant');
+  dlg.append(el('div', {class: 'ask-body card'}, el('h3', {}, 'Ask AI Assistant about ' + label), el('p', {class: 'muted small'}, 'Your assistant works on this comic only, and only what you authorize. Not connected yet? ', el('button', {class: 'ghost', onclick: () => { close(); connect(); }}, 'Connect AI Assistant')),
     el('pre', {class: 'mono small ask-context'}, context), area, el('div', {class: 'row'}, copy, el('button', {class: 'ghost', onclick: close}, 'Close')), out));
   document.body.append(dlg); document.addEventListener('keydown', esc); area.focus();
 }
@@ -1089,7 +1161,14 @@ async function followChanges() {
   if (viewDirty || typing) { if (!$('#changed-note')) $('#main').prepend(el('div', {class: 'card warn', id: 'changed-note', role: 'status'}, 'Something in this comic changed in the meantime. ', el('button', {onclick: () => { viewDirty = false; $('#changed-note').remove(); f(); }}, 'Show the latest'), ' Your unsaved text here stays until you do.')); return; }
   const y = $('#main').scrollTop; await f(); $('#main').scrollTop = y;
 }
+const TAB_ID = Math.random().toString(16).slice(2) + Date.now().toString(16);
+function sendTabStatus() {
+  if (closed) return;
+  post('/human/tab-status', {tab_id: TAB_ID, dirty: !!(viewDirty || viewTyped), view: viewNow || '', tasks: RUNNING.size}).catch(() => {});
+}
 setInterval(() => { if (!closed && document.visibilityState === 'visible') followChanges(); }, 4000);
+setInterval(() => { if (!closed) sendTabStatus(); }, 4000);
+document.addEventListener('input', () => { if (viewDirty || viewTyped) sendTabStatus(); }, true);
 
 
 // ---- The AI workspace, live: whether Codex is connected, what it is working on, and asking it from here (WP08) ----
@@ -1100,8 +1179,8 @@ async function aiHub() {
   if (t !== turns.ai) return;
   const active = w ? w.work_orders.filter(x => !['ACCEPTED', 'REJECTED'].includes(x.state)) : [];
   box.replaceChildren(el('div', {class: 'hub'},
-    el('div', {class: 'card'}, el('h3', {}, 'Codex now'), c ? el('p', {class: c.ready ? 'ok' : 'bad', id: 'ai-connection'}, c.ready ? (c.connections ? `Connected${c.last_used_utc ? ' · last used ' + new Date(c.last_used_utc * 1000).toTimeString().slice(0, 5) : ''}.` : 'Not connected yet. Connect it to let Codex work on this comic.') : 'Codex cannot be connected now. ' + (c.problems || []).map(why).join(' ')) : el('p', {class: 'muted'}, 'The connection cannot be read now.'),
-      el('div', {class: 'row'}, el('button', {class: 'primary', onclick: () => askCodex(`Comic: ${$('#project').textContent}`, 'this comic')}, 'Ask Codex…'))),
+    el('div', {class: 'card'}, el('h3', {}, 'AI assistant now'), c ? el('p', {class: c.ready ? 'ok' : 'bad', id: 'ai-connection'}, c.ready ? (c.connections ? `Connected${c.last_used_utc ? ' · last used ' + new Date(c.last_used_utc * 1000).toTimeString().slice(0, 5) : ''}.` : 'Not connected yet. Connect it to let your AI assistant work on this comic.') : 'AI assistant cannot be connected now. ' + (c.problems || []).map(why).join(' ')) : el('p', {class: 'muted'}, 'The connection cannot be read now.'),
+      el('div', {class: 'row'}, el('button', {class: 'primary', onclick: () => askCodex(`Comic: ${$('#project').textContent}`, 'this comic')}, 'Ask AI Assistant…'))),
     el('div', {class: 'card', id: 'ai-orders'}, el('h3', {}, `Work in progress (${active.length})`), active.length ? el('ul', {class: 'ov-list'}, ...active.slice(-8).reverse().map(x => el('li', {}, el('span', {class: 'grow'}, el('b', {}, x.order.id), ' ', OP_WORDS[x.order.operation] || x.order.operation, x.order.scope.page ? ` · ${pageName(x.order.scope.page)}` : ''), el('span', {class: 'st ' + (['VALIDATED', 'REVIEWED', 'PREPARED'].includes(x.state) ? 'draft' : 'approved')}, ORDER_WORDS[x.state] || x.state)))) : el('p', {class: 'muted'}, 'Nothing is being worked on.'),
       el('div', {class: 'row'}, el('button', {onclick: () => show('orders', true)}, 'Open work orders')))));
 }
@@ -1242,7 +1321,7 @@ addEventListener('hashchange', fromLink);
 // ---- The Inbox (issue #50): what waits for you, grouped, searchable; answer one, or an exact selection with one confirmation ----
 // Each request is still answered on its own: checked again at that moment and recorded with its own outcome. What depends on
 // seeing a result first, or would change a whole chain, is answered on its own; the Studio says why.
-const INBOX_GROUP = {PAGE_SELECT: 'pages', PAGE_WITHDRAW: 'pages', PAGE_FINAL: 'pages', LETTERING_UNLOCK: 'pages', STORY_APPOINT: 'story', DOCUMENT_APPOINT: 'story', PAGE_NUMBERING: 'story', REFERENCE_RULING: 'visuals', WORK_ORDER_AUTHORIZE: 'orders', WORK_ORDER_ACCEPT: 'orders', WORK_ORDER_REJECT: 'orders'};
+const INBOX_GROUP = {PAGE_SELECT: 'pages', PAGE_WITHDRAW: 'pages', PAGE_FINAL: 'pages', LETTERING_UNLOCK: 'pages', DIALOGUE_REVISION: 'pages', STORY_APPOINT: 'story', DOCUMENT_APPOINT: 'story', PAGE_NUMBERING: 'story', REFERENCE_RULING: 'visuals', WORK_ORDER_AUTHORIZE: 'orders', WORK_ORDER_ACCEPT: 'orders', WORK_ORDER_REJECT: 'orders'};
 const INBOX_FILTERS = [['all', 'All'], ['pages', 'Pages'], ['story', 'Story and library'], ['visuals', 'Visuals'], ['orders', 'Work orders']];
 const RULING_VERB = {APPROVE: 'Approve', SELECT: 'Select', REJECT: 'Reject', STYLE_COMPATIBLE: 'Mark as fitting the style:', STYLE_INCOMPATIBLE: 'Mark as not fitting the style:'};
 const OUTCOME_WORDS = {CONFIRMED: 'Confirmed', DECLINED: 'Declined', SKIPPED: 'Skipped: it changed after you looked, so nothing was decided for it', REFUSED: 'Refused by its own check: nothing was decided for it', UNKNOWN: 'Not certain whether it took effect: look at it before you decide again', RECORDED: 'Already recorded'};
@@ -1261,6 +1340,7 @@ function askedWhat(r) {  // the question in ordinary words, and what happens if 
     case 'WORK_ORDER_ACCEPT': return [`Accept the result of work order ${f.id}?`, 'It becomes a candidate. It selects, finalizes and appoints nothing.'];
     case 'WORK_ORDER_REJECT': return [`Reject work order ${f.id}?`, 'It is closed. Its history is kept.'];
     case 'LETTERING_UNLOCK': return [`Unlock the ${f.component} of a balloon on ${pageName(f.page)}?`, 'The balloon can be changed again. Close the lettering editor first.'];
+    case 'DIALOGUE_REVISION': return [`Apply dialogue revision on ${pageName(f.page)}?`, 'Creates a new working draft revision with updated balloons. Appointed script, INITIAL_STATE, SELECTED and FINAL stay unchanged.'];
     default: return [`Do you want to ${r.question}?`, ''];
   }
 }
@@ -1302,7 +1382,7 @@ async function inbox() {
     result, open.length ? '' : el('div', {class: 'empty-state', id: 'no-decisions'}, el('h3', {}, 'Nothing is waiting for you'), el('p', {class: 'muted'}, 'When your assistant asks you something, or you ask to appoint or rule on something, it appears here.')),
     el('p', {class: 'muted', id: 'inbox-none-shown', hidden: ''}, 'Nothing here matches what you chose to show.'), el('div', {class: 'inbox-list'}, ...cards));
   if (rest.length || data.batches.length) box.append(more(`Answered and earlier (${rest.length})`,
-    rest.length ? el('table', {id: 'decisions-earlier'}, el('tr', {}, ...['Request', 'Question', 'State', ''].map(h => el('th', {}, h))), ...rest.map(d => el('tr', {}, el('td', {class: 'mono'}, d.request.id), el('td', {}, d.request.question, d.outcome && d.outcome.via ? el('span', {class: 'muted'}, d.outcome.via.batch ? ` · answered together (${d.outcome.via.batch})` : ' · decided directly') : ''), el('td', {}, el('span', {class: 'state'}, d.state), d.stale_reason ? el('div', {class: 'muted'}, why(d.stale_reason)) : ''),
+    rest.length ? el('table', {id: 'decisions-earlier'}, el('tr', {}, ...['Request', 'Question', 'State', ''].map(h => el('th', {}, h))), ...rest.map(d => el('tr', {}, el('td', {class: 'mono'}, d.request.id), el('td', {}, d.request.question, d.outcome && d.outcome.via ? el('span', {class: 'muted'}, d.outcome.via.batch ? ` · answered together (${d.outcome.via.batch})` : ' · decided directly') : '', d.outcome && d.outcome.superseded_by ? el('span', {class: 'muted'}, ` · superseded by ${d.outcome.superseded_by}`) : ''), el('td', {}, el('span', {class: 'state'}, d.state), d.stale_reason ? el('div', {class: 'muted'}, why(d.stale_reason)) : '', d.state === 'WITHDRAWN' && d.outcome && d.outcome.reason ? el('div', {class: 'muted'}, d.outcome.reason) : ''),
       el('td', {}, d.state === 'STALE' ? el('button', {'data-dismiss': d.request.id, onclick: async () => { try { await human('/human/decision', {id: d.request.id, request_sha256: d.request.request_sha256, answer: 'DECLINE'}); inbox(); } catch (e) { tell(result, e, 'Refused: '); } }}, 'Dismiss') : '')))) : '',
     data.batches.length ? el('div', {id: 'decision-batches'}, el('h3', {}, 'Answered together'), ...data.batches.slice().reverse().map(b => el('div', {class: 'card', 'data-batch': b.id}, b.problem ? el('span', {class: 'bad'}, `${b.id}: ${b.problem}`) : [el('b', {}, `${b.answer === 'CONFIRM' ? 'Confirmed' : 'Declined'} together: ${b.items.length}`), el('span', {class: 'muted'}, ` · ${new Date(b.at * 1000).toLocaleString()} · ${b.id}`),
       el('ul', {}, ...b.items.map((it, k) => el('li', {}, `${it.question} (${it.id}) — `, b.results && b.results[k] ? (OUTCOME_WORDS[b.results[k].outcome] || b.results[k].outcome) : 'no outcome was filed: look at the request')))]))) : ''));
@@ -1348,19 +1428,61 @@ async function decisionCard(d, focused, picks) {
     f.numbered_documents.length ? el('p', {}, `Your assistant says these are already written for the new numbering: ${f.numbered_documents.join(', ')}. If you confirm, they are used for it as they are.`) : ''); shown = true; }
   else if (r.kind === 'REFERENCE_RULING') { media = picture('/asset?path=' + encodeURIComponent(f.path), f.name); kids.push(el('div', {class: 'muted'}, `${f.name} (${f.kind.toLowerCase()}) · ${f.role || 'no role'} · now ${f.status_now || '—'}`), f.note ? el('p', {class: 'muted'}, 'Reason: ' + f.note) : ''); }
   else if (r.kind === 'LETTERING_UNLOCK') { kids.push(el('div', {}, `Balloon ${f.balloon_id}: “${f.text}”.`)); shown = true; }
+  else if (r.kind === 'DIALOGUE_REVISION') {
+    const df = f.diff || {added: [], replaced: [], removed: [], unchanged_count: 0};
+    const lines = [
+      ...(df.added || []).map(x => `+ [${x.entry_id}] P${x.panel} ${x.speaker || '(caption)'}: ${x.text}`),
+      ...(df.replaced || []).map(x => `~ [${x.entry_id}] "${x.before.text}" -> "${x.after.text}"`),
+      ...(df.removed || []).map(x => `- [${x.entry_id}] P${x.panel} ${x.speaker || '(caption)'}: ${x.text}`),
+    ];
+    kids.push(el('div', {class: 'muted'}, `Proposal ${f.proposal_id} · ${df.unchanged_count || 0} balloon(s) unchanged`), el('pre', {class: 'mono small'}, lines.join('\n') || '(no changes)'));
+    shown = true;
+  }
   else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono muted'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {class: 'muted'}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []));
     const imgs = Object.keys(f.result_files || {}).filter(n => /\.(png|jpe?g)$/i.test(n)), texts = Object.keys(f.result_files || {}).filter(n => !/\.(png|jpe?g)$/i.test(n)), src = n => `/api/work-order/result?id=${encodeURIComponent(f.id)}&path=${encodeURIComponent(n)}`;
     if (imgs.length) kids.push(el('div', {class: 'thumbs'}, ...imgs.map(n => watch(el('img', {class: 'art', alt: n, style: 'max-height:320px', src: src(n)})))));
     kids.push(...texts.map(n => el('button', {class: 'ghost', onclick: async ev => { const x = await fetch(src(n)); ev.target.replaceWith(el('pre', {}, await x.text())); }}, 'Show ' + n)));
-    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)')); if (!imgs.length) shown = true; }
-  const yes = el('button', {class: 'primary decision-yes', disabled: ''}, r.kind === 'PAGE_SELECT' ? 'Approve' : 'Confirm'), no = el('button', {class: 'decision-no'}, 'Decline');
+    if (r.kind === 'WORK_ORDER_REJECT') kids.push(field('reason', 'reason (optional)'));
+    if (r.kind === 'WORK_ORDER_ACCEPT') {
+      const pField = field('preserve', 'What to preserve (optional)'), cField = field('change', 'What to change (optional)');
+      if (w && w.revision_draft) { pField.value = w.revision_draft.preserve || ''; cField.value = w.revision_draft.change || ''; kids.push(el('p', {class: 'muted small'}, 'Draft revision notes from your assistant (not decided):')); }
+      kids.push(el('div', {class: 'row'}, pField, cField));
+      if (['PAGE_ARTWORK_FROM_DIRECTION', 'PAGE_REWORK', 'PANEL_REPAIR'].includes(f.operation)) {
+        const panels = Array.isArray(f.available_panels) && f.available_panels.length ? f.available_panels : [];
+        const scopeSel = el('select', {'aria-label': 'Revision scope'},
+          el('option', {value: ''}, 'Revision scope (optional)'),
+          ...(panels.length ? [el('option', {value: 'PANEL_REPAIR'}, 'Panel repair (selected panels only)')] : []),
+          el('option', {value: 'PAGE_REWORK'}, 'Full-page rework'),
+          el('option', {value: 'KEEP_DRAFT'}, 'Keep draft as-is (record notes)'));
+        const panelChecks = panels.map(pid => { const cb = el('input', {type: 'checkbox', value: pid}); return {pid, cb, wrap: el('label', {class: 'check'}, cb, ' ' + pid)}; });
+        const panelSummary = el('div', {class: 'muted small'});
+        const panelBox = el('div', {class: 'row', hidden: ''}, ...panelChecks.map(x => x.wrap), panelSummary);
+        const updatePanels = () => {
+          panelBox.hidden = scopeSel.value !== 'PANEL_REPAIR';
+          const picked = panelChecks.filter(x => x.cb.checked).map(x => x.pid);
+          const kept = panels.filter(p => !picked.includes(p));
+          panelSummary.textContent = picked.length ? `Unchanged panels: ${kept.length ? kept.join(', ') : 'none'}.` : 'Pick at least one panel to repair.';
+        };
+        scopeSel.onchange = updatePanels; panelChecks.forEach(x => { x.cb.onchange = updatePanels; });
+        extra._revision_scope = () => scopeSel.value ? {kind: scopeSel.value, ...(scopeSel.value === 'PANEL_REPAIR' ? {panels: panelChecks.filter(x => x.cb.checked).map(x => x.pid)} : {})} : null;
+        kids.push(el('div', {class: 'row'}, scopeSel), panelBox);
+      }
+    }
+    if (!imgs.length) shown = true; }
+  const yes = el('button', {class: 'primary decision-yes', disabled: ''}, r.kind === 'PAGE_SELECT' ? 'Approve' : r.kind === 'WORK_ORDER_ACCEPT' ? 'Accept result' : 'Confirm');
+  const reqChanges = r.kind === 'WORK_ORDER_ACCEPT' ? el('button', {class: 'decision-changes', disabled: ''}, 'Request changes') : null;
+  const no = el('button', {class: 'decision-no'}, 'Decline');
   const lookBtn = r.kind === 'PAGE_SELECT' ? el('button', {class: 'decision-look', onclick: () => look(f.page)}, 'Look closely') : '';
   const isReady = () => shown && !broken && (!looked || looked.checked);
-  function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); hint.hidden = isReady();
+  function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); if (reqChanges) reqChanges.disabled = !isReady(); hint.hidden = isReady();
     if (pick) { pick.disabled = !isReady(); if (pick.disabled) pick.checked = false; const p = picks.get(r.id); if (p && p.ready) p.ready(); } }
   const body = () => ({id: r.id, request_sha256: r.request_sha256, ...(byPicture ? {shown: shown && !broken} : {looked: !!(looked && looked.checked)})});
-  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try { await human('/human/decision', {...body(), answer, ...Object.fromEntries(Object.entries(extra).map(([k, i]) => [k, i.value]))}); notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : 'Declined.', 'ok'); msg.className = 'ok'; msg.textContent = 'Recorded. Updating the Inbox…'; await inbox(); project().catch(() => {}); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
-  yes.onclick = send('CONFIRM'); no.onclick = send('DECLINE');
+  const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try {
+    const payload = {...body(), answer};
+    for (const [k, i] of Object.entries(extra)) { if (k === '_revision_scope') { const rs = i(); if (answer === 'REQUEST_CHANGES' && rs) payload.revision_scope = rs; } else payload[k] = i.value; }
+    await human('/human/decision', payload);
+    notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : answer === 'REQUEST_CHANGES' ? 'Changes requested. Submitted result kept in history.' : 'Declined.', 'ok'); msg.className = 'ok'; msg.textContent = 'Recorded. Updating the Inbox…'; await inbox(); project().catch(() => {}); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
+  yes.onclick = send('CONFIRM'); if (reqChanges) reqChanges.onclick = send('REQUEST_CHANGES'); no.onclick = send('DECLINE');
   const card = el('article', {class: 'card dcard' + (focused ? ' sel' : ''), id: r.id, 'data-decision': r.kind, 'data-group': group},
     pick ? el('div', {class: 'dcard-pick'}, pick) : el('div', {class: 'dcard-pick'}),
     media ? el('div', {class: 'dcard-media'}, media) : '',
@@ -1368,7 +1490,7 @@ async function decisionCard(d, focused, picks) {
       el('h3', {}, title), impact ? el('p', {class: 'impact'}, impact) : '', r.note ? el('p', {class: 'muted'}, 'Your assistant says: ' + r.note) : '', ...kids,
       d.on_its_own ? el('p', {class: 'muted small own'}, 'Answered on its own: ' + d.on_its_own) : '',
       looked ? el('label', {class: 'looked'}, looked, ' I have looked at exactly what I am deciding') : '', hint,
-      el('div', {class: 'row'}, ...(r.kind === 'PAGE_SELECT' && d.on_its_own ? [el('button', {class: 'primary decision-look', onclick: () => look(f.page)}, 'Look at it'), no] : [yes, no, lookBtn])), more('Details', el('div', {class: 'muted mono'}, `${r.id} · asked by ${r.requested_by}`)), msg));
+      el('div', {class: 'row'}, ...(r.kind === 'PAGE_SELECT' && d.on_its_own ? [el('button', {class: 'primary decision-look', onclick: () => look(f.page)}, 'Look at it'), no] : [yes, reqChanges, no, lookBtn].filter(Boolean))), more('Details', el('div', {class: 'muted mono'}, `${r.id} · asked by ${r.requested_by}`)), msg));
   if (pick) picks.set(r.id, {box: pick, card, item: () => body()});
   built = true; sync(); return card;
 }

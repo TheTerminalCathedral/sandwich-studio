@@ -9,7 +9,7 @@ import copy,hashlib,itertools,math,io,time,ast
 from functools import lru_cache
 E=None;CATALOG={};FACE_CACHE={};SOURCE_BINDING_HASH=None
 GLYPH_CACHE={};FIT_CACHE={}
-STYLES=('REGULAR','BOLD','ITALIC','BOLD_ITALIC');BODY_STYLES=('NORMAL','JAGGED','WHISPER')
+STYLES=('REGULAR','BOLD','ITALIC','BOLD_ITALIC');BODY_STYLES=('NORMAL','JAGGED','WHISPER','CAPTION')
 def text_hash(t):return hashlib.sha256(t.encode()).hexdigest().upper()
 def bind(engine):
  global E,CATALOG,SOURCE_BINDING_HASH
@@ -200,6 +200,12 @@ def fit_balloon(state,b,width):
   f.update(points=pts,segments=segs,polygon=pts,body_path=E.NS['bodypath'](pts,segs))
   # Full collision path uses the actual star; padding failure is reported, never hidden by shrinking.
   f['minimum_padding_pt']=clearance
+ if b['expressive']['balloon_style']=='CAPTION':
+  w,h=f['width'],f['height']
+  pts=[[0.0,0.0],[w,0.0],[w,h],[0.0,h]]
+  segs=[[a,[a[0]+(z[0]-a[0])/3,a[1]+(z[1]-a[1])/3],[a[0]+(z[0]-a[0])*2/3,a[1]+(z[1]-a[1])*2/3],z] for a,z in zip(pts,pts[1:]+pts[:1])]
+  f.update(points=pts,segments=segs,polygon=pts,body_path=f'M 0 0 L {w:.4f} 0 L {w:.4f} {h:.4f} L 0 {h:.4f} Z')
+  f['minimum_padding_pt']=min(E.base.clearance(v,pts) for l in f['line_layout'] for v in E.NS['rectpoly']([l['x'],l['y'],l['run']['width'],l['run']['height']]))
  return f
 def scene(state):
  start=time.perf_counter();result=E.scene(state)

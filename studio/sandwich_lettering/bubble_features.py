@@ -32,7 +32,7 @@ def relationships(s,sc,engine):
  # including the target's tail. Body-only polygons excluded valid joins.
  probes=[];pairs=[]
  for source in layers:
-  if not s.get('bubble_connections',{}).get(source,{}).get('enabled') or source not in items:continue
+  if not s.get('bubble_connections',{}).get(source,{}).get('enabled') or source not in items or not items[source].get('tail'):continue
   for target in layers:
    if source==target or target not in items or items[target]['panel']!=items[source]['panel']:continue
    probes.append({'d':paths[target].get('d'),'point':items[source]['tail']['tip']});pairs.append((source,target))

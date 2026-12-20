@@ -99,5 +99,133 @@ class Inbox(unittest.TestCase):
         n = agent(self.proj, 'pages.numbering'); self.assertEqual(len(n['epochs']), 1); self.assertEqual({c['page']: c['to'] for c in n['epochs'][0]['changes']}, {'PAGE_001': 2, 'PAGE_002': 1})
         self.assertEqual(n['epochs'][0]['decided']['decision_request'], out['request']['id'])
 
+    def test_validated_work_order_result_queues_inbox_review_automatically(self):
+        """Issue #81: validating a work order result automatically queues one pending WORK_ORDER_ACCEPT request in the Inbox."""
+        st = self.studio()
+        wid = self.order('PAGE_001')
+        auth = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=wid)
+        c, _ = st.nav('/human/decision', {**self.item(auth), 'answer': 'CONFIRM'}); self.assertEqual(c, 200)
+        agent(self.proj, 'workorder.start', id=wid)
+        n = self.proj / 'cache' / 'agent-results' / wid / 'NOTES.md'; n.parent.mkdir(parents=True, exist_ok=True)
+        n.write_text('# Notes\n\nSYNTHETIC.\n', encoding='utf-8')
+        agent(self.proj, 'workorder.submit', id=wid, result=str(n))
+        val = agent(self.proj, 'workorder.validate', id=wid)
+        self.assertEqual(val['state'], 'VALIDATED')
+        self.assertIn('decision_request', val, 'validate returns the auto-queued Inbox request')
+        rid = val['decision_request']['id']
+        self.assertEqual(val['decision_request']['link'], '#decision=' + rid)
+        # Work order stays VALIDATED — queuing never accepts
+        self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['state'], 'VALIDATED')
+        inbox = [x for x in st.http.get('/api/decisions')[1] if x['request']['kind'] == 'WORK_ORDER_ACCEPT' and x['request']['facts']['id'] == wid]
+        self.assertEqual(len(inbox), 1, 'exactly one pending result review in Inbox')
+        self.assertEqual((inbox[0]['request']['id'], inbox[0]['state']), (rid, 'OPEN'))
+        # Re-requesting reuses the same pending review (no duplicate)
+        again = self.ask(st, 'WORK_ORDER_ACCEPT', id=wid)
+        self.assertEqual(again['id'], rid)
+        # Individual confirmation is still enforced (batch confirm refuses WORK_ORDER_ACCEPT)
+        c, err = st.nav('/human/decisions', {'answer': 'CONFIRM', 'items': [self.item(again)]})
+        self.assertEqual(c, 409); self.assertIn('BATCH_ITEM_ON_ITS_OWN', err['error'])
+        # Confirming in Inbox accepts the work order
+        c, done = st.nav('/human/decision', {**self.item(again), 'answer': 'CONFIRM'}); self.assertEqual(c, 200, done)
+        self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['state'], 'ACCEPTED')
+
+    def test_withdraw_superseded_inbox_request_and_retire_work_order(self):
+        """Issue #82: requester withdraws own unanswered Inbox request with optional replacement link; cannot withdraw HUMAN or answered requests."""
+        st = self.studio()
+        w1, w2 = self.order('PAGE_001'), self.order('PAGE_002')
+        r1 = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=w1)
+        r2 = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=w2)
+        wd = agent(self.proj, 'decision.retract', id=r1['id'], reason='Replaced by revised brief', superseded_by=r2['id'])
+        self.assertEqual(wd['state'], 'WITHDRAWN')
+        self.assertEqual(wd['outcome']['superseded_by'], r2['id'])
+        self.assertEqual(wd['outcome']['reason'], 'Replaced by revised brief')
+        self.assertFalse(decisions.confirmed(self.proj, r1['id'], 'WORK_ORDER_AUTHORIZE', {'id': w1}), 'withdrawal is never confirmation')
+        self.assertEqual(self.state(w1), 'PREPARED', 'withdrawing request does not reject or authorize the work order')
+        # Cannot confirm or withdraw a withdrawn request
+        c, err = st.nav('/human/decision', {**self.item(r1), 'answer': 'CONFIRM'})
+        self.assertEqual(c, 409); self.assertIn('DECISION_IS_WITHDRAWN', err['error'])
+        self.assertIn('DECISION_ALREADY_ANSWERED', agent(self.proj, 'decision.retract', ok=False, id=r1['id']))
+        # Agent cannot withdraw a HUMAN-filed request
+        s = dm.Store(self.proj); s.create('NOTES82', 'NOTE', 'Notes 82'); v1 = s.add_version('NOTES82', b'hi\n', 'v1', 'HUMAN')['version_id']
+        c, hreq = st.nav('/human/document-appoint-request', {'id': 'NOTES82', 'version_id': v1}); self.assertEqual(c, 200, hreq)
+        self.assertIn('WITHDRAW_ONLY_OWN_REQUEST', agent(self.proj, 'decision.retract', ok=False, id=hreq['id']))
+        # HUMAN can retire awaiting work order as superseded with replacement link, keeping history
+        o1 = agent(self.proj, 'workorder.show', id=w1)['order']
+        c, ret = st.nav('/human/work-order', {'id': w1, 'order_sha256': o1['order_sha256'], 'operation': 'REJECT', 'reason': 'Superseded by replacement', 'superseded_by': w2})
+        self.assertEqual(c, 200, ret)
+        self.assertEqual(ret['event']['state'], 'REJECTED')
+        self.assertEqual(ret['event']['superseded_by'], w2)
+
+    def test_request_changes_from_result_review_preserves_result_and_links_predecessor(self):
+        """Issue #83: HUMAN requests changes directly from WORK_ORDER_ACCEPT review with preserve/change feedback; agent drafts notes without deciding; replacement links predecessor."""
+        st = self.studio()
+        wid = self.order('PAGE_001')
+        auth = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=wid)
+        c, _ = st.nav('/human/decision', {**self.item(auth), 'answer': 'CONFIRM'}); self.assertEqual(c, 200)
+        agent(self.proj, 'workorder.start', id=wid)
+        n = self.proj / 'cache' / 'agent-results' / wid / 'NOTES.md'; n.parent.mkdir(parents=True, exist_ok=True)
+        n.write_text('# Notes\n\nSYNTHETIC_RESULT.\n', encoding='utf-8')
+        agent(self.proj, 'workorder.submit', id=wid, result=str(n))
+        val = agent(self.proj, 'workorder.validate', id=wid)
+        rid = val['decision_request']['id']
+        # Agent drafts revision notes without deciding
+        draft = agent(self.proj, 'workorder.draft_revision_notes', id=wid, preserve='Keep panel 1 framing', change='Tighten panel 2 notes')
+        self.assertEqual(draft['preserve'], 'Keep panel 1 framing')
+        self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['state'], 'VALIDATED', 'drafting notes never decides')
+        self.assertEqual(agent(self.proj, 'workorder.show', id=wid)['revision_draft']['change'], 'Tighten panel 2 notes')
+        # HUMAN confirms REQUEST_CHANGES in Inbox with explicit preserve/change feedback
+        req = agent(self.proj, 'decision.show', id=rid)['request']
+        c, res = st.nav('/human/decision', {'id': rid, 'request_sha256': req['request_sha256'], 'answer': 'REQUEST_CHANGES', 'looked': True, 'preserve': 'Keep panel 1 framing', 'change': 'Clarify panel 2 pacing'})
+        self.assertEqual(c, 200, res)
+        self.assertEqual(res['state'], 'CHANGES_REQUESTED')
+        self.assertIn('Request changes on work order ' + wid, st.asked())
+        self.assertIn('does not approve the result or authorize a follow-up work order', st.asked())
+        self.assertFalse(decisions.confirmed(self.proj, rid, 'WORK_ORDER_ACCEPT', {'id': wid}), 'requesting changes is never acceptance')
+        wo_after = agent(self.proj, 'workorder.show', id=wid)
+        self.assertEqual(wo_after['state'], 'CHANGES_REQUESTED')
+        self.assertEqual(wo_after['events'][-1]['preserve'], 'Keep panel 1 framing')
+        self.assertEqual(wo_after['events'][-1]['change'], 'Clarify panel 2 pacing')
+        # Submitted result stays intact in history for follow-up reuse
+        self.assertEqual((self.proj / 'work-orders' / wid / 'result' / 'NOTES.md').read_text(encoding='utf-8'), '# Notes\n\nSYNTHETIC_RESULT.\n')
+        # decision.news surfaces CHANGES_REQUESTED to the assistant
+        news = agent(self.proj, 'decision.news')['answers']
+        self.assertTrue(any(x['id'] == rid and x['answer'] == 'CHANGES_REQUESTED' for x in news))
+        # Replacement work order links back to predecessor and starts PREPARED (not authorized)
+        rep = agent(self.proj, 'workorder.prepare', operation='PAGE_LETTERING_REVIEW_NOTES', page='PAGE_001', note='Follow-up revision', predecessor=wid)
+        self.assertEqual(rep['order']['predecessor'], wid)
+        self.assertEqual(rep['state'], 'PREPARED')
+
+    def test_revision_scope_and_followup_work_order_preparation(self):
+        """Issue #84: HUMAN selects PANEL_REPAIR / PAGE_REWORK / KEEP_DRAFT scope on REQUEST_CHANGES and prepares a linked follow-up order (PREPARED, never auto-authorized)."""
+        st = self.studio()
+        wid = self.order('PAGE_001')
+        auth = self.ask(st, 'WORK_ORDER_AUTHORIZE', id=wid)
+        c, _ = st.nav('/human/decision', {**self.item(auth), 'answer': 'CONFIRM'}); self.assertEqual(c, 200)
+        agent(self.proj, 'workorder.start', id=wid)
+        n = self.proj / 'cache' / 'agent-results' / wid / 'NOTES.md'; n.parent.mkdir(parents=True, exist_ok=True)
+        n.write_text('# Notes\n\nFIRST_USABLE_PREVIEW.\n', encoding='utf-8')
+        agent(self.proj, 'workorder.submit', id=wid, result=str(n))
+        val = agent(self.proj, 'workorder.validate', id=wid)
+        rid = val['decision_request']['id']
+        req = agent(self.proj, 'decision.show', id=rid)['request']
+        # Invalid scope (PANEL_REPAIR without panels) is refused
+        c, err = st.nav('/human/decision', {'id': rid, 'request_sha256': req['request_sha256'], 'answer': 'REQUEST_CHANGES', 'looked': True, 'revision_scope': {'kind': 'PANEL_REPAIR', 'panels': []}})
+        self.assertEqual(c, 409)
+        self.assertIn('REVISION_SCOPE_INVALID', str(err))
+        # Valid PANEL_REPAIR scope is recorded on CHANGES_REQUESTED event and outcome
+        c, res = st.nav('/human/decision', {'id': rid, 'request_sha256': req['request_sha256'], 'answer': 'REQUEST_CHANGES', 'looked': True, 'preserve': 'Keep P2 lighting', 'change': 'Fix P1 expression', 'revision_scope': {'kind': 'PANEL_REPAIR', 'panels': ['P1']}})
+        self.assertEqual(c, 200, res)
+        self.assertEqual(res['outcome']['revision_scope'], {'kind': 'PANEL_REPAIR', 'panels': ['P1']})
+        self.assertIn('Revision scope: PANEL_REPAIR (P1)', st.asked())
+        wo_after = agent(self.proj, 'workorder.show', id=wid)
+        self.assertEqual(wo_after['events'][-1]['revision_scope'], {'kind': 'PANEL_REPAIR', 'panels': ['P1']})
+        # One-click PREPARE_FOLLOWUP creates a linked PREPARED order (never auto-authorized)
+        c, fu = st.nav('/human/work-order', {'operation': 'PREPARE_FOLLOWUP', 'id': wid})
+        self.assertEqual(c, 200, fu)
+        self.assertEqual(fu['state'], 'PREPARED')
+        self.assertEqual(fu['order']['predecessor'], wid)
+        self.assertEqual(fu['order']['operation'], 'PANEL_REPAIR')
+        self.assertIn('P1', fu['order']['note'])
+
 
 if __name__ == '__main__': unittest.main()

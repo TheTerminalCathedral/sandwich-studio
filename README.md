@@ -2,9 +2,10 @@
 
 A local Windows comic creation and editing studio with AI-assisted workflows and HUMAN creative control.
 
-Sandwich Studio runs locally on your Windows PC. You make every creative decision; **OpenAI Codex** (running on your PC)
-handles technical work in the Studio; a normal **AI chat** helps you plan and think. Your comic lives in its own folder
-outside the application and outlives every AI conversation.
+Sandwich Studio runs locally on your Windows PC. You make every creative decision; a local AI assistant (**Google
+Antigravity**, **OpenAI Codex**, or any compatible Layer 2 agent running on your PC) handles technical work in the
+Studio; a normal **AI chat** helps you plan and think. Your comic lives in its own folder outside the application and
+outlives every AI conversation.
 
 **Sandwich Studio provides the creative environment. Each comic project provides its own creative identity.** The
 Studio brings no characters, world, genre or style of its own. Its methods (for example the image method,
@@ -20,10 +21,17 @@ Studio brings no characters, world, genre or style of its own. Its methods (for 
 
 ## Get started with Sandwich Studio
 
-Two ways in. Both are prompts for **OpenAI Codex** (a separate service with its own account, terms, and possible cost):
-you copy one prompt into Codex, and Codex does the technical steps, checks every download, and tells you what it did.
+Two ways in. Both prompts work with **Google Antigravity** (`studio/INSTALL-ANTIGRAVITY.md`) or **OpenAI Codex**
+(`studio/INSTALL-CODEX.md`) — separate services with their own accounts, terms, and possible cost: you copy one prompt
+into your assistant, and it does the technical steps, checks every download, and tells you what it did.
 
-| | For whom | What Codex does |
+> **Google Antigravity note (four-place layout):** Open your **Sandwich Studio home folder** as the Antigravity
+> project/workspace (or grant sibling-folder access to `sandwich-studio-<version>\`) so Antigravity can run
+> `scripts\studio.ps1` beside your comics without crossing workspace boundaries. See
+> [`studio/INSTALL-ANTIGRAVITY.md`](studio/INSTALL-ANTIGRAVITY.md) for the portable `.agents/skills/sandwich-studio/SKILL.md`
+> skill, image-generation work orders, and opt-in decision wakeup.
+
+| | For whom | What the assistant does |
 |---|---|---|
 | **[Install with Codex](#install-with-codex)** | You do not have Sandwich Studio yet | Downloads the newest published release, checks it, installs it in a new folder, and starts it once |
 | **[Upgrade with Codex](#upgrade-with-codex)** | You already have Sandwich Studio | Tells you what changed since your version, installs the newest published release **beside** your current one, backs up your comics, and switches only when you say so |

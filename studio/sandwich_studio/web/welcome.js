@@ -50,8 +50,17 @@ function summary(r) {
 }
 
 function existing() {
-  const list = (INFO.comics || []).map(c => el('div', {class: 'card'}, el('h3', {}, c.name), el('p', {class: 'muted'}, 'Folder "' + c.folder + '"'),
-    el('button', {class: 'primary', on: {click: () => opening(c.folder)}}, 'Open')));
+  const counts = {};
+  for (const c of (INFO.comics || [])) { const k = String(c.name || '').trim().toLowerCase(); counts[k] = (counts[k] || 0) + 1; }
+  let firstOpen = null;
+  const list = (INFO.comics || []).map(c => {
+    const dup = counts[String(c.name || '').trim().toLowerCase()] > 1;
+    const meta = dup ? 'Folder "' + c.folder + '" · ID ' + c.project_id : 'Folder "' + c.folder + '"';
+    const label = dup ? 'Open ' + c.name + ' (folder ' + c.folder + ', ID ' + c.project_id + ')' : 'Open ' + c.name + ' (folder ' + c.folder + ')';
+    const btn = el('button', {class: 'primary', 'aria-label': label, on: {click: () => opening(c.folder)}}, 'Open');
+    if (!firstOpen) firstOpen = btn;
+    return el('div', {class: 'card'}, el('h3', {}, c.name), el('p', {class: 'muted'}, meta), btn);
+  });
   const path = el('input', {type: 'text', id: 'import-path', placeholder: 'D:\\Comics\\My comic', 'aria-label': 'The folder of your comic, or a backup file'});
   const out = el('div', {});
   const check = el('button', {on: {click: async () => {
@@ -73,12 +82,13 @@ function existing() {
     } catch (e) { tell(e); } finally { check.disabled = false; }
   }}}, 'Check');
   $('#panel').replaceChildren(
-    list.length ? el('div', {}, el('h3', {}, 'Your comics'), list) : null,
+    list.length ? el('div', {role: 'region', 'aria-label': 'Your comics'}, el('h3', {}, 'Your comics'), list) : null,
     el('div', {class: 'card'}, el('h3', {}, 'From another place, or from a backup'),
       el('p', {}, 'Paste the folder of your comic, or a Sandwich Studio backup (.zip). In Explorer: right-click it, then "Copy as path". The original is only read.'),
     el('p', {class: 'muted', id: 'accepted-inputs'}, 'Two things can be opened here: a Sandwich Studio comic folder (it holds a file named sandwich-project.json) or a Sandwich Studio backup (.zip). A folder of comic material made with other programs is not one of them: create a new comic instead, then bring in your story with a story handoff (STORY-HANDOFF.md) and your artwork with New page under Pages.'),
       el('div', {class: 'row'}, path, check), out));
   note('');
+  if (firstOpen) firstOpen.focus();
 }
 
 (async () => {

@@ -60,12 +60,13 @@ def main(argv):
         if name != 'list': x.add_argument('--id', required=True)
     x = wo.add_parser('submit'); x.add_argument('--project', required=True); x.add_argument('--id', required=True); x.add_argument('--result', required=True)
     for g, names in ((st, ('import',)), (ch, ('add', 'from-story')), (rf, ('add',)), (ar, ('import',)), (pg, ('add', 'import-existing')), (hi, ('import',)), (dc, ('import',)), (ms, ('import',)), (wo, ('prepare', 'start', 'submit', 'validate'))):
-        for name in names: g.choices[name].add_argument('--connection', help='the code from Connect Codex in the Studio: it names the project this may change')
-    ag = sub.add_parser('agent', help='project operations for Codex and other agents (use scripts/studio.ps1)'); ag.add_argument('--started-in', required=True); ag.add_argument('--project', help='project folder name, when several are here'); ag.add_argument('--connection', help='the code from Connect Codex in the Studio')
+        for name in names: g.choices[name].add_argument('--connection', help='the code from Connect AI Assistant in the Studio: it names the project this may change')
+    ag = sub.add_parser('agent', help='project operations for AI assistants and other agents (use scripts/studio.ps1)'); ag.add_argument('--started-in', required=True); ag.add_argument('--project', help='project folder name, when several are here'); ag.add_argument('--connection', help='the code from Connect AI Assistant in the Studio')
     agx = ag.add_subparsers(dest='sub', required=True); agx.add_parser('status', help='where this project stands and what is waiting'); agx.add_parser('list', help='every operation')
     x = agx.add_parser('describe', help='one operation'); x.add_argument('operation'); x = agx.add_parser('run', help='run one operation: key=value ...'); x.add_argument('operation'); x.add_argument('arguments', nargs='*'); x.add_argument('--json-file', help='arguments as a JSON file instead')
+    x = agx.add_parser('wait-news', help='wait for a HUMAN decision when opt-in wakeup is ON (issue #67)'); x.add_argument('--since', default='0'); x.add_argument('--timeout', type=int, default=300)
     v = sub.add_parser('version', help='name and verify an installed or unpacked version (reads only)'); v.add_argument('--install', help='product folder (default: this one)')
-    pn = sub.add_parser('project-note', help='write SANDWICH-STUDIO.md into a project so a fresh Codex can find its way (never overwrites)'); pn.add_argument('--project', required=True); pn.add_argument('--connection', help='the code from Connect Codex in the Studio: it names the project this may change'); pn.add_argument('--create-agents', action='store_true', help='also create AGENTS.md, only if the project has none')
+    pn = sub.add_parser('project-note', help='write SANDWICH-STUDIO.md into a project so a fresh AI assistant can find its way (never overwrites)'); pn.add_argument('--project', required=True); pn.add_argument('--connection', help='the code from Connect AI Assistant in the Studio: it names the project this may change'); pn.add_argument('--create-agents', action='store_true', help='also create AGENTS.md, only if the project has none')
     up = sub.add_parser('upgrade', help='side-by-side upgrade of the program; see UPGRADE.md').add_subparsers(dest='sub', required=True)
     x = up.add_parser('verify-package', help='check an unpacked release (reads only)'); x.add_argument('--package', required=True); x.add_argument('--expect-identity', required=True)
     x = up.add_parser('preflight', help='what would happen; changes nothing'); x.add_argument('--from', dest='old', required=True); x.add_argument('--project', required=True, action='append'); x.add_argument('--snapshot', action='append', help='the snapshot folder planned for each --project, in the same order: checked as the snapshot would check it (nothing is written)')
@@ -75,12 +76,13 @@ def main(argv):
     x = up.add_parser('restore', help='copy a snapshot into a new folder'); x.add_argument('--snapshot', required=True); x.add_argument('--to', required=True)
     x = up.add_parser('rollback', help='make the previous installation active again (needs the typed confirmation of the HUMAN)'); x.add_argument('--home', required=True); x.add_argument('--confirm', default='')
     x = up.add_parser('status', help='which installation is active (reads only)'); x.add_argument('--home', required=True)
+    x = up.add_parser('close-studios', help='close running Studios in a home folder safely before an upgrade'); x.add_argument('--home', required=True)
     if argv and argv[0] == 'agent':  # one JSON object, also for a wrong command line; --project is accepted anywhere
         argv = list(argv)
         if '--from-launcher' in argv:  # scripts/studio.ps1: words arrive exactly, and nobody else names the start folder
             try: given = json.loads(__import__('base64').b64decode(os.environ.get('SANDWICH_AGENT_ARGS', '')).decode('utf-8')); argv = ['agent', '--started-in', os.environ['SANDWICH_AGENT_STARTED'], *[str(x) for x in given]] if argv == ['agent', '--from-launcher'] and isinstance(given, list) else ['agent']
             except (ValueError, KeyError): argv = ['agent']
-        if sum(x.startswith('--s') for x in argv) != 1: argv = ['agent']  # nobody else names the start folder
+        if sum(x.startswith('--s') and not x.startswith('--since') for x in argv) != 1: argv = ['agent']  # nobody else names the start folder
         for word in ('--project', '--connection'):
             if word in argv[:-1]: k = argv.index(word); v = argv[k:k + 2]; del argv[k:k + 2]; argv[1:1] = v
         try: a = ap.parse_args(argv)
@@ -126,6 +128,8 @@ def agent(a):
                 pid = given or pid
             f = connection.facts(root)
             if a.sub == 'status' and not code: out = {'ok': True, 'operation': 'project.status', 'project_id': f['project_id'], 'result': {'connected': False, **f, 'studio_version': actions.VERSION, 'what_next': connection.HOW}}  # names the project; opens nothing
+            elif a.sub == 'wait-news':
+                out = actions.wait_news(root, code, since=a.since, timeout=a.timeout)
             else:
                 out = actions.call(root, 'project.status' if a.sub == 'status' else a.operation, args, pid, code)
                 if a.sub == 'status': out['result'] = {'connected': True, **out['result']}
@@ -137,8 +141,8 @@ def agent(a):
 
 def run(a):
     if hasattr(a, 'connection'):  # before the project is opened; one folder, named once
-        from . import connection
-        a.project = str(Path(a.project).resolve()); connection.check(a.project, a.connection)
+        from . import actions, connection
+        a.project = str(Path(a.project).resolve()); actions.check_active(a.project); connection.check(a.project, a.connection)
     if a.cmd in ('version', 'upgrade', 'project-note'):  # standard library only: these also work before the new version is installed
         from . import upgrade
         return upgrade.run(a)

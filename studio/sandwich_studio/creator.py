@@ -205,3 +205,120 @@ def reader(w):
         except (OSError, ValueError, KeyError, TypeError) as ex: e['problem'] = ic.said(ex)[:160]  # one page never hides the others
         out.append(e)
     return {'pages': out, 'note': 'The book in its order: each page as SELECTED, else its latest saved preview, else its artwork.'}
+
+
+# ---- combined page revision & source review (issue #79) --------------------------------------------------------------
+def combined_review(w, a, page_id):
+    """Read-only combined view of a page's current/proposed preview, affected source document diffs, and Inbox
+    decision dependencies. Never combines or blurs separate authority decisions."""
+    from . import decisions as dec_mod, numbering
+    pg = w.page(page_id)
+    nums = numbering.numbers(w)
+    hd = pg['lettering']['head']
+    pdir = w.page_dir(page_id)
+    state = w._snapshot(pdir, hd['hash']) if hd else ws.read_json(pdir / 'INITIAL_STATE.json')
+    ap_head = a.head(page_id)
+    saved = [r for r in pg['saved_revisions'] if r['verified']]
+    selected = {'version_id': ap_head['version_id'], 'image': f"/page/{page_id}/version/{ap_head['version_id']}/REVIEW.png"} if ap_head.get('status') == 'HUMAN_REVIEW_APPROVED' and ap_head.get('version_id') else None
+    latest_preview = {'state_hash': saved[-1]['state_hash'], 'revision': saved[-1]['head_revision'], 'image': f"/page/{page_id}/export/{saved[-1]['state_hash']}/REVIEW.png"} if saved else None
+    dialogue = [{'id': b['id'], 'panel': b['panel'], 'order': b['order'], 'speaker': b['speaker'], 'text': b['text']} for b in state.get('balloons', [])]
+    s = dm.Store(w.root)
+    docs = []
+    for doc_id in s.ids():
+        try:
+            d = s.document(doc_id)
+            if d['type'] not in ('SCENE_SCRIPT', 'PAGE_MAP', 'PAGE_DIRECTION'): continue
+            cur = s.current(doc_id)
+            vs = s.versions(doc_id)
+            latest = vs[-1] if vs else None
+            cur_id = cur['version_id'] if cur else None
+            latest_id = latest['version_id'] if latest else None
+            has_cand = bool(latest_id and latest_id != cur_id)
+            diff_out = s.diff(doc_id, cur_id, latest_id) if (has_cand and cur_id) else None
+            imp = impact(w, doc_id, latest_id) if has_cand else None
+            docs.append({
+                'document': doc_id, 'type': d['type'], 'title': d['title'],
+                'current_version': cur_id, 'latest_version': latest_id,
+                'has_unappointed_candidate': has_cand,
+                'diff': diff_out, 'impact': imp,
+            })
+        except (OSError, ValueError, KeyError, TypeError) as ex:
+            docs.append({'document': doc_id, 'problem': ic.said(ex)[:160]})
+    D = dec_mod.Decisions(w, a)
+    all_reqs = D.list()
+    by_id = {x['request']['id']: x for x in all_reqs}
+    doc_ids = {d['document'] for d in docs}
+    related = []
+    direct_ids = set()
+    for x in all_reqs:
+        if x['state'] != 'OPEN': continue
+        r = x['request']; f = r['facts']
+        if f.get('page') == page_id or f.get('document') in doc_ids:
+            direct_ids.add(r['id'])
+    for x in all_reqs:
+        if x['state'] != 'OPEN': continue
+        r = x['request']; f = r['facts']; dep_id = r.get('depends_on')
+        if r['id'] in direct_ids or (dep_id and dep_id in direct_ids):
+            dep = by_id.get(dep_id) if dep_id else None
+            dep_state = dep['state'] if dep else None
+            related.append({
+                'id': r['id'], 'kind': r['kind'], 'question': r['question'],
+                'subject': dec_mod.subject(r),
+                'depends_on': dep_id, 'prerequisite_state': dep_state,
+                'blocked_by_prerequisite': bool(dep_id and dep_state != 'CONFIRMED'),
+            })
+    return {
+        'page': page_id, 'book_page': nums.get(page_id), 'title': w.config['pages'][page_id]['title'],
+        'selected': selected, 'latest_preview': latest_preview,
+        'draft_head': hd, 'has_dialogue_revision': bool(state.get('panel_dialogue_revision')),
+        'dialogue': dialogue, 'source_documents': docs, 'open_decisions': related,
+        'note': 'Read only. Each authority decision stays separate in the Inbox: approving a page never approves a source document version.',
+    }
+
+
+def propose_script_from_page(w, a, page_id, doc_id, label=None, source_version='CURRENT', actor='HUMAN'):
+    """Create a candidate SCENE_SCRIPT document version from the exact wording on a page (SELECTED or CURRENT draft).
+    Preserves provenance; NEVER auto-appoints the new document version."""
+    need(source_version in ('CURRENT', 'SELECTED'), 'SOURCE_VERSION_INVALID: use CURRENT or SELECTED')
+    s = dm.Store(w.root)
+    d = s.document(doc_id)
+    need(d['type'] == 'SCENE_SCRIPT', 'DOCUMENT_NOT_SCENE_SCRIPT')
+    pdir = w.page_dir(page_id)
+    if source_version == 'SELECTED':
+        h = a.head(page_id)
+        need(h.get('status') == 'HUMAN_REVIEW_APPROVED' and h.get('version_id'), 'PAGE_NOT_SELECTED')
+        ver, _ = a.version(page_id, h['version_id'])
+        state_hash = ver['identity']['state_hash']
+        rev_num = ver['editor_revision']
+        state = w._snapshot(pdir, state_hash)
+    else:
+        hd = w.page(page_id)['lettering']['head']
+        need(hd is not None, 'NO_LETTERING_DRAFT')
+        state_hash = hd['hash']; rev_num = hd['revision']
+        state = w._snapshot(pdir, state_hash)
+    by_panel = {}
+    for b in sorted(state.get('balloons', []), key=lambda x: (int(str(x['panel']).lstrip('P') or 0), x.get('order', 0))):
+        by_panel.setdefault(b['panel'], []).append(b)
+    lines = [f"# {w.config['pages'][page_id]['title']} ({page_id})", '']
+    for panel, bs in by_panel.items():
+        pnum = str(panel).lstrip('P')
+        lines.append(f'Panel {pnum}')
+        for b in bs:
+            sp = (b.get('speaker') or '').strip()
+            lines.append(f"{sp}: {b['text']}" if sp else f"CAPTION: {b['text']}")
+        lines.append('')
+    text = '\n'.join(lines).rstrip() + '\n'
+    cur = s.current(doc_id)
+    vs = s.versions(doc_id)
+    lbl = label or f'from-{page_id}-r{rev_num}-v{len(vs) + 1}'
+    v = s.add_version(
+        doc_id, text.encode('utf-8'), lbl, actor,
+        base_version=cur['version_id'] if cur else None,
+        source={'kind': 'PAGE_WORDING_PROPOSAL', 'page': page_id, 'source_version': source_version, 'state_hash': state_hash, 'revision': rev_num},
+        file_name=f'{page_id}_script_proposal.md',
+    )
+    return {
+        'document': doc_id, 'version_id': v['version_id'], 'label': v['label'], 'appointed': False,
+        'provenance': {'page': page_id, 'source_version': source_version, 'state_hash': state_hash, 'revision': rev_num},
+        'note': 'Candidate script version created with page provenance. Not appointed: confirm DOCUMENT_APPOINT separately in the Inbox.',
+    }

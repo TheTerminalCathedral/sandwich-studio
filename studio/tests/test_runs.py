@@ -64,6 +64,8 @@ class Runs(unittest.TestCase):
         pk = package(self.tmp / 'pkg', [('legacy run', [[('ART', 'a.png', art1), ('QA', 'qa.md', qa)], [('ART', 'a.png', art2), ('HUMAN_APPROVAL', 'ok.md', ok)]])])
         self.assertEqual(agent(self.proj, 'run.import_check', package=pk)['runs'], [{'label': 'legacy run', 'attempts': 2, 'files': 4}])
         r = agent(self.proj, 'run.import', package=pk); rid = r['runs'][0]['run_id']
+        w = ws.Workspace(self.proj); from sandwich_studio import decisions, approvals
+        self.assertEqual(decisions.Decisions(w, approvals.Approvals(w)).list(), [], 'an imported HUMAN approval document is no Studio decision')
         s = agent(self.proj, 'run.show', page=P, run=rid); self.assertTrue(s['read_only']); self.assertEqual(s['problems'], [])
         got = {(a['n'], f['role']): f['sha256'] for a in s['attempts'] for f in a['files']}
         self.assertEqual(got, {(1, 'ART'): H(art1), (1, 'QA'): H(qa), (2, 'ART'): H(art2), (2, 'HUMAN_APPROVAL'): H(ok)}, 'import keeps the hashes')
@@ -75,8 +77,7 @@ class Runs(unittest.TestCase):
         dup = package(self.tmp / 'dup', [('y', [[('ART', 'a.png', art1)]])]); m = json.loads((dup / rm.MANIFEST).read_text(encoding='utf-8'))
         m['runs'][0]['attempts'][0]['files'].append(dict(m['runs'][0]['attempts'][0]['files'][0], name='a.png')); (dup / rm.MANIFEST).write_text(json.dumps(m), encoding='utf-8')
         self.assertIn('ATTEMPT_FILE_NAME_INVALID', agent(self.proj, 'run.import_check', ok=False, package=dup), 'what would fail on import fails the check')
-        w = ws.Workspace(self.proj); from sandwich_studio import decisions, approvals
-        self.assertEqual(decisions.Decisions(w, approvals.Approvals(w)).list(), [], 'an imported HUMAN approval document is no Studio decision')
+        self.assertEqual([x for x in decisions.Decisions(w, approvals.Approvals(w)).list() if x['outcome'] is not None], [], 'no imported record became a confirmed Studio decision')
 
     def test_an_agent_replacement_under_a_human_authorization_writes_the_successor(self):
         old = ws.Workspace(self.proj).current_source(P)

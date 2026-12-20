@@ -17,7 +17,7 @@ from .version import VERSION, is_link
 
 FILE, SCHEMA, MAX = 'AGENT_CONNECTION.json', 'SANDWICH_AGENT_CONNECTION/v1', 8
 CODE = re.compile(r'^SC-([0-9A-F]{8})-([0-9A-F]{24})\Z')
-HOW = 'Ask the HUMAN to open the right comic in Sandwich Studio, press "Connect Codex" and paste the message here. Do not look for another project.'
+HOW = 'Ask the HUMAN to open the right comic in Sandwich Studio, press "Connect AI Assistant" and paste the message here. Do not look for another project.'
 
 
 class ConnectError(ValueError):
@@ -83,7 +83,7 @@ def check(root, code):
     need(m.group(1) == tag(root, f['project_id']), f'WRONG_PROJECT: the connection was made for another comic, or for another place than this folder. You are in {here(f)}. Nothing was changed. {HOW}')
     need(not is_link(path(root).parent) and not is_link(path(root)), 'LINK_REFUSED: the cache folder of this project, or its connection file, is a link. Nothing was changed.')
     r = known(root, code); need(r is not None and r.get('project_id') == f['project_id'], f'CONNECTION_STALE: this connection to {here(f)} has ended. Nothing was changed. {HOW}')
-    need(r.get('version') == VERSION, f'CONNECTION_VERSION_MISMATCH: the connection was made with Sandwich Studio {str(r.get("version"))[:40]}, but this is {VERSION}. Nothing was changed. Ask the HUMAN to open this comic in the Sandwich Studio they use now, press "Connect Codex" and paste the message into this conversation: it continues, nothing of the comic is lost, and nothing is installed again (issue #71).')
+    need(r.get('version') == VERSION, f'CONNECTION_VERSION_MISMATCH: the connection was made with Sandwich Studio {str(r.get("version"))[:40]}, but this is {VERSION}. Nothing was changed. Ask the HUMAN to open this comic in the Sandwich Studio they use now, press "Connect AI Assistant" and paste the message into this conversation: it continues, nothing of the comic is lost, and nothing is installed again (issue #71).')
     return short(code)
 
 
@@ -113,7 +113,7 @@ def message(w, code, continuing=False):
         f'Project: {f["project_id"]}', f'Project folder: {w.root}', f'Studio program folder: {ws.PRODUCT_ROOT}', f'Connection: {code}', '',
         'If this conversation already works on this comic (for example from before an upgrade or a rollback), continue it: from now on use only this',
         'program folder and this connection, and read its AGENTS.md and AGENT-ACTIONS.md again. If it worked on another comic, stop and tell me.', '',
-        '1. Read AGENTS.md and AGENT-ACTIONS.md in the Studio program folder, and AGENTS.md in the project folder if it is there.',
+        '1. Read AGENTS.md, AGENT-ACTIONS.md, and .agents/skills/sandwich-studio/SKILL.md in the Studio program folder, and AGENTS.md in the project folder if it is there.',
         '2. From the project folder, run:', f'   {cmd} --connection {code} status',
         '3. Tell me in one line which comic and which Studio version it answers. If that is not the project above, or it is refused, stop and tell me. Do not look for another project.',
         '4. Then wait for what I ask. Add --connection to every command. An operation that changes something also needs',

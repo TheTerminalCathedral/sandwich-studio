@@ -167,7 +167,7 @@ def _open_editor(page_id):
     _reap(p); raise ValueError('LETTERING_EDITOR_START_TIMEOUT')
 
 
-DOCS = {n: n for n in ('README.md', 'HUMAN-SANDWICH.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'AGENTS.md', 'AGENT-ACTIONS.md', 'WORKFLOW.md', 'STORY-HANDOFF.md',
+DOCS = {n: n for n in ('README.md', 'HUMAN-SANDWICH.md', 'INSTALL-HUMAN.md', 'INSTALL-CODEX.md', 'INSTALL-ANTIGRAVITY.md', 'AGENTS.md', 'AGENT-ACTIONS.md', 'WORKFLOW.md', 'STORY-HANDOFF.md',
                        'PROJECTS.md', 'OPERATIONS.md', 'UPGRADE.md', 'RELEASING.md', 'SECURITY.md', 'PRIVACY.md', 'THIRD_PARTY_NOTICES.md',
                        'LICENSE_POLICY.md', 'ATTRIBUTION.md')} | {'WORKSPACE.md': 'docs/WORKSPACE.md'}  # the Creative Workspace: where everything is
 CREATOR = 'Dan Almer Jensen / TheTerminalCathedral'
@@ -229,6 +229,23 @@ def require_no_editor():
     if other: raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: ' + other[0])
 
 
+def managed_editor_state():
+    """Under EDITOR_LOCK: return Studio's managed editor page if it is the only editor running
+    on this project, None if no editor is running, or raise CLOSE_THE_LETTERING_EDITOR_FIRST
+    if an external editor is running or the managed editor is still starting (issue #89)."""
+    p = CHILD['proc']
+    if CHILD['starting']:
+        raise ValueError('CLOSE_THE_LETTERING_EDITOR_FIRST: the lettering editor is still starting; wait a moment and try again')
+    if not (p and p.poll() is None):
+        require_no_editor()
+        return None
+    from sandwich_lettering import draft_store
+    for lk in sorted((W.root / 'pages').glob('*/draft/' + draft_store.LOCK)):
+        if lk.parent.parent.name != CHILD['page'] and draft_store.held(lk):
+            raise ValueError(f'CLOSE_THE_LETTERING_EDITOR_FIRST: page {lk.parent.parent.name} is open in another lettering editor')
+    return CHILD['page']
+
+
 def change_token():
     """A short digest of the names, sizes and times of the comic's files (not the cache): it changes when an assistant, another
     window or the HUMAN changed something, so the open views can be drawn again. It reads no file content."""
@@ -244,6 +261,70 @@ def change_token():
 
 
 CHANGES = {'lock': threading.Lock(), 'at': 0.0, 'token': None}
+TAB_STATE = {'lock': threading.Lock(), 'tabs': {}}
+TAB_TTL = 20.0  # seconds before an unrefreshed browser tab heartbeat expires
+WAKE_COND = threading.Condition()
+WAKE_SEQ = [0]
+WAKE_FILE = 'DECISION_WAKE.json'
+
+
+def _wake_notify(*_a):
+    with WAKE_COND:
+        WAKE_SEQ[0] += 1
+        WAKE_COND.notify_all()
+
+
+decisions_mod._ON_COMMIT.append(_wake_notify)
+
+
+def decision_wake_enabled():
+    """Opt-in local assistant decision wakeup state (cache/DECISION_WAKE.json; default False)."""
+    if W is None: return False
+    p = W.root / 'cache' / WAKE_FILE
+    try:
+        if not p.is_file() or p.is_symlink(): return False
+        d = json.loads(p.read_text(encoding='utf-8'))
+        return d.get('schema') == 'SANDWICH_DECISION_WAKE/v1' and d.get('enabled') is True
+    except (OSError, ValueError):
+        return False
+
+
+def set_decision_wake(enabled):
+    """HUMAN browser toggle for opt-in local decision wakeup (issue #67)."""
+    flag = bool(enabled)
+    p = W.within(W.path('cache', 'cache') / WAKE_FILE, 'decision wake setting')
+    approvals_mod.atomic(p, ws.canonical({'schema': 'SANDWICH_DECISION_WAKE/v1', 'enabled': flag, 'updated_utc': time.time()}))
+    _wake_notify()
+    return {'enabled': flag}
+
+
+def studio_status(in_self_post=False):
+    """Lightweight local status for safe upgrade close: editor state, dirty browser tabs, and active tasks."""
+    now = time.monotonic()
+    with TAB_STATE['lock']:
+        fresh = {k: v for k, v in TAB_STATE['tabs'].items() if now - v['at'] <= TAB_TTL}
+        TAB_STATE['tabs'] = fresh
+        tabs = list(fresh.values())
+    ed = editor_status()
+    with ACTIVE_LOCK:
+        active_req = max(0, ACTIVE[0] - (1 if in_self_post else 0))
+    dirty_views = sorted({t['view'] for t in tabs if t.get('dirty') and t.get('view')})
+    dirty_tab = any(t.get('dirty') for t in tabs)
+    tab_tasks = sum(int(t.get('tasks') or 0) for t in tabs)
+    return {
+        'project_id': W.config['project_id'],
+        'display_name': W.studio['display_name'],
+        'project_folder': W.root.name,
+        'port': PORT,
+        'closing': CLOSING.is_set(),
+        'editor_open': ed['state'] in ('EDITOR_READY', 'EDITOR_STARTING'),
+        'editor_page': ed['page'] or CHILD['starting'],
+        'editor_state': ed['state'],
+        'dirty_tab': dirty_tab,
+        'dirty_views': dirty_views,
+        'active_tasks': active_req + tab_tasks,
+        'tabs': len(tabs),
+    }
 
 
 def reload_workspace():
@@ -306,7 +387,7 @@ def layer1_info(handoff_name=''):
 
 def close_studio():
     """An orderly end: nothing new begins, and what is being done (also an open decision window) is finished first."""
-    CLOSING.set(); time.sleep(.2); finish(150)
+    CLOSING.set(); _wake_notify(); time.sleep(.2); finish(150)
     if HTTPD: HTTPD.shutdown()
 
 
@@ -373,6 +454,71 @@ class Handler(BaseHTTPRequestHandler):
             with EDITOR_LOCK, LOCK: return run()
         except Exception as ex: self.json({'error': public_error(problems.explain(ex))}, 409)
 
+    def upgrade_close(self):
+        """Graceful shutdown requested by upgrade close-studios after HUMAN desktop confirmation.
+        Refuses if any browser tab reports unsaved edits or an active task is running."""
+        local = self.headers.get('Host') == f'127.0.0.1:{PORT}' and self.headers.get('Origin') is None and self.headers.get('Sec-Fetch-Site') is None
+        if not local or not secrets.compare_digest((self.headers.get('X-Agent') or '').encode('utf-8', 'replace'), AGENT_TOKEN.encode()):
+            return self.send(403, b'{"error":"AGENT_CHANNEL_REFUSED"}')
+        size = int(self.headers.get('Content-Length', '0'))
+        if 0 < size <= 4096: self.rfile.read(size)
+        st = studio_status(in_self_post=True)
+        if st['dirty_tab']:
+            return self.json({'closed': False, 'error': 'UNSAVED_BROWSER_EDITS: unsaved edits in open Studio tab', 'status': st}, 409)
+        def _busy(lk):
+            if lk.acquire(blocking=False): lk.release(); return False
+            return True
+        if st['active_tasks'] > 0 or _busy(LOCK) or _busy(EDITOR_LOCK):
+            return self.json({'closed': False, 'error': 'ACTIVE_TASK_RUNNING: Studio has an active task', 'status': st}, 409)
+        threading.Thread(target=close_studio, daemon=True).start()
+        return self.json({'closed': True, 'closing': True, 'status': st})
+
+    def wait_news(self):
+        """Opt-in local long-poll wakeup for issue #67. Strictly read-only, zero-authority hint, never increments
+        ACTIVE[0], and releases immediately on decision commit, toggle OFF, or Studio shutdown."""
+        local = self.headers.get('Host') == f'127.0.0.1:{PORT}' and self.headers.get('Origin') is None and self.headers.get('Sec-Fetch-Site') is None
+        if not local or not secrets.compare_digest((self.headers.get('X-Agent') or '').encode('utf-8', 'replace'), AGENT_TOKEN.encode()):
+            return self.send(403, b'{"error":"AGENT_CHANNEL_REFUSED"}')
+        try:
+            q = parse_qs(urlparse(self.path).query)
+            conn = self.headers.get('X-Connection') or (q.get('connection') or [''])[0]
+            connection.check(W.root, conn)
+            since = (q.get('since') or ['0'])[0]
+            if not re.fullmatch(r'\d{1,12}(\.\d{1,6})?', since): raise ValueError('SINCE_INVALID')
+            timeout_s = max(1, min(600, int((q.get('timeout') or ['300'])[0])))
+            after = float(since)
+        except Exception as ex:
+            return self.json({'error': public_error(problems.explain(ex))}, 409)
+        def _check_new():
+            with LOCK:
+                D = decisions_mod.Decisions(W, A)
+                d_ids, b_ids, times = [], [], []
+                for d in D.list():
+                    o = d.get('outcome')
+                    if o and round(float(o.get('decided_utc') or 0), 6) > after:
+                        d_ids.append(d['request']['id']); times.append(float(o['decided_utc']))
+                for b in D.batches():
+                    if b.get('complete') and round(float(b.get('finished') or b.get('at') or 0), 6) > after:
+                        b_ids.append(b['id']); times.append(float(b.get('finished') or b['at']))
+                return d_ids, b_ids, max(times) if times else None
+        deadline = time.monotonic() + timeout_s
+        while True:
+            if CLOSING.is_set():
+                return self.json({'woke': False, 'reason': 'STUDIO_CLOSING', 'enabled': decision_wake_enabled(), 'note': 'Studio is closing.'})
+            if not decision_wake_enabled():
+                return self.json({'woke': False, 'reason': 'SUBSCRIPTION_DISABLED', 'enabled': False, 'note': 'Decision wakeup is OFF in Studio. Use decision.news when the HUMAN returns.'})
+            seq = WAKE_SEQ[0]
+            d_ids, b_ids, mx = _check_new()
+            if d_ids or b_ids:
+                return self.json({'woke': True, 'reason': 'DECISION_RECORDED', 'enabled': True, 'decision_ids': d_ids, 'batch_ids': b_ids, 'next': f'{mx:.6f}',
+                                  'note': 'Zero-authority hint only: grants no permission. Call decision.news and decision.show to verify live state.'})
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                return self.json({'woke': False, 'reason': 'TIMEOUT', 'enabled': True, 'next': since, 'note': 'No new decision before timeout.'})
+            with WAKE_COND:
+                if CLOSING.is_set() or not decision_wake_enabled() or WAKE_SEQ[0] != seq: continue
+                WAKE_COND.wait(timeout=min(rem, 15.0))
+
     def log_message(self, *a): pass
 
     def send(self, status, data, typ='application/json', sandbox=False):
@@ -384,6 +530,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split('?')[0] == '/agent/hello': return self.agent()
+        if self.path.split('?')[0] == '/agent/wait-news': return self.wait_news()
         if self.headers.get('Host') != f'127.0.0.1:{PORT}': return self.send(403, b'{}')
         u = urlparse(self.path); p = u.path; q = parse_qs(u.query)
         try:
@@ -406,8 +553,10 @@ class Handler(BaseHTTPRequestHandler):
                 n = (q.get('name') or [''])[0]; f = HANDOFFS.get(n)
                 if not f or not f.is_file(): return self.send(404, b'{}')
                 self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Disposition', 'attachment; filename="handoff.zip"'); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(f.read_bytes()); return None
-            if p == '/api/connect': return self.json(connection.ready(W, {'last_used_utc': CONNECT['last'], 'studio_open': True}))
+            if p == '/api/connect': return self.json(connection.ready(W, {'last_used_utc': CONNECT['last'], 'studio_open': True, 'decision_wake': decision_wake_enabled()}))
+            if p == '/api/decision-wake': return self.json({'enabled': decision_wake_enabled()})
             if p == '/api/editor': return self.json(editor_status())
+            if p == '/api/status': return self.json(studio_status())
             if p == '/api/changes': return self.json({'token': change_token()})  # whether anything in the comic changed since the browser last looked; reads only file sizes and times
             if p == '/api/export/plan':  # read only: which page image each chosen page would be exported from, or why it is missing
                 from . import export; g = lambda k: (q.get(k) or [''])[0]
@@ -448,6 +597,9 @@ class Handler(BaseHTTPRequestHandler):
                     if p == '/api/document': return self.json(S.show(g('id')))
                     if p == '/api/document/text': return self.json(S.read(g('id'), g('version')))
                     return self.json(S.diff(g('id'), g('from'), g('to')))
+            if p == '/api/page/parse-script':
+                from . import authoring; g = lambda k: (q.get(k) or [None])[0]
+                with LOCK: return self.json(authoring.parse_scene_script(W.root, g('document'), g('version')))
             if p == '/api/page-preparation':  # read only: what an image work order for a book page would be made from
                 from . import production; n = (q.get('book_page') or [''])[0]
                 if n and not (n.isascii() and n.isdigit()): raise ValueError('BOOK_PAGE_INVALID: a page number from 1')
@@ -511,6 +663,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(pg)
             if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'artwork':
                 with LOCK: return self.json(artwork_mod.candidates(W, parts[3]))
+            if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'combined-review':
+                from . import creator
+                with LOCK: return self.json(creator.combined_review(W, A, parts[3]))
+            if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'alternates':
+                from . import numbering
+                with LOCK: return self.json(numbering.alternates(W, A, parts[3]))
             if len(parts) == 5 and parts[1] == 'api' and parts[2] == 'page' and parts[4] == 'approvals':
                 with LOCK: return self.json({'status': A.status(parts[3]), 'history': A.history(parts[3]), 'versions': A.versions(parts[3]),
                                               'final': A.final_status(parts[3]), 'final_history': A.final_history(parts[3]),
@@ -527,6 +685,7 @@ class Handler(BaseHTTPRequestHandler):
     @counted
     def do_POST(self):
         if self.path == '/agent/action': return self.agent()
+        if self.path == '/agent/upgrade-close': return self.upgrade_close()
         if self.headers.get('Host') != f'127.0.0.1:{PORT}' or self.headers.get('X-Session') != TOKEN: return self.send(403, b'{}')
         try:
             if self.headers.get('Origin') != f'http://127.0.0.1:{PORT}' or self.headers.get('Sec-Fetch-Site') != 'same-origin': raise ValueError('HUMAN_UI_ORIGIN_REQUIRED')
@@ -607,20 +766,71 @@ class Handler(BaseHTTPRequestHandler):
                 q = subprocess.Popen([sys.executable, '-m', 'sandwich_studio', 'open', '--home', str(HOME_FOLDER()), '--welcome'], cwd=str(ws.PRODUCT_ROOT), creationflags=flags)
                 return self.json({'started': True, 'process': q.pid})
             if self.path == '/human/disconnect':
-                with EDITOR_LOCK, LOCK: connection.end(W); CONNECT.update(code=None, last=None); return self.json(connection.ready(W, {'last_used_utc': None}))
+                with EDITOR_LOCK, LOCK: connection.end(W); CONNECT.update(code=None, last=None); return self.json(connection.ready(W, {'last_used_utc': None, 'decision_wake': decision_wake_enabled()}))
+            if self.path == '/human/decision-wake':
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                with LOCK: return self.json(set_decision_wake(body.get('enabled') is True))
             if self.path == '/human/review':  # prepares the immutable version to look at, if the draft has a preview; never an approval
                 ok = not PROV or PROV.info()['decisions_writable']
                 with LOCK: return self.json(review.look(W, A, body.get('page'), prepare=ok, decisions=decisions_mod.Decisions(W, A)) | ({} if ok else {'can_approve': False}))
             if self.path == '/human/close-studio':
                 threading.Thread(target=close_studio, daemon=True).start(); return self.json({'closing': True})
+            if self.path == '/human/tab-status':
+                tid = str(body.get('tab_id') or 'default')[:64]
+                dirty = bool(body.get('dirty'))
+                view = str(body.get('view') or '')[:40]
+                tasks = max(0, int(body.get('tasks') or 0))
+                with TAB_STATE['lock']:
+                    if len(TAB_STATE['tabs']) > 64:
+                        now = time.monotonic()
+                        TAB_STATE['tabs'] = {k: v for k, v in TAB_STATE['tabs'].items() if now - v['at'] <= TAB_TTL}
+                    TAB_STATE['tabs'][tid] = {'dirty': dirty, 'view': view, 'tasks': tasks, 'at': time.monotonic()}
+                return self.json({'recorded': True})
             if self.path == '/human/open-lettering': return self.json(open_editor(body['page']))
             if self.path == '/human/restart-lettering': return self.json(open_editor(body['page'], restart=True))
-            if self.path in ('/human/artwork-preview', '/human/replace-artwork'):
+            if self.path == '/human/artwork-preview':
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
-                with EDITOR_LOCK:  # no editor can start while the draft is checked or written
+                page_id = body.get('page')
+                with EDITOR_LOCK:
+                    open_pg = managed_editor_state()
+                    with LOCK: return self.json(artwork_mod.preview(W, page_id, body.get('candidate'), NODE, editor_open=(open_pg == page_id)))
+            if self.path == '/human/replace-artwork':
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                page_id = body.get('page'); cand = body.get('candidate')
+                with EDITOR_LOCK:
+                    open_pg = managed_editor_state()
+                    with LOCK:
+                        artwork_mod.candidate_file(W, cand)
+                        h = W.page(page_id)['lettering']['head']
+                        if h is None: raise ValueError('NO_LETTERING_DRAFT: open the page once in the lettering editor first')
+                        if body.get('expected_state_hash') != h['hash'] or body.get('expected_revision') != h['revision']:
+                            raise ValueError('PREVIEW_IS_STALE: look at the preview again')
+                    short_sha = Path(cand).name.split('.')[0][:12]
+                    ask_human('Use this replacement artwork in a new draft revision', f'Page: {page_id}', f'Candidate: {short_sha}',
+                              'Existing balloons, dialogue, and locks stay intact.', 'Only creates a working draft; SELECTED and FINAL do not change.')
+                    if open_pg == page_id:
+                        stop_editor()
+                        try:
+                            with LOCK: res = artwork_mod.apply(W, page_id, body, NODE, confirmed_by_window=True)
+                        except Exception:
+                            try: open_editor(open_pg)
+                            except Exception: pass
+                            raise
+                        ed_info = open_editor(open_pg)
+                        res['editor_restarted'] = True; res['editor'] = ed_info
+                        return self.json(res)
+                    with LOCK: return self.json(artwork_mod.apply(W, page_id, body, NODE, confirmed_by_window=True))
+            if self.path in ('/human/dialogue-revision-preview', '/human/dialogue-revision-apply'):
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                from . import dialogue_revisions as dr_mod
+                if self.path.endswith('preview'):
+                    with LOCK: return self.json(dr_mod.preview(W, body.get('page'), body.get('ops'), actor='HUMAN', note=body.get('note')))
+                with EDITOR_LOCK:
                     require_no_editor()
-                    with LOCK: return self.json((artwork_mod.preview(W, body.get('page'), body.get('candidate'), NODE) if self.path.endswith('preview') else artwork_mod.apply(W, body.get('page'), body, NODE)))
+                    with LOCK: return self.json(dr_mod.apply(W, body.get('page'), body.get('ops'), actor='HUMAN', note=body.get('note')))
             if self.path == '/human/close-lettering': stop_editor(); return self.json(editor_status())
             if self.path == '/human/page-review':
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT: this project records its decisions itself')
@@ -644,6 +854,8 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: return self.json(story_mod.Store(W.root).confirm(body.get('proposal_id'), body.get('base_version'), body.get('acknowledge_consequences'), 'HUMAN_LOCAL_BROWSER_SESSION'))
             if self.path == '/human/work-order':  # review / authorize / reject / accept a work order (browser channel only)
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                if body.get('operation') == 'PREPARE_FOLLOWUP':
+                    with LOCK: return self.json(wo_mod.Orders(W).prepare_followup(body.get('id'), actor='HUMAN'))
                 if body.get('operation') not in ('PREPARE', 'PREPARE_BATCH'):  # preparing decides nothing; the HUMAN still reviews and authorizes each order
                     if body.get('operation') not in ORDER_QUESTIONS: raise ValueError('OPERATION_NOT_AUTHORIZED')
                     if body['operation'] != 'REJECT': body.pop('reason', None)
@@ -665,7 +877,7 @@ class Handler(BaseHTTPRequestHandler):
                     artwork_mod.candidate_file(W, g('art_asset'))  # only an image the HUMAN just chose, exactly as staged
                     late = []
                     try:
-                        with authoring.held(W.root): r = authoring.add_page(W.root, g('page'), g('title'), art_asset=g('art_asset'), dialogue=g('dialogue'), from_plan=body.get('from_plan') is True, panels=g('panels'), assign=g('assign'))
+                        with authoring.held(W.root): r = authoring.add_page(W.root, g('page'), g('title'), art_asset=g('art_asset'), dialogue=g('dialogue'), from_plan=body.get('from_plan') is True, panels=g('panels'), assign=g('assign'), script_document=g('script_document'), script_entries=body.get('script_entries'), script_sha256=g('script_sha256'))
                     finally:  # also when it failed after the page was committed: the Studio shows what the project file says
                         try: reload_workspace()
                         except (OSError, ValueError): late.append(1)
@@ -688,11 +900,22 @@ class Handler(BaseHTTPRequestHandler):
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: s = decisions_mod.Decisions(W, A).create('DOCUMENT_APPOINT', {'document': str(body.get('id')), 'version_id': str(body.get('version_id'))}, 'HUMAN')
                 return self.json({'id': s['request']['id'], 'state': s['state']})
+            if self.path == '/human/propose-script-from-page':  # creates a candidate SCENE_SCRIPT version from exact page wording; never auto-appoints
+                if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT')
+                if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
+                from . import creator
+                with LOCK: return self.json(creator.propose_script_from_page(W, A, body.get('page'), body.get('document'), label=body.get('label') or None, source_version=body.get('source_version') or 'CURRENT', actor='HUMAN'))
             if self.path == '/human/decision':  # the HUMAN answers what an agent asked
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 with LOCK: r = decisions_mod.Decisions(W, A).check(body)
-                ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(r['facts']), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
+                if body['answer'] == 'REQUEST_CHANGES':
+                    rs = body.get('revision_scope') or {}
+                    scope_line = f"Revision scope: {rs['kind']}" + (f" ({', '.join(rs.get('panels') or [])})" if rs.get('panels') else '') if rs.get('kind') else None
+                    ask_human(f'Request changes on work order {r["facts"]["id"]}', *decision_facts(r['facts']), *([scope_line] if scope_line else []), *([f'Preserve: {body["preserve"]}'] if body.get('preserve') else []), *([f'Change: {body["change"]}'] if body.get('change') else []), 'This preserves the submitted result in history and records your feedback. It does not approve the result or authorize a follow-up work order.', f'Request: {r["id"]}')
+                else:
+                    ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(r['facts']), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
                 def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)
+                unlock_lettering.require_no_editor = require_no_editor
                 with EDITOR_LOCK, LOCK: return self.json(json.loads(json.dumps(decisions_mod.Decisions(W, A).answer(body, unlock_lettering), default=str)))
             if self.path == '/human/decisions':  # the HUMAN answers an exact selection of requests with one confirmation; each is answered and recorded on its own
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
@@ -735,6 +958,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/human/numbering-proposal':  # the HUMAN arranges the book: a proposal to look at, decided with /human/decide; nothing moves before that
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 from . import numbering
+                if body.get('replace_page') and body.get('alternate_page'):
+                    with LOCK: r = numbering.propose_alternate_swap(W, body['replace_page'], body['alternate_page'], reason=body.get('reason') or '', actor='HUMAN')
+                    return self.json({'proposal': r['proposal_sha256'], 'changes': r['changes'], 'reserved': r['reserved']})
                 if not isinstance(body.get('numbers'), str) or not isinstance(body.get('reason'), str): raise ValueError('NUMBERING_PROPOSAL_INVALID')
                 with LOCK: r = numbering.propose(W, numbers_text=body['numbers'], reason=body['reason'], actor='HUMAN')
                 return self.json({'proposal': r['proposal_sha256'], 'changes': r['changes'], 'reserved': r['reserved']})
@@ -791,7 +1017,7 @@ def main(argv=None):
     try: httpd.serve_forever()
     except KeyboardInterrupt: pass
     finally:
-        CLOSING.set(); finish(150); stop_editor(); httpd.server_close()  # the address answers until everything is finished or refused
+        CLOSING.set(); _wake_notify(); finish(150); stop_editor(); httpd.server_close()  # the address answers until everything is finished or refused
         try: ch.unlink()
         except OSError: pass
         if START['window']: print('Sandwich Studio is closed. Your work is saved.', flush=True)

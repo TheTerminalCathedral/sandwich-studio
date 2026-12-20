@@ -86,5 +86,70 @@ class LetteringEditing(unittest.TestCase):
         self.assertIn('REFLOW_OPTION_INVALID', agent(self.proj, 'lettering.apply_reflow', ok=False, **self.at(page=NEW), balloon=bid, option=99))
         r = agent(self.proj, 'lettering.resize', **self.at(page=NEW), balloon=bid, width_pt=120); self.assertEqual(next(b for b in r['balloons'] if b['id'] == bid)['width_pt'], 120.0, 'a new width computes new line breaks')
 
+    def test_short_balloons_start_sized_to_text_and_manual_width_is_preserved(self):
+        """Issue #86: short speech balloons start narrower than long balloons, with no overflow, and auto_place preserves manual widths."""
+        pkg = self.tmp / 'short_story'
+        shutil.copytree(EXAMPLE, pkg)
+        mpath = pkg / 'story-handoff.json'
+        m = json.loads(mpath.read_text(encoding='utf-8'))
+        d0, d1 = m['scenes'][0]['dialogue'][0], m['scenes'][0]['dialogue'][1]
+        d0['text'] = 'Hey!'
+        d1['text'] = 'This is a much longer speech line that needs a wider balloon body to fit comfortably.'
+        mpath.write_text(json.dumps(m), encoding='utf-8')
+        s = Store(self.proj); pid = s.propose(pkg)['proposal_id']; s.confirm(pid, None, True, 'HUMAN_LOCAL_BROWSER_SESSION')
+        agent(self.proj, 'character.from_story')
+        art = self.tmp / 'art10.png'; art.write_bytes(picture(size=(1000, 1400)))
+        agent(self.proj, 'page.add', page='PAGE_010', title='Ten', art_file=art, dialogue=f"{d0['id']},{d1['id']}", panels='0,0,1000,700;0,700,1000,700', assign=f"{d0['id']}=P1,{d1['id']}=P2")
+        shown = self.show(page='PAGE_010')
+        short_b = next(b for b in shown['balloons'] if b['text'] == 'Hey!')
+        long_b = next(b for b in shown['balloons'] if b['text'].startswith('This is a much longer'))
+        self.assertLess(short_b['width_pt'], 80.0, 'short 4-char balloon should not start at 150 pt')
+        self.assertGreater(long_b['width_pt'], short_b['width_pt'] + 40.0, 'longer balloon should be much wider than short balloon')
+        self.assertEqual(shown['hard_findings'], 0, 'fitted short balloon must not trigger TEXT_OVERFLOW or hard findings')
+        # Manual width edit must be preserved when auto_place runs
+        resized = agent(self.proj, 'lettering.resize', **self.at(shown, 'PAGE_010'), balloon=short_b['id'], width_pt=110)
+        self.assertEqual(self.b(resized, short_b['id'])['width_pt'], 110.0)
+        placed = agent(self.proj, 'lettering.auto_place', **self.at(resized, 'PAGE_010'))
+        self.assertEqual(self.b(placed, short_b['id'])['width_pt'], 110.0, 'auto_place preserves manual width')
+
+    def test_caption_box_has_no_tail_and_preserves_speech_balloons(self):
+        """Issue #73: CAPTION renders a rectangular tail-free box, works without a speaker target, exports previews, and preserves NORMAL/JAGGED/WHISPER."""
+        s0 = self.show()
+        bid0, bid1 = s0['balloons'][0]['id'], s0['balloons'][1]['id']
+        # Preservation control: switch bid1 to JAGGED/WHISPER and verify it still renders with a tail
+        for sty in ('JAGGED', 'WHISPER', 'NORMAL'):
+            st_res = agent(self.proj, 'lettering.balloon_style', **self.at(), balloon=bid1, style=sty)
+            self.assertEqual(self.b(st_res, bid1)['balloon_style'], sty)
+        before_other_svg = None
+        from sandwich_lettering import engine as eng
+        eng.load(self.proj, P, 0)
+        w = ws.Workspace(self.proj); d = w.page_dir(P)
+        st_before = w._snapshot(d, json.loads((d / 'draft' / 'head.json').read_text(encoding='utf-8'))['hash'])
+        sc_before = eng.xp.scene(st_before)
+        before_other = next(i for i in sc_before['items'] if i['id'] == bid1)
+        self.assertIsNotNone(before_other['tail'])
+        # Switch bid0 to CAPTION
+        cap = agent(self.proj, 'lettering.balloon_style', **self.at(), balloon=bid0, style='CAPTION')
+        self.assertEqual(self.b(cap, bid0)['balloon_style'], 'CAPTION')
+        st_cap = w._snapshot(d, json.loads((d / 'draft' / 'head.json').read_text(encoding='utf-8'))['hash'])
+        sc_cap = eng.xp.scene(st_cap)
+        cap_item = next(i for i in sc_cap['items'] if i['id'] == bid0)
+        other_after = next(i for i in sc_cap['items'] if i['id'] == bid1)
+        self.assertIsNone(cap_item['tail'], 'caption box has no tail')
+        self.assertIsNone(cap_item['locality'], 'caption box has no tail locality')
+        self.assertEqual(len(cap_item['polygon']), 4, 'caption box is a 4-corner rectangle')
+        self.assertEqual(other_after['tail']['path'], before_other['tail']['path'], 'other speech balloons are preserved byte-identically')
+        # Caption box works even when its target_id is None / absent from regions
+        st_no_target = json.loads(json.dumps(st_cap))
+        next(b for b in st_no_target['balloons'] if b['id'] == bid0)['target_id'] = None
+        sc_no_target = eng.xp.scene(st_no_target)
+        self.assertIsNone(next(i for i in sc_no_target['items'] if i['id'] == bid0)['tail'])
+        # Preview export succeeds through untouched raster.cjs
+        exp = agent(self.proj, 'lettering.save_preview', **self.at())
+        self.assertTrue(exp['revision'] >= 1)
+        # Undo restores NORMAL speech balloon with tail
+        undone = agent(self.proj, 'lettering.undo', **self.at())
+        self.assertEqual(self.b(undone, bid0)['balloon_style'], 'NORMAL')
+
 
 if __name__ == '__main__': unittest.main()

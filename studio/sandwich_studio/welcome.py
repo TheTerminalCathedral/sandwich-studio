@@ -178,7 +178,10 @@ def serve(home, port=None, browser=True):
     try: httpd = ThreadingHTTPServer(('127.0.0.1', p), Handler)
     except OSError: launch.say(f'Sandwich Studio did not start: 127.0.0.1:{p} is in use (PORT_IN_USE).'); return None
     STATE.update(home=home, chosen=None, token=secrets.token_hex(24), port=p, httpd=httpd, sent=0)
-    launch.say(f'Sandwich Studio {VERSION}', 'No comic is open yet. Your browser shows two choices:', '  CREATE A NEW COMIC   or   CONTINUE AN EXISTING COMIC', '',
+    many = len(comics(home)) > 1
+    launch.say(f'Sandwich Studio {VERSION}',
+               'Several comics are in this folder. Choose one in your browser:' if many else 'No comic is open yet. Your browser shows two choices:',
+               '  OPEN ONE OF YOUR COMICS,  CREATE A NEW COMIC,  or  CONTINUE AN EXISTING COMIC' if many else '  CREATE A NEW COMIC   or   CONTINUE AN EXISTING COMIC', '',
                f'Address: http://127.0.0.1:{p}/', 'Keep this window open. To stop without choosing: close this window.', '')
     if browser: threading.Thread(target=launch.show, args=(p,), daemon=True).start()
     try: httpd.serve_forever()

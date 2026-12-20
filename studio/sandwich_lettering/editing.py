@@ -19,7 +19,7 @@ import copy, math
 
 COMPONENTS = ('position', 'width', 'tail_tip', 'tail_attachment', 'body_scale')
 STYLES = ('REGULAR', 'BOLD', 'ITALIC', 'BOLD_ITALIC')
-BALLOON_STYLES = ('NORMAL', 'JAGGED', 'WHISPER')
+BALLOON_STYLES = ('NORMAL', 'JAGGED', 'WHISPER', 'CAPTION')
 EXPRESSIVE_OPS = ('SET_TEXT_STYLE', 'SET_BALLOON_STYLE', 'SET_FONT_SIZE', 'SET_FONT_FAMILY')
 CHANGES = ('reset', 'font_family', 'font_size_micropt', 'text_style', 'balloon_style', 'lock')
 MAX_BATCH = 64
@@ -34,21 +34,39 @@ def balloon(s, bid):
     b = next((b for b in s['balloons'] if b['id'] == bid), None); need(b is not None, 'BALLOON_NOT_FOUND'); return b
 
 
-def creation_width(s, b):
-    pw = s['registration']['panels'][b['panel']]['dimensions_pt'][0]; return round(max(60.0, min(150.0, pw - 16)) * 1e6)
+def default_width_pt(text_width_pt, panel_width_pt, pad_pt):
+    """Default balloon width for text of laid-out width `text_width_pt` inside a panel of `panel_width_pt`."""
+    cap = max(60.0, min(150.0, panel_width_pt - 16))
+    if text_width_pt is None: return cap
+    return round(max(42.0, min(cap, text_width_pt * 1.15 + 2.8 * pad_pt + 8.0)), 2)
 
 
-def reset(s, b):
+def creation_width(s, b, x=None):
+    pw = s['registration']['panels'][b['panel']]['dimensions_pt'][0]
+    cap = max(60.0, min(150.0, pw - 16))
+    if x is None: return round(cap * 1e6)
+    size = x.resolve(s, b, 'font_size_micropt')[0] / 1e6
+    pad = x.E.PAD
+    lines = b['text'].splitlines() or [b['text']]
+    tw = max(x.E.shaped(ln, size)['width'] for ln in lines)
+    w = default_width_pt(tw, pw, pad)
+    while w < cap and x.fit_balloon(s, b, w)['minimum_padding_pt'] < pad:
+        w = min(cap, round(w + 4.0, 2))
+    return round(w * 1e6)
+
+
+def reset(s, b, x=None):
     """The balloon at its defaults, locks respected. Returns (what was reset, what a lock kept)."""
-    done, kept = [], []; x = b['expressive']
-    if x['balloon_style'] != 'NORMAL' or x['spans']: done.append('style')
-    x['balloon_style'] = 'NORMAL'; x['spans'] = []; b.pop('compact_envelope', None)
+    done, kept = [], []; ex = b['expressive']
+    if ex['balloon_style'] != 'NORMAL' or ex['spans']: done.append('style')
+    ex['balloon_style'] = 'NORMAL'; ex['spans'] = []; b.pop('compact_envelope', None)
     for prop in ('font_family', 'font_size_micropt'):
         if (s.get('expressive_overrides') or {}).get(prop, {}).pop('balloon:' + b['id'], None) is not None: done.append(prop)
     if b['locks'].get('width'): kept.append('width')
     else:
-        if b['width_micropt'] != creation_width(s, b) or b.get('compact_layout') or b.get('interactive_reflow'): done.append('width')
-        b['width_micropt'] = creation_width(s, b); b.pop('compact_layout', None); b.setdefault('provenance', {})['width'] = 'DEFAULT_PLACEMENT'
+        cw = creation_width(s, b, x)
+        if b['width_micropt'] != cw or b.get('compact_layout') or b.get('interactive_reflow'): done.append('width')
+        b['width_micropt'] = cw; b.pop('compact_layout', None); b.setdefault('provenance', {})['width'] = 'DEFAULT_PLACEMENT'
     if b.pop('interactive_reflow', None) is not None and 'width' not in done: done.append('line_breaks')  # line breaks are computed again, also under a width lock
     for comp, key, default in (('body_scale', 'body_scale_ppm', 1000000), ('tail_tip', 'tail_tip_micropt', None), ('tail_attachment', 'tail_attachment_segment', None)):
         if b['locks'].get(comp): kept.append(comp); continue
@@ -73,12 +91,13 @@ def batch(s, q, x):
     report = {}
     for bid in ids:
         b = balloon(s, bid); r = report[bid] = {}
-        if ch.get('reset'): r['reset'], r['kept_by_lock'] = reset(s, b)
+        if ch.get('reset'): r['reset'], r['kept_by_lock'] = reset(s, b, x)
         h = x.text_hash(b['text'])
         for op, key, extra in (('SET_FONT_FAMILY', 'font_family', lambda v: {'scope': 'balloon', 'value': v}), ('SET_FONT_SIZE', 'font_size_micropt', lambda v: {'scope': 'balloon', 'value': v}),
                                ('SET_TEXT_STYLE', 'text_style', lambda v: {'style': v, 'start': 0, 'end': len(b['text'])}), ('SET_BALLOON_STYLE', 'balloon_style', lambda v: {'style': v})):
             if key not in ch: continue
             if op == 'SET_BALLOON_STYLE' and ch[key] != 'JAGGED': b.pop('compact_envelope', None)
+            if op == 'SET_BALLOON_STYLE' and ch[key] == 'CAPTION': b.pop('compact_layout', None)
             x.mutate(s, {'operation': op, 'balloon_id': bid, 'dialogue_hash': h, **extra(ch[key])}, 'HUMAN_UI'); r[key] = ch[key]  # the engine's own checks; who asked is recorded by the caller
         for comp in ch.get('lock', []): b['locks'][comp] = True; r.setdefault('locked', []).append(comp)
     return {'operation': 'BATCH_EDIT', 'balloons': ids, 'changes': ch, 'per_balloon': report}

@@ -112,6 +112,29 @@ A repair is an image call too, and the most common one. What made repairs work:
 - **Never feed a rejected result back in,** and never widen the region after the call to make a result fit. A new
   attempt starts from the bound artwork again.
 
+## First usable preview and revision scope
+
+- **Show the first usable full-page preview first.** When an authorized new-page work order produces a usable full-page
+  image, submit and present that preview for the HUMAN to review before starting further creative image attempts, unless
+  the HUMAN explicitly authorized multiple drafts or passes up front. Permission for the first image is not permission
+  for unsolicited creative retries. Brief automatic retries for failed file generation or format validation remain
+  acceptable within an authorized order.
+- **Separate constraints, visual intent and creator-reserved criteria.** In the work order, identify explicit
+  constraints and cite their bound sources; keep them separate from the intended visual effect and from criteria
+  reserved for the HUMAN's judgment.
+- **Separate measured checks from visual review observations.** When presenting the first preview, clearly distinguish:
+  1. checks performed by Studio or measured directly (dimensions, file format, input hashes, region bounds);
+  2. observations from Codex's visual review of the image; and
+  3. anything that could not be verified.
+  For each relevant visual discrepancy, identify the panel, the bound source requirement, what is visible, and its
+  consequence. Never present a visual inference as a validation result.
+- **Recommend the smallest usable scope; the HUMAN chooses.** Recommend keeping the draft when its overall read holds,
+  `PANEL_REPAIR` for a localized issue (leaving unselected panels untouched), or `PAGE_REWORK` for structural changes.
+  The HUMAN chooses both acceptance and revision scope in the Studio review.
+- **Repair retry limits apply only inside an authorized repair scope.** The guidance below to try one or two attempts
+  per defect applies within an already authorized repair order; it does not authorize reworking a new page candidate
+  before the HUMAN has seen the full preview.
+
 ## Judging the result
 
 - **Checks first, eyes second.** What the record can say (size, region, inputs, which references were sent) is not
@@ -145,6 +168,29 @@ Style experiments, character designs, identity master candidates and concept art
 - **No art-first rule.** These images are not lettered, but draw no labels or prompt text into them unless the brief
   asks.
 - **Write `CREATIVE.md`:** what each image is, by its file name; how it was made; and what of the brief was not followed.
+
+## Google Antigravity (`image-generator` / Nano Banana)
+
+When Google Antigravity carries out an authorized image work order using its built-in `image-generator` subagent
+(powered by Nano Banana), observe these verified runtime traits:
+
+- **Reference ingestion:** Pass the exact local Windows paths of the bound reference images and neutral-grey sheets
+  from `WORK_ORDER.md` along with their `IMAGE 1, IMAGE 2, ...` legend lines. (Multi-image local path ingestion was
+  verified in live smoke testing; the exact maximum reference count enforced by the `image-generator` subagent wrapper
+  compared to Nano Banana's 14-image API limit has not yet been stress-tested.)
+- **Output location & format:** `image-generator` writes `.jpg` files into Antigravity's artifact directory rather than
+  directly into the comic folder. Copy or stitch the returned image into `cache/agent-results/<WID>/` before calling
+  `workorder.submit`.
+- **Fixed aspect-ratio presets vs US Comic pages:** `image-generator` snaps outputs to fixed aspect-ratio presets (for
+  example `2:3` at `832x1248`, which is +3.14% wider than the US Comic `477:738` page ratio):
+  - `PAGE_ARTWORK_FROM_DIRECTION`, `COMPOSITION_PROPOSAL`, and `CREATIVE_IMAGE` accept any valid upright dimensions
+    directly (lettering fits via `UNIFORM_CONTAIN_NO_STRETCH`).
+  - For `PANEL_REPAIR` and `PAGE_REWORK`, run `workorder.prepare_crop id=<WID>` to produce a model-friendly aspect-ratio
+    context crop (for `PANEL_REPAIR`) or neutral-grey padded canvas (for `PAGE_REWORK`), pass that prepared image to
+    `image-generator`, and run `workorder.stitch_crop id=<WID> generated="<path>"` to verify aspect ratio (refusing >1.5%
+    distortion), resample cleanly with Lanczos, and stitch/unpad back to exact bound page pixel dimensions before
+    `workorder.submit`. `PAGE_REWORK` also supports opt-in `size_fit=true` (1% aspect tolerance, recording original vs
+    fitted dimensions on acceptance) when the generator already matches within 1%.
 
 ## Limits
 

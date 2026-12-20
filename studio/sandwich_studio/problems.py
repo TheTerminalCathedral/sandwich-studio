@@ -27,10 +27,10 @@ GUIDE = {  # code: (existing work is safe, can be tried again, next step)
     'LINK_REFUSED': (True, True, 'Put an ordinary file or folder there. A lock file holds no work: with the Studio and its editors closed, the HUMAN can move it out of the project.'),
     'FOLDER_WHERE_A_FILE_BELONGS': (True, True, 'With the Studio closed, the HUMAN can move that folder out of the project, then try again.'),
     'PAGE_STATE_UNKNOWN': (True, False, 'Run status and look whether the page is listed before doing anything else.'),
-    'CONNECTION_REQUIRED': (True, False, 'Stop. Ask the HUMAN to press Connect Codex in the Studio of the comic they mean, and to paste the message.'),
-    'CONNECTION_INVALID': (True, False, 'Stop. Ask the HUMAN for the message from Connect Codex.'),
-    'CONNECTION_STALE': (True, False, 'Stop. Ask the HUMAN to press Connect Codex again.'),
-    'CONNECTION_VERSION_MISMATCH': (True, False, 'Stop. Ask the HUMAN which version they use, and to press Connect Codex there.'),
+    'CONNECTION_REQUIRED': (True, False, 'Stop. Ask the HUMAN to press Connect AI Assistant in the Studio of the comic they mean, and to paste the message.'),
+    'CONNECTION_INVALID': (True, False, 'Stop. Ask the HUMAN for the message from Connect AI Assistant.'),
+    'CONNECTION_STALE': (True, False, 'Stop. Ask the HUMAN to press Connect AI Assistant again.'),
+    'CONNECTION_VERSION_MISMATCH': (True, False, 'Stop. Ask the HUMAN which version they use, and to press Connect AI Assistant there.'),
     'WRONG_PROJECT': (True, False, 'Stop. Tell the HUMAN which comic this is. Do not look for another project.'),
     'STARTUP_FAILED': (None, True, 'Restart the computer and try again; then run doctor.')}
 

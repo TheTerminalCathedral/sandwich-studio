@@ -23,7 +23,7 @@ RECOVERY = {EDIT: 'lettering.undo returns to the previous revision; nothing is d
             RUN: 'the HUMAN can reject the work order', UPGRADE: 'upgrade rollback / restore (UPGRADE.md)'}
 MAX_INSTRUCTION = 500
 SLOW_READS = ('upgrade.preflight', 'upgrade.verify', 'doctor.run')
-PATHS = ('file', 'package', 'result', 'art_file', 'old', 'snapshot')  # arguments that name something outside the request itself
+PATHS = ('file', 'package', 'result', 'art_file', 'old', 'snapshot', 'generated')  # arguments that name something outside the request itself
 
 
 def proof(token, nonce, project_id): return hmac.new(token.encode(), f'{nonce}|{project_id}'.encode(), 'sha256').hexdigest()
@@ -55,7 +55,7 @@ def catalog():
     return {'version': VERSION, 'operations': out, 'human_decisions': 'An agent can only ask: decision.request. Kinds and bindings: decision.kinds.', 'errors': 'One code, then an explanation. A stale or refused operation is reported to the HUMAN, not retried with a wider scope.'}
 
 
-def choices(name, k): return ('NORMAL', 'JAGGED', 'WHISPER') if name == 'lettering.balloon_style' and k == 'style' else CHOICES.get(k)
+def choices(name, k): return ('NORMAL', 'JAGGED', 'WHISPER', 'CAPTION') if name == 'lettering.balloon_style' and k == 'style' else CHOICES.get(k)
 
 
 def coerce(name, given):
@@ -321,10 +321,28 @@ def _prep(c, page, state_hash, revision):
     v = c.A.prepare(page, state_hash, revision); return {'version_id': v['version_id'], **{k: review.advisory(v['checks'])[k] for k in ('blockers', 'warnings')}, 'image': f"reviews/{page}/versions/{v['version_id']}/REVIEW.png", 'next': 'decision.request kind=PAGE_SELECT; the HUMAN then sees before and after in the Studio and decides there'}
 
 
-@op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story. With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text', work_order='text')
-def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogue=None, panels=None, assign=None, work_order=None):
+@op('page.propose_dialogue_revision', EDIT, 'Prepare and validate a page-scoped dialogue revision proposal (add, replace, or remove entries) without modifying the draft or appointed script. Ask the HUMAN in the Inbox with decision.request kind=DIALOGUE_REVISION.', ['Pages: Edit dialogue'], page='text*', ops_json='text*', note='text')
+def _propose_dialogue_revision(c, page, ops_json, note=None):
+    from . import dialogue_revisions as dr_mod
+    try: ops = json.loads(ops_json)
+    except ValueError: raise ValueError('OPS_JSON_INVALID: pass a JSON array of add/replace/remove operations')
+    return dr_mod.propose(c.w, page, ops, actor='AGENT', note=note)
+
+
+@op('page.parse_script', READ, 'Parse an appointed SCENE_SCRIPT document deterministically into structured dialogue entries, marking each line CONFIDENT or NEEDS_REVIEW without guessing.', ['Pages: New page from scene script'], document='text*', version_id='text')
+def _parse_script(c, document, version_id=None):
     from . import authoring
-    with authoring.held(c.w.root): r = authoring.add_page(c.w.root, page, title, art=art_file, art_asset=art_asset, panels=panels, dialogue=dialogue, from_plan=from_plan, assign=assign, work_order=work_order)
+    return authoring.parse_scene_script(c.w.root, document, version_id=version_id)
+
+
+@op('page.add', IMPORT, 'New page from artwork and dialogue of the appointed story (or from an appointed SCENE_SCRIPT via script_document). With work_order (a PAGE_ARTWORK_FROM_DIRECTION work order for this new page that the HUMAN authorized and accepted) the page is made from its accepted working art, with the panels of its approved composition unless panels are given, and records both.', page='text*', title='text*', art_file='text', art_asset='text', from_plan='bool', dialogue='text', panels='text', assign='text', work_order='text', script_document='text', script_entries_json='text', script_sha256='text')
+def _add(c, page, title, art_file=None, art_asset=None, from_plan=False, dialogue=None, panels=None, assign=None, work_order=None, script_document=None, script_entries_json=None, script_sha256=None):
+    from . import authoring
+    entries = None
+    if script_entries_json is not None:
+        try: entries = json.loads(script_entries_json)
+        except ValueError: raise ValueError('SCRIPT_ENTRIES_JSON_INVALID')
+    with authoring.held(c.w.root): r = authoring.add_page(c.w.root, page, title, art=art_file, art_asset=art_asset, panels=panels, dialogue=dialogue, from_plan=from_plan, assign=assign, work_order=work_order, script_document=script_document, script_entries=entries, script_sha256=script_sha256)
     try: c.reload()
     except (OSError, ValueError): r['note'] = "The change is saved, but the project could not be read again at this moment. Run status."
     return r
@@ -651,6 +669,18 @@ def _ptl(c, page):
     return creator.timeline(c.w, page)
 
 
+@op('page.combined_review', READ, 'Read-only combined view of a page revision, affected source document diffs, and Inbox decision dependencies. Approves nothing.', ['Pages: Combined Revision & Source Review'], page='text*')
+def _pcombined(c, page):
+    from . import creator
+    return creator.combined_review(c.w, c.A, page)
+
+
+@op('document.propose_from_page', IMPORT, 'Create a candidate SCENE_SCRIPT document version from the exact wording on a page (CURRENT or SELECTED) with provenance. Never auto-appoints.', ['Pages: Propose script update from page wording'], page='text*', document='text*', label='text', source_version='text')
+def _dpropose_page(c, page, document, label=None, source_version='CURRENT'):
+    from . import creator
+    return creator.propose_script_from_page(c.w, c.A, page, document, label=label, source_version=source_version or 'CURRENT', actor='AGENT')
+
+
 @op('book.reader', READ, 'The pages in book order, each with the picture that says most: SELECTED, else the latest saved preview, else the artwork.', ['Reader'])
 def _brd(c):
     from . import creator
@@ -745,7 +775,7 @@ def span(a):
 
 
 edit('lettering.text_style', 'SET_TEXT_STYLE', 'REGULAR, BOLD, ITALIC or BOLD_ITALIC for a balloon or for part of it (the exact words, or start/end characters).', ['Bold', 'Italic', 'Regular'], lambda a: span(a), **B, style='text*', words='text', start='int', end='int')
-edit('lettering.balloon_style', 'SET_BALLOON_STYLE', 'NORMAL, JAGGED or WHISPER.', [], lambda a: bal(a, style=a['style']), **B, style='text*')
+edit('lettering.balloon_style', 'SET_BALLOON_STYLE', 'NORMAL, JAGGED, WHISPER or CAPTION.', [], lambda a: bal(a, style=a['style']), **B, style='text*')
 edit('lettering.font_size', 'SET_FONT_SIZE', 'Text size of one balloon in points (6-24); without it: the page default.', [], lambda a: bal(a, scope='balloon', value=micro(a['size_pt']) if 'size_pt' in a else None), **B, size_pt='num')
 edit('lettering.font_family', 'SET_FONT_FAMILY', 'Font family id (lettering.show: faces) of one balloon; without it: the default.', [], lambda a: bal(a, scope='balloon', value=a.get('family')), **B, family='text')
 
@@ -871,10 +901,22 @@ def _wr(c, id, path):
     f = orders(c).result_file(id, path); return {'path': c.rel(f), 'text': None if f.suffix.lower() in ('.png', '.jpg', '.jpeg') else f.read_text(encoding='utf-8')[:65536]}
 
 
-@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page. An image work order takes the cast whose reference images Codex gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text', panels='text', border_style='text', intensity='int', size_fit='bool', purpose='text', subject='text', from_images='text')
-def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None):
+@op('workorder.prepare', RUN, 'Prepare a work order (then decision.request kind=WORK_ORDER_AUTHORIZE); PAGE_ARTWORK_FROM_DIRECTION and COMPOSITION_PROPOSAL take book_page instead of page (and optional replace_page=<PAGE_ID> to prepare an unnumbered alternate draft <PAGE_ID>_ALT_<n> without moving book numbers). An image work order takes the cast whose reference images the assistant gets (CHARACTER or CHARACTER/LOOK label, comma-separated) and the reference limit of the image tool; PANEL_REPAIR takes a region (x,y,w,h or a panel id): only that region is taken from the result, and it may name a repair source (an earlier artwork of the page, or an ART file of a run attempt of the page) to repair the region from. PANEL_BORDER takes panels (P1,P3; empty: all), a border_style and its intensity, and size_fit (docs/PANEL-BORDERS.md). CREATIVE_IMAGE (no page: style experiments, character designs, concept art; the note is the brief) takes a purpose, a subject (a library id) and from_images (earlier project images to work from), besides the cast (docs/CREATIVE-DEVELOPMENT.md). Pass predecessor=<WO id> to link a replacement to its predecessor. See docs/IMAGE-METHOD.md.', ['Prepare work order'], operation='text*', page='text', note='text', language='text', book_page='int', cast='text', reference_limit='int', region='text', repair_source='text', panels='text', border_style='text', intensity='int', size_fit='bool', purpose='text', subject='text', from_images='text', predecessor='text', replace_page='text')
+def _wp(c, operation, page=None, note=None, language=None, book_page=None, cast=None, reference_limit=None, region=None, repair_source=None, panels=None, border_style=None, intensity=None, size_fit=None, purpose=None, subject=None, from_images=None, predecessor=None, replace_page=None):
     need(sum(x['state'] in ('PREPARED', 'REVIEWED') for x in orders(c).list()['work_orders']) < 20, 'TOO_MANY_OPEN_WORK_ORDERS: the HUMAN must authorize or reject some first')
-    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source, panels=panels, border_style=border_style, intensity=intensity, size_fit=size_fit, purpose=purpose, subject=subject, from_images=from_images)
+    return orders(c).prepare(operation, page, note, actor='AGENT_ACTION', language=language, book_page=book_page, cast=cast, reference_limit=reference_limit, region=region, repair_source=repair_source, panels=panels, border_style=border_style, intensity=intensity, size_fit=size_fit, purpose=purpose, subject=subject, from_images=from_images, predecessor=predecessor, replace_page=replace_page)
+
+
+@op('workorder.draft_revision_notes', EDIT, 'Draft revision notes (what to preserve and what to change) for a VALIDATED work order result (issue #83). Never decides or changes work order state.', ['Inbox: draft revision notes'], id='text*', preserve='text', change='text')
+def _wdrn(c, id, preserve=None, change=None): return orders(c).draft_revision_notes(id, preserve=preserve, change=change, actor='AGENT_ACTION')
+
+
+@op('workorder.prepare_crop', EDIT, 'Prepare a model-friendly aspect-ratio crop (PANEL_REPAIR) or neutral-grey padded canvas (PAGE_REWORK) under cache/agent-crops/<id>/ so fixed-aspect image generators never distort artwork.', ['Work orders: crop/pad helper'], id='text*', aspect='text')
+def _wpcrop(c, id, aspect=None): return orders(c).prepare_crop(id, aspect=aspect)
+
+
+@op('workorder.stitch_crop', EDIT, 'Verify aspect ratio of a generated crop/padded image, resample with Lanczos, and stitch/unpad back to exact bound page pixel dimensions in cache/agent-results/<id>/.', ['Work orders: crop/pad helper'], id='text*', generated='text*', output='text')
+def _wscrop(c, id, generated, output=None): return orders(c).stitch_crop(id, generated, output=output)
 
 
 @op('workorder.start', RUN, 'Start a HUMAN-authorized work order.', id='text*')
@@ -937,6 +979,22 @@ def _pins(c, at, reason, numbered_documents=None, note=None): return _numbering_
 def _pren(c, numbers, reason, numbered_documents=None, note=None): return _numbering_request(c, note, numbers_text=numbers, reason=reason, numbered_documents=_docs_list(numbered_documents))
 
 
+@op('page.alternates', READ, 'Side-by-side comparison data for a page and any unnumbered alternate drafts (<PAGE_ID>_ALT_<n>). Writes nothing.', ['Pages: Compare alternates'], page='text*')
+def _palts(c, page):
+    from . import numbering
+    return numbering.alternates(c.w, c.A, page)
+
+
+@op('pages.propose_alternate_swap', REQUEST, 'Propose promoting an unnumbered alternate page into the exact book number of current_page, retiring current_page to unnumbered history while preserving all later book numbers, approvals, and history. Files decision PAGE_NUMBERING; only the HUMAN confirms it.', ['Confirm numbering'], current_page='text*', alternate_page='text*', reason='text*', note='text')
+def _palt_swap(c, current_page, alternate_page, reason, note=None):
+    from . import numbering
+    r = numbering.propose_alternate_swap(c.w, current_page, alternate_page, reason=reason, actor='AGENT')
+    s = dec(c).create('PAGE_NUMBERING', {'proposal': r['proposal_sha256']}, 'AGENT', note); q = s['request']
+    return {'proposal': r['proposal_sha256'], 'changes': r['changes'], 'decision': q['id'], 'state': s['state'],
+            'link': c.studio.url() + '#decision=' + q['id'] if c.studio else None,
+            'tell_the_human': 'Open the link (or the Studio) to compare the alternate side-by-side and confirm in the Inbox. Only you can swap the book slot; all earlier drafts and approvals stay in history.'}
+
+
 # ---- HUMAN decisions: an agent asks -----------------------------------------------------------------------------------------------------
 def dec(c):
     from . import decisions
@@ -944,13 +1002,13 @@ def dec(c):
 
 
 @op('decision.kinds', READ, 'What can be asked, and the arguments each kind needs.')
-def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id'], 'PAGE_NUMBERING': ['proposal'], 'REFERENCE_RULING': ['entity', 'sha256', 'role', 'ruling (APPROVE, SELECT, REJECT, STYLE_COMPATIBLE, STYLE_INCOMPATIBLE)', 'reason']}
+def _dk(c): return {'PAGE_SELECT': ['page', 'version_id'], 'PAGE_WITHDRAW': ['page'], 'PAGE_FINAL': ['page'], 'STORY_APPOINT': ['proposal_id'], 'WORK_ORDER_AUTHORIZE': ['id'], 'WORK_ORDER_ACCEPT': ['id'], 'WORK_ORDER_REJECT': ['id'], 'LETTERING_UNLOCK': ['page', 'balloon_id', 'component'], 'DOCUMENT_APPOINT': ['document', 'version_id'], 'PAGE_NUMBERING': ['proposal'], 'REFERENCE_RULING': ['entity', 'sha256', 'role', 'ruling (APPROVE, SELECT, REJECT, STYLE_COMPATIBLE, STYLE_INCOMPATIBLE)', 'reason'], 'DIALOGUE_REVISION': ['page', 'proposal_id']}
 
 
 @op('decision.request', REQUEST, 'Ask the HUMAN to decide exactly one thing. Give the HUMAN the link it returns and stop.',
-    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version', 'Confirm numbering', 'Rule on a reference'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', proposal='text', entity='text', sha256='text', role='text', ruling='text', reason='text', note='text')
-def _dr(c, kind, note=None, **args):
-    s = dec(c).create(kind, args, 'AGENT', note); r = s['request']
+    ['Approve → SELECTED', 'Withdraw', 'Record FINAL', 'Appoint proposal', 'Mark reviewed + Authorize', 'Accept as candidate', 'Reject', 'unlock a component', 'Appoint version', 'Confirm numbering', 'Rule on a reference'], kind='text*', page='text', version_id='text', proposal_id='text', id='text', balloon_id='text', component='text', document='text', proposal='text', entity='text', sha256='text', role='text', ruling='text', reason='text', note='text', depends_on='text')
+def _dr(c, kind, note=None, depends_on=None, **args):
+    s = dec(c).create(kind, args, 'AGENT', note, depends_on=depends_on); r = s['request']
     return {'id': r['id'], 'state': s['state'], 'question': r['question'], 'about': r['facts'], 'link': c.studio.url() + '#decision=' + r['id'] if c.studio else None,
             'tell_the_human': ('Open the link' if c.studio else 'Open the Studio (studio.open tells how)') + (' to see the page before and after' if kind == 'PAGE_SELECT' else ' and answer it in the Inbox') + '. Only you can decide; I cannot answer it for you.'}
 
@@ -961,6 +1019,10 @@ def _dl(c): return [{'id': d['request']['id'], 'kind': d['request']['kind'], 'st
 
 @op('decision.show', READ, 'One decision request and its answer.', ['Decisions: a request'], id='text*')
 def _ds(c, id): return dec(c).show(id)
+
+
+@op('decision.retract', REQUEST, 'Retract an unanswered agent-filed Inbox request (optionally linked to its replacement). Never decides, rejects, or launches anything.', ['Inbox: retract'], id='text*', reason='text', superseded_by='text')
+def _dw(c, id, reason=None, superseded_by=None): return dec(c).withdraw(id, 'AGENT', reason=reason, superseded_by=superseded_by)
 
 
 @op('decision.news', READ, 'What the HUMAN decided since you last looked (issue #67): answers and batches recorded after the token you pass, oldest first. Pass back "next" the next time; without since: everything. Each answer is checked again with decision.show before you act on it.', ['Inbox: answers'], since='text')
@@ -1041,6 +1103,31 @@ def studio_channel(root):
     except (OSError, http.client.HTTPException, ValueError, KeyError, AttributeError): return None
 
 
+def wait_news(root, code, since='0', timeout=300):
+    """Opt-in local long-poll for HUMAN decision commits (issue #67). Strictly read-only:
+    returns a zero-authority invalidation hint and never alters project state."""
+    from . import connection
+    root = Path(root).resolve(); check_active(root); connection.check(root, code)
+    since_s = str(since if since is not None else '0')
+    need(bool(re.fullmatch(r'\d{1,12}(\.\d{1,6})?', since_s)), 'SINCE_INVALID')
+    timeout_s = max(1, min(600, int(timeout)))
+    ch = studio_channel(root)
+    if not ch:
+        return {'woke': False, 'reason': 'STUDIO_NOT_RUNNING', 'enabled': False, 'note': 'Studio is not open on this comic. Use decision.news when the HUMAN returns.'}
+    c = http.client.HTTPConnection('127.0.0.1', ch[0], timeout=timeout_s + 15)
+    try:
+        q = f'/agent/wait-news?since={since_s}&timeout={timeout_s}'
+        c.request('GET', q, headers={'Host': f'127.0.0.1:{ch[0]}', 'X-Agent': ch[1], 'X-Connection': str(code or '')})
+        r = c.getresponse(); out = json.loads(r.read())
+    except (OSError, http.client.HTTPException, ValueError):
+        return {'woke': False, 'reason': 'STUDIO_CLOSED', 'enabled': False, 'note': 'Studio closed while waiting.'}
+    finally:
+        c.close()
+    if r.status != 200:
+        raise ValueError(out.get('error') or 'WAIT_NEWS_FAILED')
+    return out
+
+
 def call(root, name, given, project_id, code=None):
     """One request from the agent command: through the open Studio if there is one, otherwise here. The connection is checked
     before anything else: a wrong project is not opened, recovered, locked or written."""
@@ -1087,11 +1174,11 @@ def not_active(home, name, version, human=False):
     HUMAN reconnects in the active version; the conversation itself continues."""
     script = Path(home) / name / 'scripts' / 'studio.ps1'
     if human: return (f'NOT_THE_ACTIVE_VERSION: this is Sandwich Studio {VERSION} ({ws.PRODUCT_ROOT.name}); this home now uses {name}. Nothing was opened or changed. '
-                      f'Start the Studio with "{Path(home) / name / "Start-Sandwich-Studio.cmd"}". An AI conversation from before connects again there with "Connect Codex".')
+                      f'Start the Studio with "{Path(home) / name / "Start-Sandwich-Studio.cmd"}". An AI conversation from before connects again there with "Connect AI Assistant".')
     return (f'NOT_THE_ACTIVE_VERSION: this program folder is {ws.PRODUCT_ROOT.name} (Sandwich Studio {VERSION}); the HUMAN switched this home to '
             f'{name}' + (f' (Sandwich Studio {str(version)[:40]})' if version else '') + '. Nothing was opened or changed. From now on use '
             f'"{script}" for this comic, and read AGENTS.md and AGENT-ACTIONS.md there: operations may have changed. Your connection was made with '
-            f'{VERSION} and is not valid there: ask the HUMAN to open this comic in that version, press "Connect Codex" and paste the message into '
+            f'{VERSION} and is not valid there: ask the HUMAN to open this comic in that version, press "Connect AI Assistant" and paste the message into '
             'this conversation. You can continue here; nothing of the comic is lost, and nothing needs installing again.')
 
 

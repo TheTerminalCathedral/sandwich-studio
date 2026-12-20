@@ -158,7 +158,7 @@ def tail(shape, origin, target, override=None, attachment=None, avoid=None):
 # reported as UNSUPPORTED_STATE_FEATURE (HARD_INVALID), so a state feature this core does not know is never dropped silently.
 STATE_FIELDS_USED = {'schema', 'balloons', 'regions', 'registration', 'registration_hash', 'style', 'font', 'font_pt', 'padding_pt',
                      'expressive_overrides', 'bubble_connections', 'bubble_layer_order', 'panel_border_layer', 'panel_image_scales',
-                     'panel_dialogue_extension', 'art_rebind_authority'}
+                     'panel_dialogue_extension', 'panel_dialogue_revision', 'art_rebind_authority'}
 STATE_FIELDS_CARRIED = {'art_human_approved', 'automatic_shrink', 'balloon', 'candidate_id', 'candidate_source', 'dialogue_successor',
                         'lettering_accepted', 'lettering_review_decisions', 'local_panel_acceptances', 'maximum_regions', 'page',
                         'preferred_regions', 'semantic_approval', 'silent_page', 'status', 'tail', 'tail_corridors'}
@@ -174,34 +174,46 @@ def scene(state, fast=False):
     for b in state['balloons']:
         p = b['panel']; pr = reg['panels'][p]; pw, ph = pr['dimensions_pt']; origin = [v / 1e6 for v in b['origin_micropt']]; width = b['width_micropt'] / 1e6; f = xp.fit_balloon(state, b, round(width, 5))
         bodypoly = [[v[0] + origin[0], v[1] + origin[1]] for v in f['polygon']]; bb = [*origin, f['width'], f['height']]
-        target = next(x for x in state['regions'] if x['id'] == b['target_id']); avoid = [r['bbox_pt'] for r in state['regions'] if r['panel'] == p and r['kind'] == 'CRITICAL_PROTECTED_FEATURE']
-        if OPTIONS.get('tail_avoids_other_balloons'):  # option: tail candidate routing also avoids the other bodies of the panel
-            for other in state['balloons']:
-                if other['panel'] == p and other['id'] != b['id']:
-                    of = xp.fit_balloon(state, other, other['width_micropt'] / 1e6); avoid.append([other['origin_micropt'][0] / 1e6, other['origin_micropt'][1] / 1e6, of['width'], of['height']])
-        t = tail(f, origin, target['bbox_pt'], [v / 1e6 for v in b['tail_tip_micropt']] if b.get('tail_tip_micropt') else None, attachment=b.get('tail_attachment_segment'), avoid=avoid)
+        is_caption = (b.get('expressive') or {}).get('balloon_style') == 'CAPTION'
+        if is_caption:
+            target = None; t = None
+        else:
+            target = next(x for x in state['regions'] if x['id'] == b['target_id']); avoid = [r['bbox_pt'] for r in state['regions'] if r['panel'] == p and r['kind'] == 'CRITICAL_PROTECTED_FEATURE']
+            if OPTIONS.get('tail_avoids_other_balloons'):  # option: tail candidate routing also avoids the other bodies of the panel
+                for other in state['balloons']:
+                    if other['panel'] == p and other['id'] != b['id']:
+                        of = xp.fit_balloon(state, other, other['width_micropt'] / 1e6); avoid.append([other['origin_micropt'][0] / 1e6, other['origin_micropt'][1] / 1e6, of['width'], of['height']])
+            t = tail(f, origin, target['bbox_pt'], [v / 1e6 for v in b['tail_tip_micropt']] if b.get('tail_tip_micropt') else None, attachment=b.get('tail_attachment_segment'), avoid=avoid)
         local = []
         def finding(code, level, detail, witness=None):
             q = {'code': code, 'level': level, 'objects': [b['id']], 'panel': p, 'detail': detail, 'witness_pt': witness}; local.append(q); findings.append(q)
-        if not t['external_tip']: finding('TAIL_TIP_INSIDE_OWN_BODY', 'HARD_INVALID', 'Tail endpoint must be external to its own balloon; no text-cutting tail workaround')
+        if t is not None and not t['external_tip']: finding('TAIL_TIP_INSIDE_OWN_BODY', 'HARD_INVALID', 'Tail endpoint must be external to its own balloon; no text-cutting tail workaround')
         if bb[0] < 1 or bb[1] < 1 or bb[0] + bb[2] > pw - 1 or bb[1] + bb[3] > ph - 1: finding('PANEL_BOUNDARY_VIOLATION', 'HARD_INVALID', 'Body exceeds panel inset', bb)
         for r in state['regions']:
             if r['panel'] != p or r['kind'] == 'SPEAKER_TARGET': continue
             hit = ([max(bb[0], r['bbox_pt'][0]), max(bb[1], r['bbox_pt'][1]), 0, 0] if overlap(bb, r['bbox_pt']) else None) if fast else mask_hit(bodypoly, r['bbox_pt'])
             if hit: finding('PROTECTED_CONTENT_COLLISION' if r['kind'] == 'CRITICAL_PROTECTED_FEATURE' else 'CONTEXTUAL_CLEARANCE', 'HARD_INVALID' if r['kind'] == 'CRITICAL_PROTECTED_FEATURE' else 'WARNING', {'region': r['id'], 'authority': r['authority']}, hit)
-            if not fast and r['kind'] == 'CRITICAL_PROTECTED_FEATURE':
+            if t is not None and not fast and r['kind'] == 'CRITICAL_PROTECTED_FEATURE':
                 thit = mask_hit(t['polygon'], r['bbox_pt'])
                 if thit: finding('TAIL_PROTECTED_CONTENT_COLLISION', 'HARD_INVALID', {'region': r['id'], 'authority': r['authority']}, thit)
         if f['minimum_padding_pt'] < PAD - .02: finding('TEXT_OVERFLOW', 'HARD_INVALID', 'Insufficient appointed padding')
-        if any(x < 0 or y < 0 or x > pw or y > ph for x, y in t['route']): finding('TAIL_PANEL_BOUNDARY_VIOLATION', 'HARD_INVALID', 'Tail leaves registered panel')
-        own_distance = math.dist(t['tip'], t['anchor'])
-        for r in state['regions']:
-            if r['panel'] == p and r['kind'] == 'SPEAKER_TARGET' and r['id'] != b['target_id']:
-                other = [r['bbox_pt'][0] + r['bbox_pt'][2] / 2, r['bbox_pt'][1] + r['bbox_pt'][3] / 2]
-                if math.dist(t['tip'], other) < own_distance: finding('AMBIGUOUS_SPEAKER_OWNERSHIP', 'HARD_INVALID', {'unrelated_target': r['id']})
-        if t['length_pt'] > PROFILE['research_tail_search_envelope_pt']: finding('TAIL_LOCALITY_POLICY_UNRESOLVED', 'WARNING', {'length_pt': t['length_pt'], 'appointed_production_threshold': None, 'classification': 'RESEARCH_METRIC_NOT_PRODUCTION_HARD_LIMIT'})
-        ox, oy = pr['origin_bleed_pt']; svg.append(f'<g data-balloon="{b["id"]}" transform="translate({ox} {oy})"><path d="{t["path"]}" fill="white" stroke="black" stroke-width=".55"/><g transform="translate({origin[0]} {origin[1]})">{f["glyph_svg"]}</g></g>')
-        head = target['bbox_pt']; locality = {'TAIL_LENGTH_OVER_BALLOON_WIDTH': t['length_pt'] / f['width'], 'TAIL_LENGTH_OVER_HEAD_WIDTH': t['length_pt'] / head[2], 'TAIL_CURVE_LENGTH_OVER_PANEL_WIDTH': t['length_pt'] / pw, 'BALLOON_EDGE_TO_TARGET_OVER_PANEL_WIDTH': min(math.dist(v, t['anchor']) for v in bodypoly) / pw}
+        if t is not None:
+            if any(x < 0 or y < 0 or x > pw or y > ph for x, y in t['route']): finding('TAIL_PANEL_BOUNDARY_VIOLATION', 'HARD_INVALID', 'Tail leaves registered panel')
+            own_distance = math.dist(t['tip'], t['anchor'])
+            for r in state['regions']:
+                if r['panel'] == p and r['kind'] == 'SPEAKER_TARGET' and r['id'] != b['target_id']:
+                    other = [r['bbox_pt'][0] + r['bbox_pt'][2] / 2, r['bbox_pt'][1] + r['bbox_pt'][3] / 2]
+                    if math.dist(t['tip'], other) < own_distance: finding('AMBIGUOUS_SPEAKER_OWNERSHIP', 'HARD_INVALID', {'unrelated_target': r['id']})
+            if t['length_pt'] > PROFILE['research_tail_search_envelope_pt']: finding('TAIL_LOCALITY_POLICY_UNRESOLVED', 'WARNING', {'length_pt': t['length_pt'], 'appointed_production_threshold': None, 'classification': 'RESEARCH_METRIC_NOT_PRODUCTION_HARD_LIMIT'})
+        ox, oy = pr['origin_bleed_pt']
+        if t is None:
+            x0, y0, bw, bh = origin[0], origin[1], f['width'], f['height']
+            box_d = f'M {x0:.4f} {y0:.4f} L {x0 + bw:.4f} {y0:.4f} L {x0 + bw:.4f} {y0 + bh:.4f} L {x0:.4f} {y0 + bh:.4f} Z'
+            svg.append(f'<g data-balloon="{b["id"]}" transform="translate({ox} {oy})"><path d="{box_d}" fill="white" stroke="black" stroke-width=".55"/><g transform="translate({origin[0]} {origin[1]})">{f["glyph_svg"]}</g></g>')
+            locality = None
+        else:
+            svg.append(f'<g data-balloon="{b["id"]}" transform="translate({ox} {oy})"><path d="{t["path"]}" fill="white" stroke="black" stroke-width=".55"/><g transform="translate({origin[0]} {origin[1]})">{f["glyph_svg"]}</g></g>')
+            head = target['bbox_pt']; locality = {'TAIL_LENGTH_OVER_BALLOON_WIDTH': t['length_pt'] / f['width'], 'TAIL_LENGTH_OVER_HEAD_WIDTH': t['length_pt'] / head[2], 'TAIL_CURVE_LENGTH_OVER_PANEL_WIDTH': t['length_pt'] / pw, 'BALLOON_EDGE_TO_TARGET_OVER_PANEL_WIDTH': min(math.dist(v, t['anchor']) for v in bodypoly) / pw}
         items.append({'id': b['id'], 'panel': p, 'bbox_pt': bb, 'lines': f['lines'], 'font_pt': f['font_pt'], 'padding_pt': PAD, 'minimum_padding_pt': f['minimum_padding_pt'], 'polygon': bodypoly, 'body_segments': f['segments'], 'tail': t, 'locality': locality, 'findings': local, 'glyph_layout': f['line_layout'], 'shape': {'width': f['width'], 'height': f['height']}})
     for i, a in enumerate(items):
         for z in items[i + 1:]:
@@ -209,7 +221,7 @@ def scene(state, fast=False):
             if overlap(a['bbox_pt'], z['bbox_pt']): findings.append({'code': 'BALLOON_COLLISION', 'level': 'HARD_INVALID', 'panel': a['panel'], 'objects': [a['id'], z['id']], 'detail': 'Conservative body-envelope overlap; exact body witness available on inspection.'})
             if a['bbox_pt'][1] > z['bbox_pt'][1] + max(3, min(a['bbox_pt'][3], z['bbox_pt'][3]) * .35) or abs(a['bbox_pt'][1] - z['bbox_pt'][1]) < 3 and a['bbox_pt'][0] > z['bbox_pt'][0]:
                 findings.append({'code': 'READING_ORDER_RISK', 'level': 'WARNING', 'panel': a['panel'], 'objects': [a['id'], z['id']], 'detail': 'Top/left geometric heuristic, not a universal perceptual ordering proof.'})
-            if not fast and (mask_hit(a['tail']['polygon'], z['bbox_pt']) or mask_hit(z['tail']['polygon'], a['bbox_pt'])): findings.append({'code': 'TAIL_BALLOON_COLLISION', 'level': 'HARD_INVALID', 'panel': a['panel'], 'objects': [a['id'], z['id']], 'detail': 'Tail paint enters another body envelope.'})
+            if not fast and ((a['tail'] is not None and mask_hit(a['tail']['polygon'], z['bbox_pt'])) or (z['tail'] is not None and mask_hit(z['tail']['polygon'], a['bbox_pt']))): findings.append({'code': 'TAIL_BALLOON_COLLISION', 'level': 'HARD_INVALID', 'panel': a['panel'], 'objects': [a['id'], z['id']], 'detail': 'Tail paint enters another body envelope.'})
     unsupported = unsupported_features(state)
     if unsupported:  # Phase 2A: never present a non-faithful render silently.
         findings.append({'code': 'UNSUPPORTED_STATE_FEATURE', 'level': 'HARD_INVALID', 'objects': [], 'panel': None,

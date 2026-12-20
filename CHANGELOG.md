@@ -1,8 +1,96 @@
 # Changelog and status
 
-Sandwich Studio **`0.8.0-beta.1`** is published as a public GitHub pre-release; `0.7.0-beta.1`, `0.6.0-beta.3`, `0.6.0-beta.2`, `0.6.0-beta.1`,
-`0.5.0-beta.3`, `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta
-candidates/pre-releases kept for historical provenance.
+Sandwich Studio **`0.9.0-beta.1`** is currently an unfrozen release candidate (not yet published). **`0.8.0-beta.1`** is the
+latest published public GitHub pre-release; `0.7.0-beta.1`, `0.6.0-beta.3`, `0.6.0-beta.2`, `0.6.0-beta.1`, `0.5.0-beta.3`,
+`0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta candidates/pre-releases
+kept for historical provenance.
+
+## 0.9.0-beta.1 — Assistant-Agnostic Studio, Google Antigravity Compatibility & Production Workflows (release candidate)
+
+Assistant-agnostic workflows with first-class Google Antigravity support (alongside existing OpenAI Codex compatibility),
+opt-in local decision wakeup, tail-free caption boxes, page-scoped dialogue editing, combined revision/source review,
+and production bug fixes from practical beta use. Existing 0.5.0-beta.1–0.8.0-beta.1 comics remain readable.
+
+**Evidence & validation status (kept strictly separate):**
+- **SIMULATED qualification:** Automated repository checks (`tools/verify_repository.py`, `tools/tests`), the official
+  `qualification/qualify.py` suite against the installed candidate ZIP, and 0.8.0-beta.1 -> 0.9.0-beta.1 upgrade/rollback
+  checks run with simulated people, simulated assistants, and synthetic comics only.
+- **Bounded `LIVE_SMOKE_TEST`:** During development, two live calls to Google Antigravity's built-in `image-generator`
+  subagent were executed strictly against a disposable `init --demo` synthetic comic outside the repository (measuring
+  Windows path ingestion, 2:3 vs US Comic aspect behavior, and an end-to-end `PANEL_REPAIR` crop/stitch/validate + live
+  `wait-news` wakeup + safe shutdown flow). No real comic was touched.
+- **Not yet verified in real creator use:** A fresh cold Google Antigravity session opened from a real Studio home folder,
+  `image-generator` behavior with more than two simultaneous reference images, real multi-page comic production, and
+  print production output from exported PDFs.
+
+**Upgrade note for existing 0.8.0-beta.1 comics (font face-qualification receipts):**
+Because tail-free caption boxes (#73) and page-scoped dialogue revisions (#78) updated the lettering core
+(`expressive.py` and `engine.py`), existing 0.8.0-beta.1 comics that carry a `BOLD_FACE_QUALIFICATION.json` receipt
+trigger a warning in `upgrade preflight` and fail closed on open until you renew the receipt once using
+`qualify_faces --replace` (see `studio/UPGRADE.md` §4). No lettering, saved revisions, or approvals are changed, and
+rollback to 0.8.0-beta.1 stays intact.
+
+- **Assistant-agnostic Studio & Google Antigravity compatibility.**
+  - User-facing UI labels, onboarding prompts, `AGENTS.md`, `HUMAN-SANDWICH.md`, and `doctor` diagnostics are now
+    assistant-agnostic (checking both `codex` and `agy` non-blockingly) while keeping all existing OpenAI Codex routes
+    (`/human/connect`, `/human/new-ai-chats`, `/api/work-order/codex-task`), CLI flags, `SC-...` connection codes, and
+    `INSTALL-CODEX.md` backward-compatible.
+  - Added `studio/INSTALL-ANTIGRAVITY.md` (covering Studio's four-place layout and Antigravity's workspace boundary) and
+    a portable Agent Skill at `studio/.agents/skills/sandwich-studio/SKILL.md`.
+- **Fixed-aspect image generator helpers (Antigravity / Nano Banana).**
+  - Added deterministic Pillow helpers `workorder.prepare_crop` and `workorder.stitch_crop` (with confined `generated`
+    path checks) for `PANEL_REPAIR` context crops and `PAGE_REWORK` neutral-grey pad/unpad canvases, plus explicit opt-in
+    `PAGE_REWORK` `size_fit` (1% aspect tolerance, Lanczos resampling, recorded in acceptance history). Existing exact-pixel
+    validation for OpenAI Codex workflows is unchanged.
+- **Opt-in local decision wakeup (issue #67).**
+  - Added a per-project opt-in toggle in *AI workspace → Connect AI Assistant* (*Wake connected assistant after decisions*,
+    default **OFF**, stored in `cache/DECISION_WAKE.json` outside comic authority and backups).
+  - Added local `127.0.0.1` long-poll `GET /agent/wait-news` and `studio.ps1 wait-news --since <next> --timeout <sec>`,
+    returning a zero-authority invalidation hint (no comic text or decision notes leaked) and releasing immediately on
+    decision commit, toggle OFF, or Studio shutdown without blocking `upgrade close-studios` (#76).
+- **Tail-free caption and narration boxes (issue #73).**
+  - Added `CAPTION` balloon style (rectangular tail-free box) in the lettering engine, editor UI, and agent actions while
+    preserving `NORMAL`, `JAGGED`, and `WHISPER` rendering unchanged.
+- **Dialogue-free pages and covers (issue #88).**
+  - Creating a page with an empty dialogue list (from an appointed plan, an appointed scene script, or the *New page*
+    form) now creates a normal 0-balloon draft using the accepted artwork and its panel geometry — with no extra opt-in
+    flag, no placeholder dialogue, and no automatic approval — while preserving all existing dialogue-ID validation when
+    dialogue is supplied. Covers and wordless pages participate in preview, review, lettering/edit (including later adding
+    dialogue via #78), book numbering, and export.
+- **Replace artwork while the lettering editor is open & native confirmation window (issues #89, #90).**
+  - Creators can now preview and apply an accepted artwork replacement while Studio's managed lettering editor stays open:
+    intervening edits are detected via `expected_state_hash`/`expected_revision`, Studio cleanly pauses, applies, and
+    auto-restarts its managed editor (refreshing the embedded editor view) with failure recovery if apply fails, while
+    external standalone editors continue to be refused with `CLOSE_THE_LETTERING_EDITOR_FIRST`.
+  - Replaced the clipped confirmation-phrase text box in the artwork replacement sidebar with Studio's strict native
+    desktop confirmation window (`ask_human`, zero phrase bypass, refusing with `NOT_CONFIRMED_BY_HUMAN` on Cancel).
+- **Page-scoped dialogue editing (issue #78).**
+  - Added `DIALOGUE_REVISION/v1` records (authored by HUMAN or proposed via `page.propose_dialogue_revision` and confirmed
+    in the Inbox) to add, replace, or remove dialogue lines on an existing page without rewriting the appointed story or
+    erasing `INITIAL_STATE.json` or unaffected balloon layout.
+- **Combined revision and source review (issue #79).**
+  - Added a read-only *Combined Revision & Source Review* panel in Pages (`page.combined_review`) showing page preview/diff
+    alongside affected source document diffs and Inbox decision dependencies, plus `document.propose_from_page` to create
+    a candidate script version (never auto-appointed; every authority decision stays separate).
+- **Withdraw superseded requests & request changes on work order results (issues #82, #83, #84).**
+  - Added `decision.retract` so assistants can retract their own unanswered Inbox requests additively (never deleting history).
+  - Added `REQUEST_CHANGES` (`CHANGES_REQUESTED`) on work order result reviews with `workorder.draft_revision_notes`,
+    panel-scoped `PANEL_REPAIR` vs full `PAGE_REWORK` selection, and one-click linked follow-up work order preparation
+    (`predecessor=<id>`). Updated `studio/docs/IMAGE-METHOD.md` and `studio/AGENTS.md` to present the first usable full-page
+    preview before extra creative attempts and to separate measured checks from visual review observations.
+- **Build new-page lettering from an appointed scene script (issue #85).**
+  - Added deterministic `page.parse_script` marking each line `CONFIDENT` or `NEEDS_REVIEW` without guessing, and
+    `page.add` support for binding new-page dialogue to an appointed scene-script document SHA-256.
+- **Rebuild a draft page without shifting book numbers (issue #87).**
+  - Added `replace_page=<PAGE_ID>` on `COMPOSITION_PROPOSAL` / `PAGE_ARTWORK_FROM_DIRECTION` to create unnumbered alternate
+    drafts (`<PAGE_ID>_ALT_<n>`), side-by-side comparison (`page.alternates`), and single-decision promotion via
+    `pages.propose_alternate_swap` (`PAGE_NUMBERING`) keeping later book numbers and history intact.
+- **Close Studio safely from the upgrade workflow (issue #76).**
+  - Added lightweight `/api/status` dirty-tab/task tracking and `upgrade close-studios --home <dir>` with one native
+    confirmation dialog naming every running Studio, closing only idle clean sessions and refusing busy or dirty tabs by name.
+- **Beta fixes from practical use (issues #75, #77, #81, #86).**
+  - Fixed Windows upgrade snapshot/folder handling, lettering/work-order edge cases, `run.add_attempt` / production run
+    tracking, and Inbox/UI reliability reported in beta testing.
 
 ## 0.8.0-beta.1 — The Comic Export Update (public pre-release)
 

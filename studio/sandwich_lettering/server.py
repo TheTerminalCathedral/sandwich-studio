@@ -232,6 +232,7 @@ def bounded_command(q, origin='AGENT'):
             if not allowed: raise ValueError('HUMAN_EXPRESSIVE_STYLE_AUTHORITY_REQUIRED' if op in EXPRESSIVE else 'HUMAN_BUBBLE_LAYER_CONNECTION_AUTHORITY_REQUIRED')
             if op in EXPRESSIVE:
                 if op == 'SET_BALLOON_STYLE' and q.get('style') != 'JAGGED': next(b for b in s['balloons'] if b['id'] == q['balloon_id']).pop('compact_envelope', None)
+                if op == 'SET_BALLOON_STYLE' and q.get('style') == 'CAPTION': next(b for b in s['balloons'] if b['id'] == q['balloon_id']).pop('compact_layout', None)
                 provenance = e.xp.mutate(s, q, 'HUMAN_UI')  # the engine's own gate; who really asked is recorded below
             else:
                 provenance = e.bubble_features.mutate(s, q, scene_for(s), e, 'HUMAN_UI')
@@ -263,7 +264,7 @@ def bounded_command(q, origin='AGENT'):
             if not allowed: raise ValueError('HUMAN_UI_AUTHORITY_REQUIRED')
             from . import editing
             if op == 'RESET_BALLOON_DEFAULTS':
-                b = editing.balloon(s, q.get('balloon_id')); done, kept = editing.reset(s, b); provenance = {'operation': op, 'balloon': b['id'], 'reset': done, 'kept_by_lock': kept}
+                b = editing.balloon(s, q.get('balloon_id')); done, kept = editing.reset(s, b, e.xp); provenance = {'operation': op, 'balloon': b['id'], 'reset': done, 'kept_by_lock': kept}
                 if origin == 'HUMAN_UI': b['protected_properties'] = sorted(set(b.get('protected_properties', []) + [p for p in ('width', 'body_scale', 'tail_tip', 'tail_attachment') if p not in kept]))  # the HUMAN chose these defaults
             elif op == 'BATCH_EDIT': provenance = editing.batch(s, q, e.xp)
             elif op == 'AUTO_PLACE':

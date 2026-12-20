@@ -35,7 +35,7 @@ so that the answer is: you.
 Three more points from the upstream model (paraphrased) that matter in practice:
 
 - **The layers are roles, not particular programs.** In the Studio, Layer 1 is often a chat assistant and Layer 2 is
-  usually Codex, but the roles are what count.
+  a local coding/execution assistant (such as **Google Antigravity** or **OpenAI Codex**), but the roles are what count.
 - **The handoff is a deliberate summary.** Layer 2 does not get your whole brainstorming conversation; it gets what
   you decided, with the limits that apply. In the Studio that is the *story handoff package* and the *work order*.
 - **Work goes round.** What execution finds can change the next decision. In the Studio, Codex does not work
@@ -47,7 +47,7 @@ Three more points from the upstream model (paraphrased) that matter in practice:
 |---|---|---|---|
 | **You — HUMAN / SHOULD** | the comic's author | decides the story, confirms the story source, authorizes Codex tasks, accepts results, approves pages (SELECTED), makes FINAL decisions, decides about release | — |
 | **Layer 1 / COULD** | a separate chat assistant you talk to (for example ChatGPT) | helps develop premise, characters, scenes, dialogue and page plans; writes the story handoff package | change your project; approve anything |
-| **Layer 2 / DID** | **Codex**, the default day-to-day agent | installs and checks the Studio, validates and imports packages, makes pages from your artwork, carries out authorized work orders, reports | approve, select, finalize, confirm a story source, authorize or accept its own work |
+| **Layer 2 / DID** | a local AI assistant (**Google Antigravity**, **OpenAI Codex**, or compatible) | installs and checks the Studio, validates and imports packages, makes pages from your artwork, carries out authorized work orders, reports | approve, select, finalize, confirm a story source, authorize or accept its own work |
 | **Sandwich Studio** | the workspace on your computer | keeps sources, artwork, lettering, revisions, reviews and decisions together, with their history | decide anything on its own |
 
 **Status of the Codex part (beta):** the Studio is designed to be driven by Codex, and its commands and files are
