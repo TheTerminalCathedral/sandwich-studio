@@ -325,7 +325,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
             plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None); need(plan is not None, 'PAGE_NOT_IN_STORY_PAGE_PLAN')
             ids = list(plan.get('dialogue', []))
         else: ids = [x for x in (dialogue or '').split(',') if x]; plan = next((p for p in (man.get('page_plan') or []) if p['page'] == page_id), None)
-        need(ids and len(ids) == len(set(ids)) and len(ids) <= 40, 'PAGE_DIALOGUE_SELECTION_INVALID'); need(all(i in idx for i in ids), 'PAGE_DIALOGUE_NOT_IN_APPOINTED_STORY')
+        need(len(ids) == len(set(ids)) and len(ids) <= 40, 'PAGE_DIALOGUE_SELECTION_INVALID'); need(all(i in idx for i in ids), 'PAGE_DIALOGUE_NOT_IN_APPOINTED_STORY')
     prov = comp = None
     if work_order:  # the working art the HUMAN accepted (ART-016): an image work order for exactly this new page
         from . import work_orders as wo
