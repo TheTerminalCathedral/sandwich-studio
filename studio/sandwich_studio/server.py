@@ -808,7 +808,7 @@ class Handler(BaseHTTPRequestHandler):
                         if body.get('expected_state_hash') != h['hash'] or body.get('expected_revision') != h['revision']:
                             raise ValueError('PREVIEW_IS_STALE: look at the preview again')
                     short_sha = Path(cand).name.split('.')[0][:12]
-                    ask_human('Use this replacement artwork in a new draft revision?', f'Page: {page_id}', f'Candidate: {short_sha}',
+                    ask_human('Use this replacement artwork in a new draft revision', f'Page: {page_id}', f'Candidate: {short_sha}',
                               'Existing balloons, dialogue, and locks stay intact.', 'Only creates a working draft; SELECTED and FINAL do not change.')
                     if open_pg == page_id:
                         stop_editor()
