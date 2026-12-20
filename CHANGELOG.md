@@ -57,6 +57,13 @@ rollback to 0.8.0-beta.1 stays intact.
     flag, no placeholder dialogue, and no automatic approval — while preserving all existing dialogue-ID validation when
     dialogue is supplied. Covers and wordless pages participate in preview, review, lettering/edit (including later adding
     dialogue via #78), book numbering, and export.
+- **Replace artwork while the lettering editor is open & native confirmation window (issues #89, #90).**
+  - Creators can now preview and apply an accepted artwork replacement while Studio's managed lettering editor stays open:
+    intervening edits are detected via `expected_state_hash`/`expected_revision`, Studio cleanly pauses, applies, and
+    auto-restarts its managed editor (refreshing the embedded editor view) with failure recovery if apply fails, while
+    external standalone editors continue to be refused with `CLOSE_THE_LETTERING_EDITOR_FIRST`.
+  - Replaced the clipped confirmation-phrase text box in the artwork replacement sidebar with Studio's strict native
+    desktop confirmation window (`ask_human`, zero phrase bypass, refusing with `NOT_CONFIRMED_BY_HUMAN` on Cancel).
 - **Page-scoped dialogue editing (issue #78).**
   - Added `DIALOGUE_REVISION/v1` records (authored by HUMAN or proposed via `page.propose_dialogue_revision` and confirmed
     in the Inbox) to add, replace, or remove dialogue lines on an existing page without rewriting the appointed story or

@@ -9,7 +9,7 @@
  ],
  "known_limitations": [
   "public pre-release; experimental beta",
-  "the Creative Workspace, Inbox workflows (retract, request changes, revision scope), page-scoped dialogue revisions, combined review, scene-script lettering, alternate page rebuilds, and safe upgrade close were tested with simulated people and synthetic comics only",
+  "the Creative Workspace, Inbox workflows (retract, request changes, revision scope), page-scoped dialogue revisions, combined review, scene-script lettering, dialogue-free pages and covers, alternate page rebuilds, live-editor artwork replacement, and safe upgrade close were tested with simulated people and synthetic comics only",
   "export (PDF, CBZ, PNG and JPEG) and single-picture downloads were tested on synthetic comics; a PDF is an ordinary digital PDF at 400 dpi and is not checked for print production",
   "Google Antigravity compatibility (crop/stitch/pad helpers and opt-in local decision wakeup) was verified in simulated tests plus a bounded 2-call live image-generator smoke test on a disposable demo comic; a fresh cold Antigravity session, >2 simultaneous reference images, and real multi-page comic production remain unverified",
   "OpenAI Codex compatibility and creative image work orders were tested with simulated people and deterministic stand-ins, not with a real Codex conversation on a real comic",
