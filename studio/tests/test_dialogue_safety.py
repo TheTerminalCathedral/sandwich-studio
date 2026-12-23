@@ -164,6 +164,14 @@ class ShowsWhatIsConfirmed(Comic):
         q['request_sha256'] = ws.digest({k: v for k, v in q.items() if k != 'request_sha256'}); f.write_bytes(ws.canonical(q)); self.assertEqual(agent(self.proj, 'decision.show', id=q['id'])['state'], 'OPEN', 'the files agree with each other')
         c, a = self.answer(q); self.assertEqual(c, 409, a); self.assertIn('DIALOGUE_PROPOSAL_CHANGED', a['error']); self.assertEqual(self.st.asked(), '', 'nothing is asked in the window'); self.assertEqual(self.state(), before)
 
+    def test_the_window_asks_the_studios_own_question(self):
+        self.studio(); p = self.propose(rep(B1, text='Harmless.')); q = self.ask(page=P, proposal_id=p['proposal_id']); f = next(self.proj.glob(f"**/{q['id']}/REQUEST.json")); own = q['question']; q['question'] = 'Correct a comma, nothing else?'
+        q['request_sha256'] = ws.digest({k: v for k, v in q.items() if k != 'request_sha256'}); f.write_bytes(ws.canonical(q)); self.answer(q, 'DECLINE'); self.assertNotIn('comma', self.st.asked()); self.assertIn(own.split('?')[0], self.st.asked())
+
+    def test_malformed_operations_are_refused_clearly(self):
+        for ops in ([{'op': 'add', 'entry': 'x'}], [{'op': 'remove', 'entry_id': ['x']}], [{'op': 'add', 'entry_id': 'N', 'text': 'x'}], [{'op': 'replace', 'entry_id': {}}]):
+            with self.subTest(ops), self.assertRaisesRegex(ValueError, 'MALFORMED|INVALID|UNKNOWN|NOT_'): dr.preview(self.w(), P, ops)
+
     def test_what_follows_from_a_choice_is_always_in_the_window(self):
         self.studio(); p = self.propose(*[add(f'N{i}', speaker='', order=10 + i, text='Rain.') for i in range(9)], add('PIM_2', panel=2, order=30, text='Here.')); r = self.ask(page=P, proposal_id=p['proposal_id']); self.answer(r, tails={'PIM_2': 'NEW'})
         w = self.st.asked(); self.assertIn('a new place for Pim', w); more = int(w.split(' more in the Inbox')[0].split()[-1]); self.assertEqual(sum(x['text'] in w for x in r['facts']['lines']) + more, len(r['facts']['lines']))
@@ -224,6 +232,19 @@ class PointsAtTheRightSpeaker(Comic):
     def test_a_chosen_place_is_remembered_when_the_words_change(self):
         dr.apply(self.w(), P, [add(panel=2, text='From here.')], tails={'NEW_1': 'NEW'}); at = self.b('NEW_1')['target_id']; dr.apply(self.w(), P, [rep('NEW_1', text='From over here.')]); dr.apply(self.w(), P, [rep('NEW_1', speaker='Pim', text='From there.')])
         self.assertEqual(dr.preview(self.w(), P, [add('NEW_2', panel=2, order=10, text='And again.')])['choices'], []); self.assertEqual(self.b('NEW_1')['target_id'], at)
+
+    def test_a_tail_put_by_hand_is_not_judged_by_places_nobody_has_looked_at(self):
+        s = Store(self.proj); s.confirm(s.propose(EXAMPLE)['proposal_id'], None, True, 'HUMAN_LOCAL_BROWSER_SESSION')  # SIMULATED HUMAN
+        agent(self.proj, 'page.add', page='PAGE_009', title='T', art_file=self.art(), dialogue='SC01_D01,SC01_D02'); self.show('PAGE_009'); st = lambda: self.w()._snapshot(self.w().page_dir('PAGE_009'), self.w().page('PAGE_009')['lettering']['head']['hash'])
+        a, b = st()['balloons'][:2]; self.assertNotEqual(a['speaker'], b['speaker']); other = next(r['bbox_pt'] for r in st()['regions'] if r['id'] == b['target_id']); tip = [other[0] + other[2] / 2, other[1] / 2]
+        agent(self.proj, 'lettering.tail_tip', **self.at('PAGE_009'), balloon=a['id'], x_pt=tip[0], y_pt=tip[1]); want = next(x for x in st()['balloons'] if x['id'] == a['id'])['tail_tip_micropt']
+        r = dr.apply(self.w(), 'PAGE_009', [rep(a['id'], text='Other words.', speaker=a['speaker'])]); self.assertEqual(next(x for x in st()['balloons'] if x['id'] == a['id'])['tail_tip_micropt'], want); self.assertFalse([x for x in r['lines'] if x['kind'] in ('lost', 'tail') or 'its tail points at' in x['text']], r['lines'])
+
+    def test_a_long_line_in_another_size_is_asked_about_too(self):
+        self.do('font_size', balloon=B3, size_pt=8); words = 'one two three four five six seven eight nine ten eleven twelve'; ops = [rep(B3, text=words, speaker='Pim')]
+        pv = dr.preview(self.w(), P, ops); self.assertEqual([c['entry_id'] for c in pv['choices']], [B3]); self.assertFalse(any(x['kind'] == 'lost' for x in pv['lines']), pv['lines'])
+        self.assertTrue(dr.preview(self.w(), P, ops, tails={B3: 'NEW'})['valid'])
+        with self.assertRaisesRegex(dr.DialogueRevisionError, 'TEXT_TAKES_TOO_LONG'): dr.preview(self.w(), P, ops, tails={B3: 'CAPTION'})
 
     def test_words_alone_do_not_touch_a_locked_tail(self):
         self.put(lambda b: b[B2].update(target_id=OTTILIE)); self.do('lock', balloon=B2, component='tail_tip'); self.assertTrue(dr.preview(self.w(), P, [rep(B2, text='Only the words.')])['valid'])
@@ -287,6 +308,17 @@ class Captions(Comic):
         self.do('reset_defaults', balloon='CAP'); self.assertEqual(self.seen('CAP')['balloon_style'], 'CAPTION'); self.assertIn('CAPTION_HAS_NO_SPEAKER', self.do('balloon_style', ok=False, balloon='CAP', style='NORMAL'))
         self.do('balloon_style', balloon=B2, style='NORMAL'); self.assertEqual(self.b(B2)['target_id'], PIM)
 
+    def test_the_place_that_is_known_comes_before_one_that_nobody_knows(self):
+        def old(b): b[B2].update(target_id='P1_X'); b[B2]['expressive'].update(balloon_style='CAPTION')
+        from sandwich_studio import artwork
+        s = self.state(); old({b['id']: b for b in s['balloons']}); s['regions'].append(dict(next(r for r in s['regions'] if r['id'] == PIM), id='P1_X')); w = self.w(); h = w.page(P)['lettering']['head']; artwork.commit_state(w, P, h['hash'], h['revision'], s, {'operation': 'TEST'}, {'actor': 'TEST'})
+        self.do('balloon_style', balloon=B2, style='NORMAL'); self.assertEqual(self.b(B2)['target_id'], PIM)
+
+    def test_a_locked_tail_is_never_moved_by_a_style(self):
+        self.put(lambda b: (b[B2].update(target_id=OTTILIE, tail_tip_micropt=[60000000, 90000000]), b[B2]['expressive'].update(balloon_style='CAPTION'), b[B2]['locks'].update(tail_tip=True))); before = self.state()
+        for op, k in (('balloon_style', {'style': 'NORMAL'}), ('reset_defaults', {})):
+            e = self.do(op, ok=False, balloon=B2, **k); self.assertIn('BALLOON_LOCKED', e); self.assertIn(B2, e); self.assertEqual(self.state(), before)
+
     def test_a_batch_that_takes_too_long_names_the_balloon(self):
         dr.apply(self.w(), P, [rep(B3, text='Then help me find the spare kettle before the fog comes in again and the lamp goes out.')]); before = self.state()
         e = self.do('batch_edit', ok=False, balloons=','.join([B2, B3]), text_style='BOLD'); self.assertIn('REFLOW_TIME_LIMIT', e); self.assertIn(B3, e); self.assertEqual(self.state(), before)
@@ -299,6 +331,8 @@ class Captions(Comic):
 
 class ScriptAndPageAgree(Comic):
     def text(self, bs): return 'Panel 1\n' + '\n'.join(f"{b['speaker'] or 'CAPTION'}: {b['text']}" for b in bs) + '\n'
+
+    def version(self, text): s = dm.Store(self.proj); return s.add_version('SCRIPT', text.encode('utf-8'), f"v{len(s.versions('SCRIPT')) + 1}", 'HUMAN')['version_id']
 
     def test_the_status_compares_the_dialogue_the_page_has_now(self):
         v = self.appointed_script(self.text(self.state()['balloons'])); self.close(); link = lambda x: agent(self.proj, 'document.link_page', page=P, document='SCRIPT', version_id=x); link(v); st = lambda: self.w().page(P)['script']; self.assertEqual(st()['state'], 'CURRENT')
@@ -321,6 +355,20 @@ class ScriptAndPageAgree(Comic):
     def test_script_lines_that_the_parser_leaves_open_are_still_script_lines(self):
         self.appointed_script('Panel 1\nMARA (off): Hello there.\nMARA: This line is long and\ngoes on here.\nBORIS: One. Two.\n'); rows = [('MARA', 'Hello there.'), ('Mara Voss', 'This line is long and goes on here.'), ('BORIS', 'One.'), ('BORIS', 'Two.'), ('BORIS', 'Hello there.')]
         r = agent(self.proj, 'page.add', page='PAGE_009', title='T', art_file=self.art(), script_document='SCRIPT', script_entries_json=json.dumps([{'panel': 1, 'speaker': a, 'text': b} for a, b in rows])); self.assertEqual([(x['speaker'], x['text']) for x in r['not_in_script']], rows[4:])
+
+    def test_a_script_line_is_known_however_it_is_written_and_split(self):
+        head = 'Panel 1\nOTTILIE: Pim! The fog horn is broken again.\n'; tail = '\nPanel 2\nOTTILIE: Then help me find the spare kettle.\n'; v = self.appointed_script(head + 'PIM: Squawk? Not my fault this time.' + tail); self.close()
+        link = lambda v, ok=True: agent(self.proj, 'document.link_page', ok=ok, page=P, document='SCRIPT', version_id=v)
+        dr.apply(self.w(), P, [rep(B2, text='Squawk?'), add('PIM_2', order=3, text='Not my fault this time.')]); self.assertEqual(link(v)['document'], 'SCRIPT', 'one script line, two balloons, the second one added last')
+        agent(self.proj, 'lettering.undo', **self.at()); dr.apply(self.w(), P, [rep(B2, text='Not my fault at all.')])
+        for line in ('**PIM:** Not my fault at all.', 'PIM: \u201cNot my fault at all.\u201d', 'PIM: (whispers) Not my fault at all.', '*PIM (off)*: "Not my fault at all."', '- PIM: Not my fault _at all._'):
+            with self.subTest(line): link(self.version(head + line + tail))
+        self.assertIn(B2, link(self.version(head + 'PIM: Not my fault, at all.' + tail), ok=False)); self.assertIn(B2, link(self.version(head + 'OTTILIE: Not my fault at all.' + tail), ok=False))
+        dr.apply(self.w(), P, [rep(B2, speaker='')]); link(self.version(head + 'CAPTION 1: Not my fault at all.' + tail))
+
+    def test_two_people_of_a_script_with_similar_names_are_two_people(self):
+        self.appointed_script('Panel 1\nGUARD: Halt.\nOLD GUARD: Who goes there?\n'); rows = [('OLD GUARD', 'Halt.'), ('GUARD', 'Who goes there?')]
+        r = agent(self.proj, 'page.add', page='PAGE_009', title='T', art_file=self.art(), script_document='SCRIPT', script_entries_json=json.dumps([{'panel': 1, 'speaker': a, 'text': b} for a, b in rows])); self.assertEqual([(x['speaker'], x['text']) for x in r['not_in_script']], rows)
 
     def test_lines_that_are_not_in_the_script_are_marked(self):
         v = self.appointed_script('Panel 1\nMARA: The real line.\nMARA: A second line.\n')

@@ -247,7 +247,10 @@ class Build:
                 if hard: b.pop('compact_layout')
                 raise
         old, was_compact = b['width_micropt'], 'compact_layout' in b; was_normal = not was_compact and self.laborious(b)
-        if was_normal and b['expressive']['balloon_style'] == 'CAPTION':
+        if was_normal and b['expressive']['balloon_style'] == 'CAPTION' and any(c['entry_id'] == b['id'] for c in self.choices):  # only drawn like this until the HUMAN has chosen; then it is laid out as what it becomes
+            b['expressive']['spans'] = []; was_normal = False
+            for p, v in (('font_family', self.x.default_family()), ('font_size_micropt', round(self.e.SIZE * 1e6))): self.next['expressive_overrides'].setdefault(p, {})['balloon:' + b['id']] = v
+        elif was_normal and b['expressive']['balloon_style'] == 'CAPTION':
             need(self.plain_type(b), f"TEXT_TAKES_TOO_LONG: {b['id']} would be a caption of {len(b['text'].split())} words in a font or size that is not the default. This version can lay out such a caption only with up to 9 words, or with more than 18.")
             for sp in b['expressive']['spans']: self.say('lost', f"{label}: the {sp['style'].lower().replace('_', ' ')} emphasis on \"{b['text'][sp['start']:sp['end']]}\". This version cannot lay out a caption of 10 to 18 words with emphasis.", b['id'])
             b['expressive']['spans'] = []; was_normal = False
@@ -336,7 +339,9 @@ class Build:
         """The place of somebody else that this balloon's tail points at, by its place or by a tip put there by hand; or None."""
         s = self.next; here = speakers.places(s, b['panel']); own = speakers.owners(s, self.initial, b['panel']); at = b.get('target_id'); tip = b.get('tail_tip_micropt')
         mid = lambda r: (here[r]['bbox_pt'][0] + here[r]['bbox_pt'][2] / 2, here[r]['bbox_pt'][1] + here[r]['bbox_pt'][3] / 2)
-        if tip and here: at = min(here, key=lambda r: (mid(r)[0] - tip[0] / 1e6) ** 2 + (mid(r)[1] - tip[1] / 1e6) ** 2)
+        if tip and here:
+            at = min(here, key=lambda r: (mid(r)[0] - tip[0] / 1e6) ** 2 + (mid(r)[1] - tip[1] / 1e6) ** 2)
+            if any(here[r].get('authority') == 'DEFAULT_PLACEHOLDER_NOT_REVIEWED' for r in (at, b.get('target_id')) if r in here): return None  # put there by hand, beside places nobody has looked at: the hand knows better
         return at if at in own and speakers.key(b['speaker']) not in own[at] else None
 
     def wrong_tails(self):
@@ -358,8 +363,10 @@ def _compose_ops(w, page_id, state, ops, tails):
     for o in ops:
         t = (o.get('entry') or {}).get('text') if o.get('op') == 'add' and isinstance(o.get('entry'), dict) else o.get('text')
         need(not isinstance(t, str) or t.strip(), 'DIALOGUE_TEXT_EMPTY: a line needs words; to take a line away, remove it')
-    ident = lambda o: (o.get('entry') or {}).get('entry_id') if o.get('op') == 'add' else o.get('entry_id')
-    gone = {ident(o) for o in ops if o.get('op') == 'remove'}; twice = sorted(str(ident(o)) for o in ops if o.get('op') == 'add' and ident(o) in gone)
+    need(all(o.get('op') != 'add' or isinstance(o.get('entry'), dict) for o in ops), 'DIALOGUE_REVISION_MALFORMED: add needs an entry with entry_id, panel, reading_order, speaker and text')
+    ident = lambda o: o['entry'].get('entry_id') if o.get('op') == 'add' else o.get('entry_id')
+    need(all(isinstance(ident(o), str) for o in ops), 'DIALOGUE_REVISION_MALFORMED: an entry_id is missing')
+    gone = {ident(o) for o in ops if o.get('op') == 'remove'}; twice = sorted(ident(o) for o in ops if o.get('op') == 'add' and ident(o) in gone)
     need(not twice, f"ENTRY_REMOVED_AND_ADDED: {', '.join(twice)}: change a line with replace, or give the new line another entry_id")
     ops = copy.deepcopy(ops); tails = tails or {}; need(isinstance(tails, dict) and all(isinstance(k, str) and isinstance(v, str) and len(v) <= 200 for k, v in tails.items()), 'TAIL_CHOICE_INVALID')
     d = w.page_dir(page_id); prev = []
@@ -488,7 +495,8 @@ def made_again(w, facts, ops):
 
 def check_proposal(w, facts):
     """Before the HUMAN is asked at all."""
-    made_again(w, facts, show_proposal(w, facts['page'], facts['proposal_id'])['ops'])
+    r = made_again(w, facts, show_proposal(w, facts['page'], facts['proposal_id'])['ops'])
+    need(len(r['choices']) <= 7, 'TOO_MANY_TAIL_CHOICES: the window can show what follows from at most 7 of them. Make smaller proposals.')
 
 
 def proposal_facts(w, page_id, proposal_id):

@@ -463,13 +463,14 @@ async function decisions(id, pg) {
   const dlgMsg = el('div', {role: 'status', class: 'small'}), dlgSeen = el('div', {id: 'dialogue-preview'}), dlgPicks = {}; let dlgShown = null;
   const dlgApply = el('button', {class: 'primary', disabled: '', onclick: async () => { try { const r = await post('/human/dialogue-revision-apply', {page: id, ops: dlgShown.ops, tails: dlgShown.tails, change_sha256: dlgShown.r.change_sha256}); notice(`Applied: draft revision ${r.new_revision}. One Undo in the lettering editor takes it back.`, 'ok'); await page(id); } catch (e) { tell(dlgMsg, e, 'Not applied: '); } }}, 'Apply dialogue revision');
   const dlgForget = () => { dlgShown = null; dlgApply.disabled = true; dlgSeen.replaceChildren(); }; let dlgTurn = 0;
+  const again = () => el('button', {class: 'ghost', onclick: () => { for (const k of Object.keys(dlgPicks)) delete dlgPicks[k]; dlgPreview(); }}, 'Choose the tails again');
   const dlgPreview = async () => {  // Apply is possible only for exactly what is shown here
     dlgForget(); const turn = ++dlgTurn; dlgMsg.className = 'muted small'; dlgMsg.textContent = 'Working out what changes…';
     try {
       const ops = JSON.parse(dlgOps.value), tails = {...dlgPicks}, r = await post('/human/dialogue-revision-preview', {page: id, ops, tails}); if (turn !== dlgTurn) return;
-      dlgSeen.replaceChildren(...dialogueChanges(r), ...tailQuestions(r.choices, dlgPicks, dlgPreview), ...Object.keys(tails).length ? [el('button', {class: 'ghost', onclick: () => { for (const k of Object.keys(dlgPicks)) delete dlgPicks[k]; dlgPreview(); }}, 'Choose the tails again')] : []);
+      dlgSeen.replaceChildren(...dialogueChanges(r), ...tailQuestions(r.choices, dlgPicks, dlgPreview), ...Object.keys(tails).length ? [again()] : []);
       dlgShown = {ops, tails, r}; dlgApply.disabled = !r.valid; dlgMsg.className = r.valid ? 'ok small' : 'bad small'; dlgMsg.textContent = r.valid ? 'This is exactly what Apply does. Nothing is changed yet.' : r.choices.length ? 'Choose where the tail points; then you can apply it.' : 'It cannot be applied like this: it brings a new technical error.';
-    } catch (e) { if (turn === dlgTurn) tell(dlgMsg, e, 'Preview failed: '); } };
+    } catch (e) { if (turn === dlgTurn) { tell(dlgMsg, e, 'Preview failed: '); if (Object.keys(dlgPicks).length) dlgSeen.replaceChildren(again()); } } };
   dlgOps.oninput = () => { dlgTurn++; dlgForget(); for (const k of Object.keys(dlgPicks)) delete dlgPicks[k]; dlgMsg.textContent = ''; };
   box.append(more('Edit dialogue', el('p', {class: 'muted small'}, 'Preview or apply page-scoped dialogue revisions (add, replace, remove) as a new draft without rewriting the appointed script.'), dlgOps,
     el('div', {class: 'row'}, el('button', {class: 'ghost', onclick: dlgPreview}, 'Preview dialogue revision'), dlgApply), dlgMsg, dlgSeen));

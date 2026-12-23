@@ -349,7 +349,7 @@ def lines_not_in(root, doc, vid, script_text, now, first):
     gone = set(missing_lines(now, script_text)); made = {x['entry_id']: (x['speaker'], x['text']) for x in first}; new = {x['entry_id'] for x in now if made.get(x['entry_id']) != (x['speaker'], x['text'])}
     if new:
         from . import authoring
-        if authoring.parse_scene_script(root, doc, vid)['confident_count']: gone |= new & {x['entry_id'] for x in authoring.not_in_script(root, doc, vid, now)}
+        if authoring.parse_scene_script(root, doc, vid)['confident_count']: gone = gone - new | new & {x['entry_id'] for x in authoring.not_in_script(root, doc, vid, now)}
     return [x['entry_id'] for x in now if x['entry_id'] in gone]
 
 

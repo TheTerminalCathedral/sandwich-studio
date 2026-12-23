@@ -281,34 +281,43 @@ def parse_scene_script(root, document, version_id=None):
     }
 
 
-def _same_speaker(a, b):
-    """The same name, or one that is part of the other (MARA in a script, Mara Voss on the page)."""
-    from sandwich_lettering import speakers
-    a, b = set(speakers.key(a).split()), set(speakers.key(b).split()); return a == b or bool(a and b) and (a <= b or b <= a)
+def _written(words):
+    """The words of a script line as they can stand on the page: as written, or without the script's own marks (bold and
+    italic signs, a direction in brackets, quotation marks around all of it)."""
+    from . import documents as dm
+    raw = dm.normalise(words); bare = dm.normalise(re.sub(r'\*+|(?<!\w)_+|_+(?!\w)', '', raw)); out = [raw, bare, dm.normalise(re.sub(r'\([^()]*\)', ' ', bare))]
+    return out + [t[1:-1].strip() for t in out if len(t) > 2 and (t[0], t[-1]) in {('"', '"'), ("'", "'"), ('\u201c', '\u201d'), ('\u201e', '\u201c'), ('\u201d', '\u201d'), ('\u2018', '\u2019'), ('\u00ab', '\u00bb'), ('\u00bb', '\u00ab')}]
 
 
 def _read_as(row):
-    """How a script line can be read: [(its speaker, or None where the script leaves that open, its words)]."""
+    """How a script line can be read: [(its speaker, '-' for a caption, or None where the script leaves that open; its words)]."""
+    name = lambda t: '-' if re.sub(r'[\s#]*\d+$', '', t).upper() in CAPTION_SPEAKERS else t
     if 'UNPARSED_LINE' not in row['reasons']:
-        return [(p.strip(), row['text']) for p in (re.split(r'/|\?|\s+or\s+', row['speaker'], flags=re.I) if 'AMBIGUOUS_SPEAKER' in row['reasons'] else [row['speaker'] or '-']) if p.strip()]
+        return [(name(p.strip()), row['text']) for p in (re.split(r'/|\?|\s+or\s+', row['speaker'], flags=re.I) if 'AMBIGUOUS_SPEAKER' in row['reasons'] else [row['speaker'] or '-']) if p.strip()]
     out = [(None, row['text'])]; m = re.match(r'([^:]{1,80}?)\s*:\s*(.+)$', row['text'])
-    if m: who = re.sub(r'\([^()]*\)', '', m.group(1)).strip(); out.append(('-' if who.upper() in CAPTION_SPEAKERS else who, m.group(2)))  # MARA (off): words
+    if m: out.append((name(' '.join(re.sub(r'\([^()]*\)|\[[^\[\]]*\]|[*_#\u2022]+|^\s*[-\u2013]\s', ' ', m.group(1)).split())), re.sub(r'^[*_]+\s*', '', m.group(2))))  # MARA (off): words
     return out
 
 
 def not_in_script(root, document, version_id, lines):
     """The lines that are not lines of this version of the script: its words, said by whom the script says. A script line counts
     once for each time it is there. One script line may be several balloons in a row, or be wrapped over a few lines."""
+    from sandwich_lettering import speakers
     from . import documents as dm
-    rows = list(parse_scene_script(root, document, version_id)['entries']); out = []; i = 0
+    rows = list(parse_scene_script(root, document, version_id)['entries']); lines = sorted(lines, key=lambda x: (x['panel'], x.get('reading_order', 0))); out = []; i = 0
+    cast = {speakers.key(n) for r in rows for n, _ in _read_as(r) if n and n != '-'}
+    def says(name, who):
+        """The same name; or a longer or shorter form of it (MARA in the script, Mara Voss on the page), unless that is another speaker of the script."""
+        if name is None or '-' in (name, who): return name is None or name == who
+        a, b = speakers.key(name), speakers.key(who); return a == b or b not in cast and (set(a.split()) <= set(b.split()) or set(b.split()) <= set(a.split()))
     def find(x):
         want = dm.normalise(x['text']); who = x['speaker'].strip() or '-'
         for j in range(len(rows)):
             for name, words in _read_as(rows[j]):
-                if not words or name is not None and not (name == who if '-' in (name, who) else _same_speaker(name, who)): continue
+                if not words or not says(name, who): continue
                 k = j
-                while dm.normalise(words) != want and len(words) < len(want) and k - j < 6 and k + 1 < len(rows) and 'UNPARSED_LINE' in rows[k + 1]['reasons'] and rows[k + 1]['line'] == rows[k]['line'] + 1: k += 1; words += ' ' + rows[k]['text']
-                if dm.normalise(words) == want: return j, k + 1
+                while want not in _written(words) and min(map(len, _written(words))) < len(want) and k - j < 6 and k + 1 < len(rows) and 'UNPARSED_LINE' in rows[k + 1]['reasons'] and rows[k + 1]['line'] == rows[k]['line'] + 1: k += 1; words += ' ' + rows[k]['text']
+                if want in _written(words): return j, k + 1
         return None
     while i < len(lines):
         for n in range(1, 5):

@@ -37,12 +37,14 @@ def place_name(state, initial, panel, rid):
 
 
 def tail_place(state, initial, b):
-    """Where the tail of a caption goes when it becomes a balloon: its own place, unless that is known to be somebody else's;
-    else the certain place of its speaker; else None. Without a speaker there is nobody to point at."""
+    """Where the tail of a caption goes when it becomes a balloon: its own place when that is known to be its speaker's; else
+    the certain place of its speaker; else its own place, unless that is known to be somebody else's; else None. Without a
+    speaker there is nobody to point at."""
     here = places(state, b['panel']); at = b.get('target_id'); who = key(b.get('speaker'))
     if not who: return None
-    if at in here and who in owners(state, initial, b['panel']).get(at, {who: ''}): return at
-    return known_place(state, initial, b['panel'], who)
+    own = owners(state, initial, b['panel'])
+    if at in here and who in own.get(at, {}): return at
+    return known_place(state, initial, b['panel'], who) or (at if at in here and at not in own else None)
 
 
 def ready_for_a_tail(state, initial, b):
@@ -52,7 +54,9 @@ def ready_for_a_tail(state, initial, b):
     who = (b.get('speaker') or '').strip(); rid = tail_place(state, initial, b)
     if not who: raise ValueError(f"CAPTION_HAS_NO_SPEAKER: {b['id']} is a caption without a speaker, so its tail would point at nobody. It stays a caption. To make it speech, give it a speaker with Edit dialogue in Pages.")
     if rid is None: raise ValueError(f"SPEAKER_PLACE_NOT_KNOWN: it is not known where {who} is in panel {b['panel'][1:]}, so {b['id']} gets no tail. Choose the place with Edit dialogue in Pages.")
-    if rid != b.get('target_id'): b['target_id'] = rid; b['tail_tip_micropt'] = None; b.pop('tail_attachment_segment', None)
+    if rid != b.get('target_id'):
+        if any((b.get('locks') or {}).get(p) for p in ('tail_tip', 'tail_attachment')): raise ValueError(f"BALLOON_LOCKED: the tail of {b['id']} is locked and points at somebody else than {who}, so it stays a caption. Unlock its tail first.")
+        b['target_id'] = rid; b['tail_tip_micropt'] = None; b.pop('tail_attachment_segment', None)
 
 
 def can_have_a_tail(state, initial, b): return tail_place(state, initial, b) is not None

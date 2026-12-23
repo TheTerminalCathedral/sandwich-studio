@@ -83,7 +83,7 @@ class Decisions:
 
     def request(self, rid):
         r = ws.read_json(self.dir(rid) / 'REQUEST.json'); need(r.get('schema') == SCHEMA and r['id'] == rid and r['project_id'] == self.w.config['project_id'], 'DECISION_CORRUPT')
-        need(ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r['request_sha256'], 'DECISION_CORRUPT'); return r
+        need(ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r['request_sha256'], 'DECISION_CORRUPT'); return dict(r, question=KINDS.get(r['kind'], r['question']))  # the Studio's own question, whatever the file says
 
     # ---- what exactly would be decided (recomputed at every look and again at the answer) ----
     def facts(self, kind, args):
