@@ -13,8 +13,9 @@ automatic tail tip and attachment, and computed line breaks.
 
 - **The creation width follows the words.** It is the width of the text on one line with some room around it, at least
   42 pt and at most the panel's width less a margin (150 pt at most, and 60 pt in a very narrow panel). A short answer
-  gets a small balloon; a line that is longer than that gets the widest one and is broken into lines. Until 0.8.0-beta.1 every balloon got
-  the widest one, so resetting a balloon from an older page can make it narrower. One Undo takes it back.
+  gets a small balloon; a line that is longer than that gets the widest one and is broken into lines. Until
+  0.8.0-beta.1 every balloon got the widest one, so resetting a balloon from an older page can make it narrower. One
+  Undo takes it back.
 - **A caption without a speaker stays a caption.** It has nobody to point at. A caption whose speaker has a known place
   in the panel becomes a balloon with a tail again.
 
@@ -42,7 +43,8 @@ whole text, a balloon style, a text size (0 for the page default), or *Lock posi
 
 The style *Caption box* draws a box without a tail. It can be put on any balloon and taken off again: a balloon that has
 a speaker gets its tail back. A caption that has no speaker, or whose speaker's place in the panel is not known, cannot
-get a tail (`CAPTION_HAS_NO_SPEAKER`, `SPEAKER_PLACE_NOT_KNOWN`); give it a speaker with *Edit dialogue* in Pages.
+get a tail (`CAPTION_HAS_NO_SPEAKER`, `SPEAKER_PLACE_NOT_KNOWN`); set its speaker with *Edit dialogue* in Pages, also
+when it is the same one: when the place is not known, you are asked where the tail points.
 
 ## Editing the dialogue of a page
 
@@ -55,9 +57,10 @@ appointed script is not rewritten.
   is different by then, nothing is applied.
 - **Everything else stays:** sizes, fonts, connections, layers and every balloon that is not edited. In the edited
   balloon, bold and italic stay on the words that are still there. What cannot be kept is listed under *What is lost*.
-- **Lines of 10 to 18 words** with emphasis, or in a font or size that is not the default, get a compact balloon: this
-  version cannot lay them out in a normal balloon in a reasonable time. The preview says so. A caption of that length
-  loses its emphasis, and is refused in a font or size that is not the default.
+- **New words in a long line** (10 to 18 words) with emphasis, or in a font or size that is not the default: up to 12
+  words keep the balloon when they fit its width. Otherwise the line gets a compact balloon, because this version cannot
+  lay it out in a normal one in a reasonable time. The preview says so. A caption of that length loses its emphasis, and
+  is refused in a font or size that is not the default. A page with such a line is slower to open and to edit.
 - **Tails.** A tail points at the speaker's own place when that is certain. Otherwise you choose: a place on the page, a
   new place, or a caption without a tail. Nothing is applied before you have chosen.
 - **Problems.** A technical problem that was already on the page is shown and does not stop you. A new one, or one that

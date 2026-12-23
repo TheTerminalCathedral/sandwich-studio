@@ -122,6 +122,7 @@ class Build:
         rank = {k: i for i, k in enumerate(('text', 'speaker', 'panel', 'order', 'added', 'removed', 'tail', 'joined', 'lost', 'error', 'already'))}
         self.lines.sort(key=lambda l: rank[l['kind']])
         state = {k: v for k, v in s.items() if k != 'panel_dialogue_revision'}
+        need(self.choices or state != {k: v for k, v in self.state.items() if k != 'panel_dialogue_revision'}, 'NOTHING_CHANGES: the page is already like this')
         d = _diff(list(self.before.values()), self.after); changed = {r['entry_id'] for r in d['replaced']} | self.retargeted - {r['entry_id'] for r in d['added']}
         return {'state': state, 'lines': self.lines, 'choices': self.choices, 'summary': f"{len(changed)} changed, {len(d['added'])} added, {len(d['removed'])} removed",
                 'errors': (['TAIL_CHOICE_NEEDED'] if self.choices else []) + [f['code'] for f, _ in faults], 'faults': [self.fault(f) for f, _ in faults],
@@ -142,7 +143,7 @@ class Build:
         sizes = {p: self.x.resolve(s, b, p)[0] for p in ('font_family', 'font_size_micropt')}
         if was['speaker'] != x['speaker']: self.say('speaker', f"{label}: the speaker {self.who(was)} becomes {self.who(x)}.", eid)
         if was['reading_order'] != x['reading_order']: self.say('order', f"{label}: reading order {was['reading_order']} becomes {x['reading_order']}.", eid)
-        b['speaker'], b['order'], moved = x['speaker'], x['reading_order'], b['panel'] != panel
+        b['speaker'], b['order'], moved = x['speaker'], x['reading_order'], b['panel'] != panel; style = b['expressive']['balloon_style']
         if moved:
             need(not b['locks'].get('position'), f'BALLOON_LOCKED: the position of {eid} is locked, so it cannot move to another panel. Unlock it in the lettering editor first.')
             self.say('panel', f"{label}: panel {was['panel']} becomes panel {x['panel']}. It gets a place there; arrange it in the lettering editor.", eid)
@@ -152,7 +153,7 @@ class Build:
         if moved or eid in self.named or eid in self.tails or was['speaker'] != x['speaker']: self.tail(b, x, was, moved, label)  # other changes leave the tail as it is
         if was['text'] != x['text']:
             self.say('text', f"{eid} ({self.who(x)}, panel {x['panel']}): \"{was['text']}\" becomes \"{x['text']}\".", eid); self.reword(b, x['text'], label)
-        elif self.laborious(b): self.fits(b, label)  # as when a compact balloon becomes a caption
+        elif self.laborious(b) and b['expressive']['balloon_style'] != style: self.fits(b, label)  # as when a compact balloon becomes a caption
 
     def added(self, x, panel):
         eid = x['entry_id']; s = self.next; from_text = self.x.text_hash(x['text'])
@@ -167,12 +168,13 @@ class Build:
     def tail(self, b, x, was, moved, label):
         s, eid, who, panel = self.next, b['id'], x['speaker'].strip(), b['panel']; style, target = b['expressive']['balloon_style'], b.get('target_id'); chosen = self.tails.get(eid)
         same = was is not None and not moved and speakers.key(was['speaker']) == speakers.key(who); known = speakers.known_place(s, self.initial, panel, who); how = None
+        again = was is not None and known is None and eid in self.named and (self.led_astray(b) if style != 'CAPTION' else not same or x['text'] == was['text'])  # its speaker was set, to put the tail right
         if not who: new_style, new = 'CAPTION', None
         elif chosen == CAPTION: new_style, new = 'CAPTION', None
         elif chosen is not None: new_style, new, how = 'NORMAL' if style == 'CAPTION' else style, self.new_place(panel, who) if chosen == NEW else chosen, speakers.CHOSEN; need(new in speakers.places(s, panel), f'TAIL_CHOICE_INVALID: {eid}')
-        elif style == 'CAPTION' and (same or was is not None and was['speaker'].strip()): new_style, new = 'CAPTION', target if same else known  # shown as a caption on purpose: it has no tail
+        elif style == 'CAPTION' and not again and (same or was is not None and was['speaker'].strip()): new_style, new = 'CAPTION', target if same else known  # shown as a caption on purpose: it has no tail
         elif known is not None: new_style, new = 'NORMAL' if style == 'CAPTION' else style, known
-        elif same: return
+        elif same and not again: return
         else: new_style, new = 'CAPTION', None; self.ask(b, x, None if moved else target)  # drawn without a tail until the HUMAN has chosen
         asked = any(c['entry_id'] == eid for c in self.choices); at = speakers.place_name(s, self.initial, panel, new) if new else None
         astray = new is not None and new == target and new_style != 'CAPTION' and self.led_astray(b)  # its place is right, but the tip was put at somebody else
@@ -232,7 +234,9 @@ class Build:
     def fits(self, b, label, default=False):
         """Its width as it is, when the words fit it; otherwise the width a new balloon gets."""
         from sandwich_lettering import bounded_reflow, compact_layout, editing
-        bad = (ValueError, TypeError, ArithmeticError, IndexError)
+        bad = (ValueError, TypeError, ArithmeticError, IndexError); family = self.x.resolve(self.next, b, 'font_family')[0]
+        gone = sorted({c for r in self.x.runs(b['text'], b['expressive']['spans']) for c in r['text'] if c != '\n' and ord(c) not in self.x.font_context(self.x.face(family, r['style']))[4]})
+        need(not gone, f"FONT_MISSING_GLYPH: the font has no sign for {' '.join(gone)} in the words of {b['id']}. Use other signs, or another font.")
         def lay_out(width=None):
             """At this width in pt; 0: the one a new balloon gets; None: the one it has."""
             b.pop('interactive_reflow', None); hard = self.laborious(b)
@@ -246,6 +250,9 @@ class Build:
             except bad:
                 if hard: b.pop('compact_layout')
                 raise
+        if not default and self.laborious(b) and len(b['text'].split(' ')) <= 12 and not any(c['entry_id'] == b['id'] for c in self.choices):  # at one width, that is some seconds
+            try: b.pop('interactive_reflow', None); self.x.fit_balloon(self.next, b, round(b['width_micropt'] / 1e6, 5)); return
+            except bad: pass
         old, was_compact = b['width_micropt'], 'compact_layout' in b; was_normal = not was_compact and self.laborious(b)
         if was_normal and b['expressive']['balloon_style'] == 'CAPTION' and any(c['entry_id'] == b['id'] for c in self.choices):  # only drawn like this until the HUMAN has chosen; then it is laid out as what it becomes
             b['expressive']['spans'] = []; was_normal = False
@@ -360,7 +367,10 @@ def _compose_ops(w, page_id, state, ops, tails):
     A tail the HUMAN chose is kept with its operation."""
     need(isinstance(ops, list) and ops and all(isinstance(o, dict) for o in ops), 'DIALOGUE_REVISION_MALFORMED: a list of add, replace and remove operations')
     need(not any('tail' in o for o in ops), 'TAIL_IS_A_HUMAN_CHOICE: an operation does not say where a tail points; the HUMAN is asked when it is not known')
+    ops = copy.deepcopy(ops)
     for o in ops:
+        at = o.get('entry') if o.get('op') == 'add' else o
+        if isinstance(at, dict) and isinstance(at.get('text'), str): at['text'] = '\n'.join(' '.join(l.split()) for l in at['text'].strip().split('\n'))  # extra spaces are nobody's words
         t = (o.get('entry') or {}).get('text') if o.get('op') == 'add' and isinstance(o.get('entry'), dict) else o.get('text')
         need(not isinstance(t, str) or t.strip(), 'DIALOGUE_TEXT_EMPTY: a line needs words; to take a line away, remove it')
     need(all(o.get('op') != 'add' or isinstance(o.get('entry'), dict) for o in ops), 'DIALOGUE_REVISION_MALFORMED: add needs an entry with entry_id, panel, reading_order, speaker and text')
@@ -368,7 +378,7 @@ def _compose_ops(w, page_id, state, ops, tails):
     need(all(isinstance(ident(o), str) for o in ops), 'DIALOGUE_REVISION_MALFORMED: an entry_id is missing')
     gone = {ident(o) for o in ops if o.get('op') == 'remove'}; twice = sorted(ident(o) for o in ops if o.get('op') == 'add' and ident(o) in gone)
     need(not twice, f"ENTRY_REMOVED_AND_ADDED: {', '.join(twice)}: change a line with replace, or give the new line another entry_id")
-    ops = copy.deepcopy(ops); tails = tails or {}; need(isinstance(tails, dict) and all(isinstance(k, str) and isinstance(v, str) and len(v) <= 200 for k, v in tails.items()), 'TAIL_CHOICE_INVALID')
+    tails = tails or {}; need(isinstance(tails, dict) and all(isinstance(k, str) and isinstance(v, str) and len(v) <= 200 for k, v in tails.items()), 'TAIL_CHOICE_INVALID')
     d = w.page_dir(page_id); prev = []
     if state.get('panel_dialogue_revision'): prev = list(de.record(w.root, state['panel_dialogue_revision'], SCHEMA, 'DIALOGUE_REVISION').get('ops') or [])
     base = ws.read_json(d / 'DIALOGUE_BINDING.json')['entries']; before = de.expected(state, w.root, d, base); after = de.apply_revision_ops(before, ops, 'DIALOGUE_REVISION')
@@ -396,6 +406,12 @@ def _build_record(w, page_id, combined_ops, actor='HUMAN', note=None):
     }
 
 
+def _slow(state):
+    """Which lines take the time: the lettering core tries every way to break them."""
+    slow = [b['id'] for b in state['balloons'] if 11 < len(b['text'].split(' ')) <= 18 and b['expressive']['spans'] and not b.get('compact_layout')]
+    return f"Most of it goes to the long lines with emphasis on this page: {', '.join(slow)}. In the lettering editor, take away their emphasis, or give them a compact balloon." if slow else 'Try fewer lines at once.'
+
+
 def _made(w, page_id, h, state, ops, tails, actor, note):
     """The revision made on a copy, in its own process (it reads the project and writes nothing), and what it comes to."""
     need(note is None or (isinstance(note, str) and len(note) <= 500 and note.isprintable()), 'DIALOGUE_REVISION_NOTE_INVALID')
@@ -405,7 +421,7 @@ def _made(w, page_id, h, state, ops, tails, actor, note):
         cmd = [sys.executable, '-m', 'sandwich_studio.dialogue_revisions', 'build', '--project', str(w.root), '--page', page_id, '--job', str(job), *(['--node', str(NODE)] if NODE else [])]
         env = dict(os.environ, PYTHONIOENCODING='utf-8'); env.pop('SANDWICH_STUDIO_PROJECT', None)
         try: r = subprocess.run(cmd, cwd=str(ws.PRODUCT_ROOT), env=env, capture_output=True, timeout=120)
-        except subprocess.TimeoutExpired: raise DialogueRevisionError('DIALOGUE_REVISION_CHECK_TIMEOUT: working out the page took more than two minutes, so nothing was changed. Try fewer lines at once.')
+        except subprocess.TimeoutExpired: raise DialogueRevisionError('DIALOGUE_REVISION_CHECK_TIMEOUT: working out the page took more than two minutes, so nothing was changed. ' + _slow(state))
         if r.returncode: raise DialogueRevisionError((r.stderr.decode('utf-8', 'replace').strip().splitlines() or ['DIALOGUE_REVISION_INVALID'])[-1][:400])
         out = json.loads(r.stdout.decode('utf-8').strip().splitlines()[-1])
     out['diff'] = _diff(before, after)
@@ -544,7 +560,8 @@ def _cli_build(argv):
     from sandwich_lettering import engine as e, server as sv
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd'); ap.add_argument('--project', required=True); ap.add_argument('--page', required=True); ap.add_argument('--job', required=True); ap.add_argument('--node')
-    a = ap.parse_args(argv); root = sv.project_config.resolve_root(a.project); sv.bind(root, a.page, 0, a.node); job = json.loads(Path(a.job).read_bytes().decode('utf-8')); read = de.record
+    a = ap.parse_args(argv); root = sv.project_config.resolve_root(a.project); sv.bind(root, a.page, 0, a.node); sv.FACES_CHECKED.set({})  # each face is checked once in this process, not for every line tried
+    job = json.loads(Path(a.job).read_bytes().decode('utf-8')); read = de.record
     def record(r_root, ref, schema, code): return job['record'] if schema == SCHEMA and isinstance(ref, dict) and ref.get('path') == '__PREVIEW__' else read(r_root, ref, schema, code)
     de.record = record
     try: out = Build(e, sv.scene_for, ws.read_json(sv.H / 'INITIAL_STATE.json'), job['state'], job['before'], job['after'], job['named'], job['tails']).run()

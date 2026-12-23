@@ -241,10 +241,24 @@ class PointsAtTheRightSpeaker(Comic):
         r = dr.apply(self.w(), 'PAGE_009', [rep(a['id'], text='Other words.', speaker=a['speaker'])]); self.assertEqual(next(x for x in st()['balloons'] if x['id'] == a['id'])['tail_tip_micropt'], want); self.assertFalse([x for x in r['lines'] if x['kind'] in ('lost', 'tail') or 'its tail points at' in x['text']], r['lines'])
 
     def test_a_long_line_in_another_size_is_asked_about_too(self):
-        self.do('font_size', balloon=B3, size_pt=8); words = 'one two three four five six seven eight nine ten eleven twelve'; ops = [rep(B3, text=words, speaker='Pim')]
+        self.do('font_size', balloon=B3, size_pt=8); words = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen'; ops = [rep(B3, text=words, speaker='Pim')]
         pv = dr.preview(self.w(), P, ops); self.assertEqual([c['entry_id'] for c in pv['choices']], [B3]); self.assertFalse(any(x['kind'] == 'lost' for x in pv['lines']), pv['lines'])
         self.assertTrue(dr.preview(self.w(), P, ops, tails={B3: 'NEW'})['valid'])
         with self.assertRaisesRegex(dr.DialogueRevisionError, 'TEXT_TAKES_TOO_LONG'): dr.preview(self.w(), P, ops, tails={B3: 'CAPTION'})
+
+    def test_setting_the_speaker_again_asks_when_the_place_is_not_known(self):
+        dr.apply(self.w(), P, [rep(B3, speaker='Pim')], tails={B3: 'P2_OTTILIE_BRASK_HEAD'})
+        self.put(lambda b: b[B3]['provenance'].pop('tail_target'))  # as 0.9.0 leaves it: nobody chose this place
+        self.assertTrue(any(x['kind'] == 'already' and 'set its speaker again' in x['text'] for x in dr.preview(self.w(), P, [rep(B1, text='Other panel.')])['lines']))
+        pv = dr.preview(self.w(), P, [rep(B3, speaker='Pim')]); self.assertEqual([c['entry_id'] for c in pv['choices']], [B3]); self.assertFalse(pv['valid'])
+        r = dr.apply(self.w(), P, [rep(B3, speaker='Pim')], tails={B3: 'NEW'}); self.assertFalse(any(x['kind'] == 'already' for x in r['lines'])); self.assertNotEqual(self.b(B3)['target_id'], 'P2_OTTILIE_BRASK_HEAD')
+
+    def test_a_caption_whose_speaker_has_no_known_place_can_get_one(self):
+        dr.apply(self.w(), P, [add(panel=2, text='From here.')], tails={'NEW_1': 'CAPTION'}); self.assertIn('Edit dialogue', self.do('balloon_style', ok=False, balloon='NEW_1', style='NORMAL'))
+        self.assertEqual(dr.preview(self.w(), P, [rep('NEW_1', text='From over here.', speaker='Pim')])['choices'], [], 'new words alone do not ask')
+        for who in ('Pim', 'A stranger'): self.assertEqual([c['entry_id'] for c in dr.preview(self.w(), P, [rep('NEW_1', speaker=who)])['choices']], ['NEW_1'])
+        dr.apply(self.w(), P, [rep('NEW_1', speaker='Pim')], tails={'NEW_1': 'NEW'}); self.assertEqual(self.b('NEW_1')['expressive']['balloon_style'], 'NORMAL')
+        with self.assertRaisesRegex(dr.DialogueRevisionError, 'NOTHING_CHANGES'): dr.preview(self.w(), P, [rep('NEW_1', speaker='Pim')])
 
     def test_words_alone_do_not_touch_a_locked_tail(self):
         self.put(lambda b: b[B2].update(target_id=OTTILIE)); self.do('lock', balloon=B2, component='tail_tip'); self.assertTrue(dr.preview(self.w(), P, [rep(B2, text='Only the words.')])['valid'])
@@ -273,6 +287,23 @@ class BlocksOnlyNewErrors(Comic):
         a = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'
         dr.apply(self.w(), P, [rep(B3, text=a)]); self.do('resize', balloon=B3, width_pt=170); self.assertIn('interactive_reflow', self.b(B3)); self.assertGreater(len(a.split()), 18)
         dr.apply(self.w(), P, [rep(B3, text=a + ' twenty')]); self.assertEqual(' '.join(self.b(B3)['interactive_reflow']['lines']), a + ' twenty'); self.show()
+
+    def long_line(self, n, bid=B3):
+        words = ' '.join('one two three four five six seven eight nine ten eleven twelve thirteen'.split()[:n]); dr.apply(self.w(), P, [rep(bid, text=words)]); self.do('text_style', balloon=bid, style='BOLD', words='one'); return words
+
+    def test_a_long_line_with_emphasis_does_not_stop_the_rest_of_the_page(self):
+        self.long_line(12); t = time.time(); self.show(); page = time.time() - t; t = time.time(); r = dr.preview(self.w(), P, [rep(B1, text='Something short.')]); took = time.time() - t
+        self.assertTrue(r['valid']); self.assertLess(took, 3 * page + 20, 'about as long as opening the page takes')
+
+    def test_a_long_line_keeps_its_shape_when_its_words_fit(self):
+        words = self.long_line(10); r = dr.preview(self.w(), P, [rep(B3, reading_order=8)]); self.assertEqual([x['kind'] for x in r['lines']], ['order'], r['lines'])
+        r = dr.apply(self.w(), P, [rep(B3, text=words.replace('ten', 'six'))]); self.assertEqual([x['kind'] for x in r['lines']], ['text'], r['lines']); self.assertNotIn('compact_layout', self.b(B3)); self.assertTrue(self.b(B3)['expressive']['spans']); self.show()
+
+    def test_a_missing_sign_and_extra_spaces_are_said_and_tidied(self):
+        for text, sign in (('La la \u2665', '\u2665'), ('Go \u2192', '\u2192')):
+            with self.subTest(text), self.assertRaisesRegex(dr.DialogueRevisionError, 'FONT_MISSING_GLYPH.*' + sign): dr.preview(self.w(), P, [rep(B2, text=text)])
+        with self.assertRaisesRegex(dr.DialogueRevisionError, 'FONT_MISSING_GLYPH.*NEW_1'): dr.preview(self.w(), P, [add(text='La \u2665')])
+        dr.apply(self.w(), P, [rep(B2, text=' Not   me '), add(text='Nor me. ')]); self.assertEqual((self.b(B2)['text'], self.b('NEW_1')['text']), ('Not me', 'Nor me.')); self.show()
 
     def test_new_lines_find_room(self):
         for text in ('Yes.', 'Why a kettle, of all things?', 'I looked there already.'):

@@ -34,8 +34,11 @@ yet verified.
 - **Guides.** `studio/UPGRADE.md` says what 0.8.0-beta.1 does with captions, dialogue revisions, alternate pages and dependent
   requests. `studio/docs/LETTERING-EDITING.md` describes the reset widths, captions and dialogue editing.
 
-**Known limit.** The lettering core cannot lay out 10 to 18 words with emphasis, or in a font or size that is not the default, in
-a normal balloon within a reasonable time. A dialogue revision gives such a line a compact balloon, and says so.
+**Known limit.** The lettering core is slow with lines of 10 to 18 words with emphasis, or in a font or size that is not the
+default: each word more doubles the time, and a page with a line of 14 such words takes about half a minute to open. When a
+dialogue revision gives such a line new words, up to 12 words keep the balloon if they fit its width; otherwise the line gets
+a compact balloon, and the preview says so. With 15 words or more the time limit can stop a dialogue revision of that page;
+the message names the lines.
 
 ## 0.9.0-beta.1 — Assistant-Agnostic Studio, Google Antigravity Compatibility & Production Workflows (public pre-release)
 
