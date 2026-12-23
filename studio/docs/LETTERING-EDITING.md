@@ -64,6 +64,7 @@ appointed script is not rewritten.
   gets worse, does.
 - **Locks.** A change that would move a locked balloon or tail is refused and names it.
 
+## Automatic placement
 
 *Place automatically* (agent `lettering.auto_place`, optionally for named balloons) places the balloons nobody has
 placed: those still at the position a new page gave them, not locked, and not moved by the HUMAN. Fixture and imported

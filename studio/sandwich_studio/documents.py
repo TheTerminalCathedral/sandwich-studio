@@ -343,16 +343,26 @@ def missing_lines(entries, script_text):
     return [e['entry_id'] for e in entries if not found(e['text'])]
 
 
+def lines_not_in(root, doc, vid, script_text, now, first):
+    """The page's lines that are not in the script. Lines as the page was made are looked for as words; a line that was changed
+    or added since must be a line of the script, with its speaker (where the script is written as one: NAME: words)."""
+    gone = set(missing_lines(now, script_text)); made = {x['entry_id']: (x['speaker'], x['text']) for x in first}; new = {x['entry_id'] for x in now if made.get(x['entry_id']) != (x['speaker'], x['text'])}
+    if new:
+        from . import authoring
+        if authoring.parse_scene_script(root, doc, vid)['confident_count']: gone |= new & {x['entry_id'] for x in authoring.not_in_script(root, doc, vid, now)}
+    return [x['entry_id'] for x in now if x['entry_id'] in gone]
+
+
 def link_page(root, page, doc, vid):
     """Record which script a page's dialogue came from: every line the page has now must be in this version's text. A page may be linked again."""
     from . import authoring
     w = authoring.open_project(root); s = Store(w.root); d = w.page_dir(page); v = s.version(doc, vid)
     need(s.document(doc)['type'] == 'SCENE_SCRIPT', 'DOCUMENT_IS_NOT_A_SCENE_SCRIPT')
-    entries = w.dialogue(page)[0]; gone = missing_lines(entries, text_of(v['data'], vid))
+    now, first = w.dialogue(page); gone = lines_not_in(w.root, doc, vid, text_of(v['data'], vid), now, first)
     need(not gone, 'SCRIPT_DOES_NOT_HOLD_THE_PAGE_DIALOGUE: ' + ', '.join(gone)[:200])
     p = d / 'SCRIPT_LINK.json'; old = sha(p.read_bytes()) if p.is_file() else None
     link = {'schema': LINK_SCHEMA, 'page': page, 'document': doc, 'version_id': vid, 'label': v['label'], 'replaces_link_sha256': old,
-            'entries': [{'entry_id': e['entry_id'], 'text_sha256': sha(normalise(e['text']).encode())} for e in entries]}
+            'entries': [{'entry_id': e['entry_id'], 'text_sha256': sha(normalise(e['text']).encode())} for e in now]}
     safe_files.put(p, json.dumps(link, indent=1).encode('utf-8')); return link
 
 
@@ -360,10 +370,10 @@ def script_currentness(root, page, store=None, override=None):
     """Is the page's dialogue, as it is now, still in the appointed script (or in `override`: {document: version_id})?"""
     w = ws.Workspace(root); p = w.page_dir(page) / 'SCRIPT_LINK.json'
     if not p.is_file(): return {'state': 'NOT_LINKED'}
-    link = ws.read_json(p); s = store or Store(root); entries, revised = w.dialogue(page)
+    link = ws.read_json(p); s = store or Store(root); now, first = w.dialogue(page); revised = now != first
     vid = (override or {}).get(link['document']) or (s.current(link['document']) or {}).get('version_id')
     if vid is None: return {'state': 'SCRIPT_HAS_NO_CURRENT_VERSION', 'document': link['document'], 'linked_version': link['version_id'], 'page_revised': revised}
-    gone = missing_lines(entries, text_of(s.version(link['document'], vid)['data'], vid))
+    gone = lines_not_in(w.root, link['document'], vid, text_of(s.version(link['document'], vid)['data'], vid), now, first)
     return {'state': 'SCRIPT_CHANGED' if gone else 'CURRENT', 'document': link['document'], 'linked_version': link['version_id'], 'version_id': vid, 'entries_not_in_script': gone, 'page_revised': revised}
 
 

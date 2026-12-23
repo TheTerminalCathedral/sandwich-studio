@@ -153,6 +153,7 @@ class Decisions:
         """direct: the HUMAN decides it now (see direct()): never folded into an agent's open request, never held back by the limit."""
         need(note is None or (isinstance(note, str) and len(note) <= 500 and note.isprintable()), 'DECISION_NOTE_INVALID: one line, up to 500 characters')
         need(isinstance(args, dict) and all(isinstance(v, str) and len(v) <= 200 for v in args.values()), 'DECISION_ARGUMENTS_INVALID'); f = self.facts(kind, args)
+        if kind == 'DIALOGUE_REVISION': from . import dialogue_revisions as dr_mod; dr_mod.check_proposal(self.w, f)
         dep_sha = None
         if depends_on is not None:
             need(isinstance(depends_on, str) and ID.match(depends_on) is not None, 'DEPENDS_ON_INVALID: give a decision request id')

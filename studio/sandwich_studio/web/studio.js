@@ -935,7 +935,7 @@ function storyVersions(s) {
     const btn = el('button', {class: 'primary story-confirm', disabled: '', 'data-proposal': p.proposal_id, onclick: async () => {
       try { await human('/human/story', {operation: 'CONFIRM_STORY_PROPOSAL', proposal_id: p.proposal_id, base_version: cur ? cur.version_id : null, acknowledge_consequences: ack.checked, confirmation: phrase.value}); notice('This is now the story of your comic.', 'ok'); story(); }
       catch (e) { msg.className = 'bad'; msg.textContent = 'Not confirmed: ' + e.message + '. Open Story again to see which story source is appointed.'; } }}, 'Appoint it as the story');
-    const changed = p.consequences.filter(c => c.currentness_after !== 'CURRENT');
+    const changed = p.consequences.filter(c => !STORY_FINE.includes(c.currentness_after));
     box.append(el('section', {class: 'card', 'data-proposal': p.proposal_id}, el('h4', {}, `${p.manifest.project_title} · ${p.proposal_id}`),
       el('div', {class: 'mono muted small'}, `draft ${p.manifest.draft_id} v${p.manifest.handoff_version} · ${p.meta.imported_by === 'HUMAN' ? 'written by you in the Studio' : 'imported'} ${p.meta.imported_at}${p.meta.imported_by === 'HUMAN' ? '' : ' by ' + p.meta.imported_by}`),
       p.meta.imported_by === 'HUMAN' ? '' : el('div', {class: 'muted'}, `The package says: ${p.meta.declared_human_confirmation.status}${p.meta.declared_human_confirmation.note ? ' — ' + p.meta.declared_human_confirmation.note : ''}. That is the package's own claim, not a confirmation.`),

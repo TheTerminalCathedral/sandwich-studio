@@ -918,7 +918,7 @@ class Handler(BaseHTTPRequestHandler):
                     r = decisions_mod.Decisions(W, A).check(body); shown = r['facts']
                     if r['kind'] == 'DIALOGUE_REVISION' and body['answer'] == 'CONFIRM':  # made again now, with the places the HUMAN chose: the window asks exactly this
                         from . import dialogue_revisions as dr_mod
-                        now = dr_mod.confirmation(W, shown, body.get('tails') or None); shown = dict(shown, **{k: now[k] for k in ('summary', 'lines', 'change_sha256')}); body['dialogue_shown'] = now['change_sha256']
+                        now = dr_mod.confirmation(W, shown, body.get('tails') or None); shown = dict(shown, **{k: now[k] for k in ('summary', 'lines', 'chosen', 'change_sha256')}); body['dialogue_shown'] = now['change_sha256']
                 if body['answer'] == 'REQUEST_CHANGES':
                     rs = body.get('revision_scope') or {}
                     scope_line = f"Revision scope: {rs['kind']}" + (f" ({', '.join(rs.get('panels') or [])})" if rs.get('panels') else '') if rs.get('kind') else None

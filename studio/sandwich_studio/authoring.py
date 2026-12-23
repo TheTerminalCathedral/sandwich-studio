@@ -281,29 +281,40 @@ def parse_scene_script(root, document, version_id=None):
     }
 
 
-def _is_script_line(row, x):
-    """Is this page line the script line `row`: its words, and the speaker the script names? Where the script leaves the speaker
-    open (`A/B:`, or a line without a name) the page may say who it is."""
-    from . import documents as dm
+def _same_speaker(a, b):
+    """The same name, or one that is part of the other (MARA in a script, Mara Voss on the page)."""
     from sandwich_lettering import speakers
-    if not row['text'] or dm.normalise(row['text']) != dm.normalise(x['text']): return False
-    if 'UNPARSED_LINE' in row['reasons'] or speakers.key(row['speaker']) == speakers.key(x['speaker']): return True
-    return 'AMBIGUOUS_SPEAKER' in row['reasons'] and speakers.key(x['speaker']) in {speakers.key(p) for p in re.split(r'/|\?|\s+or\s+', row['speaker'], flags=re.I) if p.strip()}
+    a, b = set(speakers.key(a).split()), set(speakers.key(b).split()); return a == b or bool(a and b) and (a <= b or b <= a)
+
+
+def _read_as(row):
+    """How a script line can be read: [(its speaker, or None where the script leaves that open, its words)]."""
+    if 'UNPARSED_LINE' not in row['reasons']:
+        return [(p.strip(), row['text']) for p in (re.split(r'/|\?|\s+or\s+', row['speaker'], flags=re.I) if 'AMBIGUOUS_SPEAKER' in row['reasons'] else [row['speaker'] or '-']) if p.strip()]
+    out = [(None, row['text'])]; m = re.match(r'([^:]{1,80}?)\s*:\s*(.+)$', row['text'])
+    if m: who = re.sub(r'\([^()]*\)', '', m.group(1)).strip(); out.append(('-' if who.upper() in CAPTION_SPEAKERS else who, m.group(2)))  # MARA (off): words
+    return out
 
 
 def not_in_script(root, document, version_id, lines):
-    """The lines that are not lines of this version of the script. A script line counts once for each time it is there; one
-    line set as several balloons in a row is still that line."""
+    """The lines that are not lines of this version of the script: its words, said by whom the script says. A script line counts
+    once for each time it is there. One script line may be several balloons in a row, or be wrapped over a few lines."""
+    from . import documents as dm
     rows = list(parse_scene_script(root, document, version_id)['entries']); out = []; i = 0
+    def find(x):
+        want = dm.normalise(x['text']); who = x['speaker'].strip() or '-'
+        for j in range(len(rows)):
+            for name, words in _read_as(rows[j]):
+                if not words or name is not None and not (name == who if '-' in (name, who) else _same_speaker(name, who)): continue
+                k = j
+                while dm.normalise(words) != want and len(words) < len(want) and k - j < 6 and k + 1 < len(rows) and 'UNPARSED_LINE' in rows[k + 1]['reasons'] and rows[k + 1]['line'] == rows[k]['line'] + 1: k += 1; words += ' ' + rows[k]['text']
+                if dm.normalise(words) == want: return j, k + 1
+        return None
     while i < len(lines):
         for n in range(1, 5):
-            part = lines[i:i + n]
-            if len(part) < n or len({x['speaker'] for x in part}) > 1: n = 0; break
-            whole = dict(part[0], text=' '.join(x['text'] for x in part)); hit = next((r for r in rows if _is_script_line(r, whole)), None)
-            if hit is not None: rows.remove(hit); break
-        else: n = 0
-        if not n: out.append({k: lines[i][k] for k in ('entry_id', 'panel', 'speaker', 'text')})
-        i += n or 1
+            part = lines[i:i + n]; hit = find(dict(part[0], text=' '.join(x['text'] for x in part))) if len(part) == n and len({x['speaker'] for x in part}) == 1 else None
+            if hit: del rows[hit[0]:hit[1]]; i += n; break
+        else: out.append({k: lines[i][k] for k in ('entry_id', 'panel', 'speaker', 'text')}); i += 1
     return out
 
 

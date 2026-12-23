@@ -316,6 +316,7 @@ def page_currentness(binding_source, current_manifest, bound=(), now=None):
     if current_manifest is None: return 'STORY_SOURCE_MISSING'
     idx = dialogue_index(current_manifest)
     names = {c['id']: c['name'] for c in current_manifest.get('characters', [])}; made = {x['entry_id']: x['speaker'] for x in bound}; live = None if now is None else {x['entry_id']: x for x in now}; revised = False
+    if live is not None and set(live) - {e['entry_id'] for e in binding_source['entries']}: revised = True  # a line that was never in the story
     for e in binding_source['entries']:
         if 'story_dialogue_id' not in e: continue
         d = idx.get(e['story_dialogue_id']); x = None if live is None else live.get(e['entry_id'], {'text': None, 'speaker': None})

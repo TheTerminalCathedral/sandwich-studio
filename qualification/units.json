@@ -11,7 +11,8 @@
   "test_agent_parity": "No module fixtures; its one module-level variable is a cache keyed by the folder of each test project, and every test makes its own project.",
   "test_four_findings": "No module fixtures; module-level names are constants; the class fixture runs once per class as in the whole module.",
   "test_creator_journey": "No module fixtures; module-level names are constants.",
-  "test_reliability": "No module fixtures; module-level names are constants."
+  "test_reliability": "No module fixtures; module-level names are constants.",
+  "test_dialogue_safety": "No module fixtures; module-level names are constants, and every test makes its own project."
  },
  "about_groups": "Units of one group never run at the same time; they may run beside units of no group.",
  "groups": {
@@ -49,6 +50,10 @@
   "test_creator_overview": 30,
   "test_creator_tools": 273,
   "test_dialogue_extensions": 13,
+  "test_dialogue_safety.BlocksOnlyNewErrors": 140,
+  "test_dialogue_safety.Captions": 150,
+  "test_dialogue_safety.KeepsWhatItDoesNotChange": 200,
+  "test_dialogue_safety.PointsAtTheRightSpeaker": 200,
   "test_documents": 60,
   "test_english_gate": 8,
   "test_english_only": 15,

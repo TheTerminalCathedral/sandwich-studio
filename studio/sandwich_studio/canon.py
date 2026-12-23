@@ -58,8 +58,8 @@ def style_authority(w):
 
 def _speakers(w, page, story):
     """[(speaker id or None, name)] of the page's dialogue."""
-    rec = w.config['pages'][page]; src = rec.get('story_source') or {}; ids = src.get('dialogue') or []; now, revised = w.dialogue(page)
-    if story and ids and not revised:
+    rec = w.config['pages'][page]; src = rec.get('story_source') or {}; ids = src.get('dialogue') or []; now, first = w.dialogue(page)
+    if story and ids and now == first:
         idx = {d['id']: d['speaker'] for sc in story['scenes'] for d in sc.get('dialogue', [])}; names = {c['id']: c['name'] for c in story['characters']}
         return [(idx[i], names.get(idx[i], idx[i])) for i in ids if i in idx]
     return [(None, x['speaker']) for x in now if x['speaker'].strip()]

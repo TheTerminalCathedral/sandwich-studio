@@ -192,11 +192,11 @@ class Workspace:
         s = read_json(p); need(digest(s) == h, 'REVISION_SNAPSHOT_CORRUPT'); return s
 
     def dialogue(self, page_id):
-        """(the lines the page's draft holds now, whether they were revised since the page was made). DIALOGUE_BINDING.json
+        """(the lines the page's draft holds now, the lines it was made with). DIALOGUE_BINDING.json
         keeps what the page was made with and is never rewritten."""
         d = self.page_dir(page_id); line = lambda s: [{'entry_id': b['id'], 'panel': int(b['panel'][1:]), 'reading_order': b['order'], 'speaker': b['speaker'], 'text': b['text']} for b in s['balloons']]
         first = line(read_json(self.within(d / 'INITIAL_STATE.json', 'initial state'))); hp = self.within(d / 'draft' / 'head.json', 'head')
-        now = line(self._snapshot(d, read_json(hp)['hash'])) if hp.is_file() else first; return now, now != first
+        now = line(self._snapshot(d, read_json(hp)['hash'])) if hp.is_file() else first; return now, first
 
     def page(self, page_id):
         """One page. A preview that is being moved into place at this moment is looked at again, not called damaged."""

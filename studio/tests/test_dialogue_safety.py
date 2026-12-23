@@ -55,6 +55,15 @@ class Comic(unittest.TestCase):
         v = s.add_version(doc, text.encode('utf-8'), f'v{len(s.versions(doc)) + 1}', 'HUMAN')['version_id']; r = self.ask('DOCUMENT_APPOINT', document=doc, version_id=v)
         c, a = self.answer(r); self.assertEqual(c, 200, a); return v
 
+    def put(self, change):
+        """A page as an earlier version could leave it."""
+        from sandwich_studio import artwork
+        s = self.state(); change({b['id']: b for b in s['balloons']}); w = self.w(); h = w.page(P)['lettering']['head']; artwork.commit_state(w, P, h['hash'], h['revision'], s, {'operation': 'TEST'}, {'actor': 'TEST'})
+
+    def rewrite(self, proposal, change):
+        """SIMULATED: another program writes the proposal file, digest and all."""
+        f = self.proj / 'pages' / P / 'dialogue-revisions' / f"PROPOSAL_{proposal['proposal_id']}.json"; j = json.loads(f.read_text(encoding='utf-8')); change(j); j['proposal_sha256'] = ws.digest({k: v for k, v in j.items() if k != 'proposal_sha256'}); f.write_bytes(ws.canonical(j)); return j
+
     def art(self): p = self.tmp / 'art.png'; p.write_bytes(picture(size=(1000, 1400))); return p
 
 
@@ -147,6 +156,21 @@ class ShowsWhatIsConfirmed(Comic):
                 f.write_text(json.dumps(j), encoding='utf-8'); self.assertEqual(agent(self.proj, 'decision.show', id=r['id'])['state'], 'STALE')
                 c, a = self.answer(r); self.assertEqual(c, 409, a); self.assertEqual(self.state(), before)
 
+    def test_a_request_must_say_what_it_does(self):
+        self.studio(); before = self.state(); drop = lambda j: j.update(lines=[x for x in j['lines'] if x['kind'] != 'removed'])
+        for how in (drop, lambda j: j.update(summary='Harmless.'), lambda j: j['diff'].update(removed=[])):
+            p = self.propose({'op': 'remove', 'entry_id': B2}); self.rewrite(p, how); self.assertIn('DIALOGUE_PROPOSAL_CHANGED', agent(self.proj, 'decision.request', ok=False, kind='DIALOGUE_REVISION', page=P, proposal_id=p['proposal_id']))
+        p = self.propose({'op': 'remove', 'entry_id': B2}); q = self.ask(page=P, proposal_id=p['proposal_id']); j = self.rewrite(p, drop); f = next(self.proj.glob(f"**/{q['id']}/REQUEST.json")); q['facts'].update({k: j[k] for k in ('proposal_sha256', 'lines')})
+        q['request_sha256'] = ws.digest({k: v for k, v in q.items() if k != 'request_sha256'}); f.write_bytes(ws.canonical(q)); self.assertEqual(agent(self.proj, 'decision.show', id=q['id'])['state'], 'OPEN', 'the files agree with each other')
+        c, a = self.answer(q); self.assertEqual(c, 409, a); self.assertIn('DIALOGUE_PROPOSAL_CHANGED', a['error']); self.assertEqual(self.st.asked(), '', 'nothing is asked in the window'); self.assertEqual(self.state(), before)
+
+    def test_what_follows_from_a_choice_is_always_in_the_window(self):
+        self.studio(); p = self.propose(*[add(f'N{i}', speaker='', order=10 + i, text='Rain.') for i in range(9)], add('PIM_2', panel=2, order=30, text='Here.')); r = self.ask(page=P, proposal_id=p['proposal_id']); self.answer(r, tails={'PIM_2': 'NEW'})
+        w = self.st.asked(); self.assertIn('a new place for Pim', w); more = int(w.split(' more in the Inbox')[0].split()[-1]); self.assertEqual(sum(x['text'] in w for x in r['facts']['lines']) + more, len(r['facts']['lines']))
+
+    def test_a_line_is_not_taken_away_and_added_again_unseen(self):
+        with self.assertRaisesRegex(dr.DialogueRevisionError, 'ENTRY_REMOVED_AND_ADDED.*' + B2): dr.preview(self.w(), P, [{'op': 'remove', 'entry_id': B2}, add(B2, order=2, speaker='Pim', text='Squawk? Not my fault this time.')])
+
     def test_a_direct_edit_is_applied_only_as_it_was_previewed(self):
         self.studio(); ops = [rep(B1, text='First thought.')]; c, pv = self.st.post('/human/dialogue-revision-preview', {'page': P, 'ops': ops}); self.assertEqual(c, 200, pv); before = self.state()
         for body in ({'page': P, 'ops': ops}, {'page': P, 'ops': [rep(B1, text='Second thought.')], 'change_sha256': pv.get('change_sha256')}):
@@ -188,10 +212,21 @@ class PointsAtTheRightSpeaker(Comic):
         self.assertTrue(dr.preview(self.w(), P, [rep(B1, text='Only the words.')])['valid'])
 
     def test_a_tail_that_is_already_wrong_is_shown_and_can_be_corrected(self):
-        from sandwich_studio import artwork
-        s = self.state(); next(b for b in s['balloons'] if b['id'] == B2).update(target_id=OTTILIE, tail_tip_micropt=None); w = self.w(); h = w.page(P)['lettering']['head']; artwork.commit_state(w, P, h['hash'], h['revision'], s, {'operation': 'TEST'}, {'actor': 'TEST'})
+        self.put(lambda b: b[B2].update(target_id=OTTILIE, tail_tip_micropt=None))
         pv = dr.preview(self.w(), P, [rep(B3, text='Other panel.')]); self.assertTrue(any(x['kind'] == 'already' and B2 in x['text'] and 'Ottilie Brask' in x['text'] for x in pv['lines']), pv['lines'])
         dr.apply(self.w(), P, [rep(B2, speaker='Pim')]); self.assertEqual(self.b(B2)['target_id'], PIM)
+
+    def test_a_tail_tip_put_at_somebody_else_can_be_corrected_the_way_it_says(self):
+        box = next(r['bbox_pt'] for r in self.state()['regions'] if r['id'] == PIM); self.do('tail_tip', balloon=B1, x_pt=box[0] + box[2] / 2, y_pt=box[1] + box[3] / 2)
+        self.assertTrue(any(x['kind'] == 'already' and 'set its speaker again' in x['text'] for x in dr.preview(self.w(), P, [rep(B3, text='Other panel.')])['lines']))
+        r = dr.apply(self.w(), P, [rep(B1, speaker='Ottilie Brask')]); self.assertIsNone(self.b(B1)['tail_tip_micropt']); self.assertTrue(any(x['kind'] == 'tail' for x in r['lines'])); self.assertFalse(any(x['kind'] == 'already' for x in r['lines']), r['lines'])
+
+    def test_a_chosen_place_is_remembered_when_the_words_change(self):
+        dr.apply(self.w(), P, [add(panel=2, text='From here.')], tails={'NEW_1': 'NEW'}); at = self.b('NEW_1')['target_id']; dr.apply(self.w(), P, [rep('NEW_1', text='From over here.')]); dr.apply(self.w(), P, [rep('NEW_1', speaker='Pim', text='From there.')])
+        self.assertEqual(dr.preview(self.w(), P, [add('NEW_2', panel=2, order=10, text='And again.')])['choices'], []); self.assertEqual(self.b('NEW_1')['target_id'], at)
+
+    def test_words_alone_do_not_touch_a_locked_tail(self):
+        self.put(lambda b: b[B2].update(target_id=OTTILIE)); self.do('lock', balloon=B2, component='tail_tip'); self.assertTrue(dr.preview(self.w(), P, [rep(B2, text='Only the words.')])['valid'])
 
 
 class BlocksOnlyNewErrors(Comic):
@@ -240,13 +275,17 @@ class Captions(Comic):
         self.assertEqual(self.seen('CAP')['balloon_style'], 'CAPTION')
 
     def test_a_caption_that_was_given_a_speaker_finds_the_speakers_place(self):
-        from sandwich_studio import artwork
-        s = self.state(); b = next(b for b in s['balloons'] if b['id'] == B2); b['target_id'] = None; b['expressive']['balloon_style'] = 'CAPTION'; w = self.w(); h = w.page(P)['lettering']['head']; artwork.commit_state(w, P, h['hash'], h['revision'], s, {'operation': 'TEST'}, {'actor': 'TEST'})
+        self.put(lambda b: (b[B2].update(target_id=None), b[B2]['expressive'].update(balloon_style='CAPTION')))
         self.do('balloon_style', balloon=B2, style='NORMAL'); self.assertEqual(self.b(B2)['target_id'], PIM)
 
     def test_a_batch_names_the_balloon_that_stops_it_and_resets_captions_with_the_rest(self):
         self.do('batch_edit', balloons=','.join([B1, B2, B3, 'CAP']), reset=True); self.assertEqual([self.seen(x)['balloon_style'] for x in (B1, 'CAP')], ['NORMAL', 'CAPTION'])
         before = self.state(); e = self.do('batch_edit', ok=False, balloons=','.join([B1, 'CAP']), balloon_style='WHISPER'); self.assertIn('CAP', e.replace('CAPTION', '')); self.assertIn('CAPTION_HAS_NO_SPEAKER', e); self.assertEqual(self.state(), before)
+
+    def test_a_caption_never_gets_a_tail_at_somebody_else(self):
+        self.put(lambda b: (b['CAP'].update(target_id=PIM), b[B2].update(target_id=OTTILIE), b[B2]['expressive'].update(balloon_style='CAPTION')))  # as 0.9.0 could leave them
+        self.do('reset_defaults', balloon='CAP'); self.assertEqual(self.seen('CAP')['balloon_style'], 'CAPTION'); self.assertIn('CAPTION_HAS_NO_SPEAKER', self.do('balloon_style', ok=False, balloon='CAP', style='NORMAL'))
+        self.do('balloon_style', balloon=B2, style='NORMAL'); self.assertEqual(self.b(B2)['target_id'], PIM)
 
     def test_a_batch_that_takes_too_long_names_the_balloon(self):
         dr.apply(self.w(), P, [rep(B3, text='Then help me find the spare kettle before the fog comes in again and the lamp goes out.')]); before = self.state()
@@ -272,6 +311,16 @@ class ScriptAndPageAgree(Comic):
         s = Store(self.proj); s.confirm(s.propose(EXAMPLE)['proposal_id'], None, True, 'HUMAN_LOCAL_BROWSER_SESSION')  # SIMULATED HUMAN
         agent(self.proj, 'page.add', page='PAGE_009', title='T', art_file=self.art(), dialogue='SC01_D01,SC01_D02'); self.show('PAGE_009'); st = lambda: self.w().page('PAGE_009')['story_source']['state']; self.assertEqual(st(), 'CURRENT')
         dr.apply(self.w(), 'PAGE_009', [rep('PAGE_009_P1_B1', text='Another line.')]); self.assertEqual(st(), 'PAGE_DIALOGUE_REVISED'); agent(self.proj, 'lettering.undo', **self.at('PAGE_009')); self.assertEqual(st(), 'CURRENT')
+        dr.apply(self.w(), 'PAGE_009', [add(speaker='', text='A line of its own.')]); self.assertEqual(st(), 'PAGE_DIALOGUE_REVISED', 'a line that is not in the story')
+
+    def test_the_status_compares_the_speaker_of_a_changed_line(self):
+        v = self.appointed_script(self.text(self.state()['balloons'])); self.close(); agent(self.proj, 'document.link_page', page=P, document='SCRIPT', version_id=v); st = lambda: self.w().page(P)['script']
+        dr.apply(self.w(), P, [rep(B2, speaker='Ottilie Brask')]); self.assertEqual((st()['state'], st()['entries_not_in_script']), ('SCRIPT_CHANGED', [B2])); agent(self.proj, 'lettering.undo', **self.at()); self.assertEqual(st()['state'], 'CURRENT')
+        dr.apply(self.w(), P, [rep(B3, text='Then')]); self.assertEqual(st()['entries_not_in_script'], [B3], 'a piece of a line is not the line')
+
+    def test_script_lines_that_the_parser_leaves_open_are_still_script_lines(self):
+        self.appointed_script('Panel 1\nMARA (off): Hello there.\nMARA: This line is long and\ngoes on here.\nBORIS: One. Two.\n'); rows = [('MARA', 'Hello there.'), ('Mara Voss', 'This line is long and goes on here.'), ('BORIS', 'One.'), ('BORIS', 'Two.'), ('BORIS', 'Hello there.')]
+        r = agent(self.proj, 'page.add', page='PAGE_009', title='T', art_file=self.art(), script_document='SCRIPT', script_entries_json=json.dumps([{'panel': 1, 'speaker': a, 'text': b} for a, b in rows])); self.assertEqual([(x['speaker'], x['text']) for x in r['not_in_script']], rows[4:])
 
     def test_lines_that_are_not_in_the_script_are_marked(self):
         v = self.appointed_script('Panel 1\nMARA: The real line.\nMARA: A second line.\n')

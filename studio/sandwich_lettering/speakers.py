@@ -36,16 +36,23 @@ def place_name(state, initial, panel, rid):
     return f"the place of {' and '.join(sorted(who.values()))} ({rid})" if who else f'a place whose speaker is not known ({rid})'
 
 
+def tail_place(state, initial, b):
+    """Where the tail of a caption goes when it becomes a balloon: its own place, unless that is known to be somebody else's;
+    else the certain place of its speaker; else None. Without a speaker there is nobody to point at."""
+    here = places(state, b['panel']); at = b.get('target_id'); who = key(b.get('speaker'))
+    if not who: return None
+    if at in here and who in owners(state, initial, b['panel']).get(at, {who: ''}): return at
+    return known_place(state, initial, b['panel'], who)
+
+
 def ready_for_a_tail(state, initial, b):
-    """A balloon that is to get a tail needs a place to point at. A caption's own place is used when it still has one, else
-    the certain place of its speaker. Otherwise a clear refusal that names the balloon."""
-    if b.get('target_id') in places(state, b['panel']): return
-    who = (b.get('speaker') or '').strip()
+    """Before a caption gets a style with a tail. Otherwise a clear refusal that names the balloon. A balloon that has a tail
+    already keeps it as it is."""
+    if (b.get('expressive') or {}).get('balloon_style') != 'CAPTION': return
+    who = (b.get('speaker') or '').strip(); rid = tail_place(state, initial, b)
     if not who: raise ValueError(f"CAPTION_HAS_NO_SPEAKER: {b['id']} is a caption without a speaker, so its tail would point at nobody. It stays a caption. To make it speech, give it a speaker with Edit dialogue in Pages.")
-    rid = known_place(state, initial, b['panel'], who)
     if rid is None: raise ValueError(f"SPEAKER_PLACE_NOT_KNOWN: it is not known where {who} is in panel {b['panel'][1:]}, so {b['id']} gets no tail. Choose the place with Edit dialogue in Pages.")
-    b['target_id'] = rid
+    if rid != b.get('target_id'): b['target_id'] = rid; b['tail_tip_micropt'] = None; b.pop('tail_attachment_segment', None)
 
 
-def can_have_a_tail(state, initial, b):
-    return b.get('target_id') in places(state, b['panel']) or known_place(state, initial, b['panel'], b.get('speaker')) is not None
+def can_have_a_tail(state, initial, b): return tail_place(state, initial, b) is not None

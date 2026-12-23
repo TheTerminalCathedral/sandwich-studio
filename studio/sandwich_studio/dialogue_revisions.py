@@ -72,6 +72,9 @@ def carry_spans(old, new, spans):
             gone = ''; run = run or {'start': j, 'end': j, 'style': s['style']}; run['end'] = j + 1
         if run: out.append(run)
         if gone.strip(): lost.append([gone.strip(), s['style']])
+    for words, style in list(lost):  # words that are still there once, in another place
+        hit = [m for m in re.finditer(r'(?<!\w)' + re.escape(words) + r'(?!\w)', new)]
+        if len(hit) == 1 and old.count(words) == 1 and not any(r['start'] < hit[0].end() and hit[0].start() < r['end'] for r in out): out.append({'start': hit[0].start(), 'end': hit[0].end(), 'style': style}); lost.remove([words, style])
     for r in out:  # no emphasis on the space around a word
         while r['start'] < r['end'] and new[r['start']].isspace(): r['start'] += 1
         while r['end'] > r['start'] and new[r['end'] - 1].isspace(): r['end'] -= 1
@@ -146,7 +149,7 @@ class Build:
             b['panel'] = panel; b.setdefault('provenance', {}).update(position='DEFAULT_PLACEMENT', auto_eligible=True); b['protected_properties'] = [p for p in b.get('protected_properties', []) if p != 'position']; self.placed.append(eid)
             for p, v in sizes.items():  # a size or font that came from the old panel stays with the balloon
                 if self.x.resolve(s, b, p)[0] != v: s['expressive_overrides'].setdefault(p, {})['balloon:' + eid] = v
-        self.tail(b, x, was, moved, label)
+        if moved or eid in self.named or eid in self.tails or was['speaker'] != x['speaker']: self.tail(b, x, was, moved, label)  # other changes leave the tail as it is
         if was['text'] != x['text']:
             self.say('text', f"{eid} ({self.who(x)}, panel {x['panel']}): \"{was['text']}\" becomes \"{x['text']}\".", eid); self.reword(b, x['text'], label)
         elif self.laborious(b): self.fits(b, label)  # as when a compact balloon becomes a caption
@@ -172,11 +175,13 @@ class Build:
         elif same: return
         else: new_style, new = 'CAPTION', None; self.ask(b, x, None if moved else target)  # drawn without a tail until the HUMAN has chosen
         asked = any(c['entry_id'] == eid for c in self.choices); at = speakers.place_name(s, self.initial, panel, new) if new else None
-        if new != target or new_style == 'CAPTION' != style:
+        astray = new is not None and new == target and new_style != 'CAPTION' and self.led_astray(b)  # its place is right, but the tip was put at somebody else
+        if new != target or new_style == 'CAPTION' != style or astray:
             for part in ('tail_tip', 'tail_attachment'): need(not b['locks'].get(part), f"BALLOON_LOCKED: the {part.replace('_', ' ')} of {eid} is locked, and this change moves its tail. Unlock it in the lettering editor first.")
             if (b.get('tail_tip_micropt') or b.get('tail_attachment_segment') is not None) and was is not None: self.say('lost', f'{label}: the tail that was placed by hand is computed again.', eid)
             b['tail_tip_micropt'] = None; b.pop('tail_attachment_segment', None); b['protected_properties'] = [p for p in b.get('protected_properties', []) if p not in ('tail_tip', 'tail_attachment')]
             if was is not None: self.retargeted.add(eid)
+        if same and new == target and (b.get('provenance') or {}).get('tail_target') == speakers.CHOSEN: how = how or speakers.CHOSEN  # the HUMAN chose this place for this speaker
         b['target_id'] = new; b.setdefault('provenance', {}).pop('tail_target', None)
         if how: b['provenance']['tail_target'] = how
         if new_style != style:
@@ -186,7 +191,7 @@ class Build:
                 self.say('tail', f'{label}: it becomes a caption, without a tail.' if new_style == 'CAPTION' else f'{label}: it is no longer a caption.', eid)
                 if style in ('JAGGED', 'WHISPER'): self.say('lost', f'{label}: its {style.lower()} balloon style.', eid)
         if new_style == 'CAPTION' and was is None and who and not asked: self.say('tail', f'{eid} is shown as a caption, without a tail.', eid)
-        if new_style != 'CAPTION' and (new != target or eid in self.tails): self.say('tail', f'{label}: the tail points at ' + (f'a new place for {who}, low in panel {panel[1:]} ({new}). Put its tip right in the lettering editor.' if chosen == NEW else at + '.'), eid)
+        if new_style != 'CAPTION' and (new != target or astray or eid in self.tails): self.say('tail', f'{label}: the tail points at ' + (f'a new place for {who}, low in panel {panel[1:]} ({new}). Put its tip right in the lettering editor.' if chosen == NEW else at + '.'), eid)
 
     def ask(self, b, x, now):
         s, panel, who = self.next, b['panel'], x['speaker'].strip()
@@ -205,7 +210,7 @@ class Build:
     # -- new words in a balloon that is there
     def reword(self, b, text, label):
         eid = b['id']; spans, lost = carry_spans(b['text'], text, b['expressive']['spans']); b['text'] = text; b['expressive'].update(text_sha256=self.x.text_hash(text), spans=spans)
-        for words, style in lost: self.say('lost', f"{label}: the {style.lower().replace('_', ' ')} emphasis on \"{words}\", which is no longer in the text.", eid)
+        for words, style in lost: self.say('lost', f"{label}: the {style.lower().replace('_', ' ')} emphasis on \"{words}\"" + ('.' if words in text else ', which is no longer in the text.'), eid)
         r = b.pop('interactive_reflow', None)
         if r and r.get('chosen'): self.say('lost', f'{label}: the line breaks chosen for the old words. They are computed again.', eid)
         self.reworded.append(eid); self.fits(b, label)
@@ -327,15 +332,21 @@ class Build:
         for k, v in b.items():
             if k not in a: self.say('joined', f'{k} is now connected to {v}.', k)
 
+    def led_astray(self, b):
+        """The place of somebody else that this balloon's tail points at, by its place or by a tip put there by hand; or None."""
+        s = self.next; here = speakers.places(s, b['panel']); own = speakers.owners(s, self.initial, b['panel']); at = b.get('target_id'); tip = b.get('tail_tip_micropt')
+        mid = lambda r: (here[r]['bbox_pt'][0] + here[r]['bbox_pt'][2] / 2, here[r]['bbox_pt'][1] + here[r]['bbox_pt'][3] / 2)
+        if tip and here: at = min(here, key=lambda r: (mid(r)[0] - tip[0] / 1e6) ** 2 + (mid(r)[1] - tip[1] / 1e6) ** 2)
+        return at if at in own and speakers.key(b['speaker']) not in own[at] else None
+
     def wrong_tails(self):
         """A tail that already pointed at somebody else before this revision: said, never changed without being asked."""
         s = self.next
         for b in s['balloons']:
             o = self.old.get(b['id'])
             if o is None or o.get('target_id') != b.get('target_id') or not b['speaker'].strip() or b['expressive']['balloon_style'] == 'CAPTION': continue
-            here = speakers.places(s, b['panel']); own = speakers.owners(s, self.initial, b['panel']); at = b['target_id']; tip = b.get('tail_tip_micropt')
-            if tip and here: at = min(here, key=lambda r: ((here[r]['bbox_pt'][0] + here[r]['bbox_pt'][2] / 2 - tip[0] / 1e6) ** 2 + (here[r]['bbox_pt'][1] + here[r]['bbox_pt'][3] / 2 - tip[1] / 1e6) ** 2))
-            if at in own and speakers.key(b['speaker']) not in own[at]: self.say('already', f"Already on the page, not changed by this: {b['id']} is a line of {b['speaker']}, but its tail points at {speakers.place_name(s, self.initial, b['panel'], at)}. To correct it, set its speaker again in a dialogue revision.", b['id'])
+            at = self.led_astray(b)
+            if at: self.say('already', f"Already on the page, not changed by this: {b['id']} is a line of {b['speaker']}, but its tail points at {speakers.place_name(s, self.initial, b['panel'], at)}. To correct it, set its speaker again in a dialogue revision.", b['id'])
 
 
 # ---- the revision as the rest of the Studio sees it ----
@@ -348,6 +359,8 @@ def _compose_ops(w, page_id, state, ops, tails):
         t = (o.get('entry') or {}).get('text') if o.get('op') == 'add' and isinstance(o.get('entry'), dict) else o.get('text')
         need(not isinstance(t, str) or t.strip(), 'DIALOGUE_TEXT_EMPTY: a line needs words; to take a line away, remove it')
     ident = lambda o: (o.get('entry') or {}).get('entry_id') if o.get('op') == 'add' else o.get('entry_id')
+    gone = {ident(o) for o in ops if o.get('op') == 'remove'}; twice = sorted(str(ident(o)) for o in ops if o.get('op') == 'add' and ident(o) in gone)
+    need(not twice, f"ENTRY_REMOVED_AND_ADDED: {', '.join(twice)}: change a line with replace, or give the new line another entry_id")
     ops = copy.deepcopy(ops); tails = tails or {}; need(isinstance(tails, dict) and all(isinstance(k, str) and isinstance(v, str) and len(v) <= 200 for k, v in tails.items()), 'TAIL_CHOICE_INVALID')
     d = w.page_dir(page_id); prev = []
     if state.get('panel_dialogue_revision'): prev = list(de.record(w.root, state['panel_dialogue_revision'], SCHEMA, 'DIALOGUE_REVISION').get('ops') or [])
@@ -463,6 +476,21 @@ def show_proposal(w, page_id, proposal_id):
     return prop
 
 
+SHOWN = ('summary', 'lines', 'choices', 'diff', 'change_sha256')
+
+
+def made_again(w, facts, ops):
+    """The proposal worked out again now, from its operations alone. All that the request shows must be exactly that."""
+    r = preview(w, facts['page'], ops, note=facts.get('note'))
+    need(all(json.loads(ws.canonical(r[k])) == facts.get(k) for k in SHOWN), 'DIALOGUE_PROPOSAL_CHANGED: it does not say what it does. Decline it and ask for a new one.')
+    return r
+
+
+def check_proposal(w, facts):
+    """Before the HUMAN is asked at all."""
+    made_again(w, facts, show_proposal(w, facts['page'], facts['proposal_id'])['ops'])
+
+
 def proposal_facts(w, page_id, proposal_id):
     """What a decision request holds: everything the HUMAN is shown, bound to the exact proposal and draft."""
     prop = show_proposal(w, page_id, proposal_id); h = w.page(page_id)['lettering']['head']
@@ -472,12 +500,13 @@ def proposal_facts(w, page_id, proposal_id):
 
 def confirmation(w, facts, tails=None):
     """What the window asks: the proposal made again now. It must come to exactly what the request showed; then with the
-    places the HUMAN chose, which the window names."""
+    places the HUMAN chose. `chosen`: what follows from those choices, which the request could not say."""
     need(proposal_facts(w, facts['page'], facts['proposal_id']) == facts, 'DIALOGUE_PROPOSAL_CHANGED'); prop = show_proposal(w, facts['page'], facts['proposal_id'])
-    r = preview(w, facts['page'], prop['ops'], note=prop.get('note'))
-    need(r['change_sha256'] == facts['change_sha256'], 'DIALOGUE_PROPOSAL_CHANGED: it does not come to what it says. Decline it and ask for a new one.')
+    r = made_again(w, facts, prop['ops'])
     if tails: r = preview(w, facts['page'], prop['ops'], note=prop.get('note'), tails=tails)
-    ready(r); return r
+    ready(r); chosen = [l for l in r['lines'] if l not in facts['lines']]
+    need(len(chosen) <= 14, 'TOO_MANY_TAIL_CHOICES: the window cannot show all of them. Decline it and ask for smaller proposals.')
+    return dict(r, chosen=chosen)
 
 
 def apply_proposal(w, page_id, proposal_id, expected_sha256, request_id=None, tails=None, shown=None):
@@ -491,11 +520,13 @@ def apply_proposal(w, page_id, proposal_id, expected_sha256, request_id=None, ta
 
 
 def window_lines(r, limit=9, width=200):
-    """The same change for the window on the desktop, which has little room: what is left out or shortened is said."""
-    out = [r['summary']]; short = False
-    for l in r['lines'][:limit]:
+    """The same change for the window on the desktop, which has little room: what is left out or shortened is said. What
+    follows from the HUMAN's own choice (`chosen`) is not in the Inbox, so it comes first and is never left out."""
+    chosen = r.get('chosen') or []; rest = [l for l in r['lines'] if l not in chosen]; limit = max(limit - len(chosen), 3)
+    out = [r['summary'], *([l['text'] for l in chosen])]; short = False
+    for l in rest[:limit]:
         t = l['text']; short = short or len(t) > width; out.append(t if len(t) <= width else t[:width - 1] + '…')
-    if len(r['lines']) > limit: out.append(f"and {len(r['lines']) - limit} more in the Inbox")
+    if len(rest) > limit: out.append(f"and {len(rest) - limit} more in the Inbox")
     if short: out.append('(Long lines are shortened here. The Inbox shows them whole.)')
     return out
 
