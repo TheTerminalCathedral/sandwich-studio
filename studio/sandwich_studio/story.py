@@ -309,12 +309,17 @@ def diff(old, new):
                               for f in sorted(set(old['files']) | set(new['files'])) if f.endswith('.md') and old['files'].get(f) != new['files'].get(f)}}
 
 
-def page_currentness(binding_source, current_manifest):
-    """Is a page's bound dialogue still what the appointed story says? (story-derived pages only)"""
-    if not binding_source: return 'NOT_FROM_STORY'
+def page_currentness(binding_source, current_manifest, bound=(), now=None):
+    """Is a page's dialogue still what the appointed story says? (story-derived pages only). `bound`: the lines the page was
+    made with, `now`: its lines as they are. PAGE_DIALOGUE_REVISED: the story did not change; the page was revised."""
+    if not binding_source or not any('story_dialogue_id' in e for e in binding_source['entries']) and binding_source['entries']: return 'NOT_FROM_STORY'
     if current_manifest is None: return 'STORY_SOURCE_MISSING'
     idx = dialogue_index(current_manifest)
+    names = {c['id']: c['name'] for c in current_manifest.get('characters', [])}; made = {x['entry_id']: x['speaker'] for x in bound}; live = None if now is None else {x['entry_id']: x for x in now}; revised = False
     for e in binding_source['entries']:
-        d = idx.get(e['story_dialogue_id'])
+        if 'story_dialogue_id' not in e: continue
+        d = idx.get(e['story_dialogue_id']); x = None if live is None else live.get(e['entry_id'], {'text': None, 'speaker': None})
+        if d is not None and x is not None and x['text'] == d['text'] and (x['speaker'] == names.get(d['speaker']) or x['speaker'] == made.get(e['entry_id']) and d['speaker'] == e['speaker_id']): continue  # the page says what the story says now
         if d is None or d['text'] != e['text'] or d['speaker'] != e['speaker_id']: return 'STORY_SOURCE_CHANGED'
-    return 'CURRENT'
+        revised = revised or x is not None
+    return 'PAGE_DIALOGUE_REVISED' if revised else 'CURRENT'

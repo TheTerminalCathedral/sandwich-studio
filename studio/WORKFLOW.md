@@ -34,6 +34,7 @@ Things to know:
 - Codex can do steps 4, 6–9 and 11 with the Studio open or closed (`AGENT-ACTIONS.md`); the plain commands need it
   closed (one writer per project). For 5, 12 and 13 Codex can only ask: you answer in the Studio.
 - A later story change never rewrites a page: the page shows `STORY_SOURCE_CHANGED`, and you decide what to do.
+  A page whose dialogue you revised shows `PAGE_DIALOGUE_REVISED` while the story itself is unchanged.
 
 ## Start Layer 1
 

@@ -344,11 +344,11 @@ def missing_lines(entries, script_text):
 
 
 def link_page(root, page, doc, vid):
-    """Record which script a page's dialogue came from: every dialogue line must be in this version's text. A page may be linked again."""
+    """Record which script a page's dialogue came from: every line the page has now must be in this version's text. A page may be linked again."""
     from . import authoring
     w = authoring.open_project(root); s = Store(w.root); d = w.page_dir(page); v = s.version(doc, vid)
     need(s.document(doc)['type'] == 'SCENE_SCRIPT', 'DOCUMENT_IS_NOT_A_SCENE_SCRIPT')
-    entries = ws.read_json(d / 'DIALOGUE_BINDING.json')['entries']; gone = missing_lines(entries, text_of(v['data'], vid))
+    entries = w.dialogue(page)[0]; gone = missing_lines(entries, text_of(v['data'], vid))
     need(not gone, 'SCRIPT_DOES_NOT_HOLD_THE_PAGE_DIALOGUE: ' + ', '.join(gone)[:200])
     p = d / 'SCRIPT_LINK.json'; old = sha(p.read_bytes()) if p.is_file() else None
     link = {'schema': LINK_SCHEMA, 'page': page, 'document': doc, 'version_id': vid, 'label': v['label'], 'replaces_link_sha256': old,
@@ -360,11 +360,11 @@ def script_currentness(root, page, store=None, override=None):
     """Is the page's dialogue, as it is now, still in the appointed script (or in `override`: {document: version_id})?"""
     w = ws.Workspace(root); p = w.page_dir(page) / 'SCRIPT_LINK.json'
     if not p.is_file(): return {'state': 'NOT_LINKED'}
-    link = ws.read_json(p); s = store or Store(root); entries = ws.read_json(w.page_dir(page) / 'DIALOGUE_BINDING.json')['entries']
+    link = ws.read_json(p); s = store or Store(root); entries, revised = w.dialogue(page)
     vid = (override or {}).get(link['document']) or (s.current(link['document']) or {}).get('version_id')
-    if vid is None: return {'state': 'SCRIPT_HAS_NO_CURRENT_VERSION', 'document': link['document'], 'linked_version': link['version_id']}
+    if vid is None: return {'state': 'SCRIPT_HAS_NO_CURRENT_VERSION', 'document': link['document'], 'linked_version': link['version_id'], 'page_revised': revised}
     gone = missing_lines(entries, text_of(s.version(link['document'], vid)['data'], vid))
-    return {'state': 'SCRIPT_CHANGED' if gone else 'CURRENT', 'document': link['document'], 'linked_version': link['version_id'], 'version_id': vid, 'entries_not_in_script': gone}
+    return {'state': 'SCRIPT_CHANGED' if gone else 'CURRENT', 'document': link['document'], 'linked_version': link['version_id'], 'version_id': vid, 'entries_not_in_script': gone, 'page_revised': revised}
 
 
 def page_state(root, page):

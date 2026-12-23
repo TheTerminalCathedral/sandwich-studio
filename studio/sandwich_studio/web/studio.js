@@ -216,7 +216,8 @@ function pageSources(pg) {
 // ---- Pages: the strip of the book on the left, the page itself in the middle, what you can do with it on the right ----
 let stripFilter = localStorage.getItem('sandwich-strip-filter') || 'all', stripSearch = '', thumbs = {};
 const STRIP_FILTERS = [['all', 'All pages'], ['WORKING', 'Drafts'], ['SELECTED', 'Approved'], ['FINAL', 'Final'], ['attention', 'Needs attention']];
-const attention = pg => !!(pg.problem || !pg.artwork.current || (pg.story_source && pg.story_source.state !== 'CURRENT' && pg.story_source.state !== 'NOT_FROM_STORY') || (pg.script && pg.script.state === 'SCRIPT_CHANGED') || (pg.decisions && pg.decisions.recovery_required));
+const STORY_FINE = ['CURRENT', 'NOT_FROM_STORY', 'PAGE_DIALOGUE_REVISED'];
+const attention = pg => !!(pg.problem || !pg.artwork.current || (pg.story_source && !STORY_FINE.includes(pg.story_source.state)) || (pg.script && pg.script.state === 'SCRIPT_CHANGED') || (pg.decisions && pg.decisions.recovery_required));
 async function project() {
   const p = await get('/api/project');
   $('#project').textContent = p.display_name; $('#project').title = `${p.project_id} · Sandwich Studio`; document.title = `${viewNow ? (PLACE[viewNow] || viewNow) + ' · ' : ''}${p.display_name}`;
@@ -237,7 +238,9 @@ function drawStrip({p, rec}) {  // what the Studio last sent, filtered here: sea
     el('div', {class: 'strip-text'}, stripPick ? el('label', {class: 'strip-pick small', onclick: ev => ev.stopPropagation(), onkeydown: ev => ev.stopPropagation()}, el('input', {type: 'checkbox', class: 'strip-pick-box', 'data-page': pg.id, checked: stripPick.has(pg.id) ? '' : null, 'aria-label': `Select ${pg.title}`, onchange: ev => { if (ev.target.checked) stripPick.add(pg.id); else stripPick.delete(pg.id); pickBar(); }}), ' Select') : '', el('h3', {}, `${pg.order}. ${pg.title}`),
     el('div', {}, el('span', {class: 'st ' + (STATE_CLASS[pg.review_state] || ''), 'data-state': pg.review_state}, words(pg.review_state)), pg.decisions && pg.decisions.newer_working_version ? el('span', {class: 'muted small'}, ' · newer draft waiting') : ''),
     rec[pg.id] ? el('div', {class: 'recorded-states small'}, 'Recorded: ', ...rec[pg.id].states.map(s => el('span', {class: 'state'}, s))) : '',
-    pg.story_source && pg.story_source.state !== 'NOT_FROM_STORY' && pg.story_source.state !== 'CURRENT' ? el('div', {class: 'bad small', 'data-story-state': pg.story_source.state}, 'The story changed after this page was made') : '',
+    pg.story_source && !STORY_FINE.includes(pg.story_source.state) ? el('div', {class: 'bad small', 'data-story-state': pg.story_source.state}, 'The story changed after this page was made') : '',
+    pg.story_source && pg.story_source.state === 'PAGE_DIALOGUE_REVISED' ? el('div', {class: 'muted small', 'data-story-state': pg.story_source.state}, 'The dialogue of this page was revised and is no longer word for word the story') : '',
+    pg.script_source && pg.script_source.not_in_script && pg.script_source.not_in_script.length ? el('div', {class: 'muted small', 'data-not-in-script': pg.script_source.not_in_script.length}, `${pg.script_source.not_in_script.length} line(s) on this page are not in the script ${pg.script_source.document}`) : '',
     pg.script && pg.script.state === 'SCRIPT_CHANGED' ? el('div', {class: 'bad small', 'data-script-state': pg.script.state}, `The appointed script no longer holds ${pg.script.entries_not_in_script.length} of this page's lines (${pg.script.document}). The lettering is not changed.`) : '',
     pg.problem ? el('div', {class: 'bad small', 'data-problem': pg.id}, 'This page could not be read. Your other pages are not affected. ' + pg.problem) : pg.artwork.current ? '' : el('div', {class: 'bad small'}, 'The artwork file has changed since it was added to this page'),
     pg.incomplete_previews ? el('div', {class: 'tag'}, 'An interrupted preview is kept but not used') : ''))));
@@ -429,6 +432,10 @@ async function decisions(id, pg) {
       combWrap.replaceChildren(...kids);
     } catch (e) { tell(combWrap, e, 'Combined review unavailable: '); }
   };
+  const strange = pg.script_source && pg.script_source.not_in_script;
+  if (strange && strange.length) box.append(el('div', {class: 'card small', id: 'not-in-script'}, el('b', {}, `Not in the script ${pg.script_source.document} (${pg.script_source.label || pg.script_source.version_id})`), el('p', {class: 'muted small'}, 'The page was made from this script. These lines were written for the page or changed since; they do not come from the script.'),
+    el('ul', {}, ...strange.map(x => el('li', {}, `Panel ${x.panel}, ${x.speaker || 'caption'}: “${x.text}”`)))));
+  if (pg.script_source && pg.script_source.problem) box.append(el('p', {class: 'bad small'}, 'It cannot be checked now which lines are in the script: ' + pg.script_source.problem));
   box.append(more('Combined Revision & Source Review', el('button', {class: 'ghost', onclick: loadCombined}, 'Load combined page & source review'), combWrap));
   const altWrap = el('div', {class: 'alternates-box'});
   const loadAlts = async () => {
@@ -453,11 +460,19 @@ async function decisions(id, pg) {
   };
   box.append(more('Compare alternate drafts', el('button', {class: 'ghost', onclick: loadAlts}, 'Compare alternates side-by-side'), altWrap));
   const dlgOps = el('textarea', {rows: 3, style: 'width:100%', placeholder: '[{"op":"replace","entry_id":"...","text":"..."}]', 'aria-label': 'Dialogue revision operations JSON'});
-  const dlgMsg = el('div', {role: 'status', class: 'small'});
+  const dlgMsg = el('div', {role: 'status', class: 'small'}), dlgSeen = el('div', {id: 'dialogue-preview'}), dlgPicks = {}; let dlgShown = null;
+  const dlgApply = el('button', {class: 'primary', disabled: '', onclick: async () => { try { const r = await post('/human/dialogue-revision-apply', {page: id, ops: dlgShown.ops, tails: dlgShown.tails, change_sha256: dlgShown.r.change_sha256}); notice(`Applied: draft revision ${r.new_revision}. One Undo in the lettering editor takes it back.`, 'ok'); await page(id); } catch (e) { tell(dlgMsg, e, 'Not applied: '); } }}, 'Apply dialogue revision');
+  const dlgForget = () => { dlgShown = null; dlgApply.disabled = true; dlgSeen.replaceChildren(); }; let dlgTurn = 0;
+  const dlgPreview = async () => {  // Apply is possible only for exactly what is shown here
+    dlgForget(); const turn = ++dlgTurn; dlgMsg.className = 'muted small'; dlgMsg.textContent = 'Working out what changes…';
+    try {
+      const ops = JSON.parse(dlgOps.value), tails = {...dlgPicks}, r = await post('/human/dialogue-revision-preview', {page: id, ops, tails}); if (turn !== dlgTurn) return;
+      dlgSeen.replaceChildren(...dialogueChanges(r), ...tailQuestions(r.choices, dlgPicks, dlgPreview), ...Object.keys(tails).length ? [el('button', {class: 'ghost', onclick: () => { for (const k of Object.keys(dlgPicks)) delete dlgPicks[k]; dlgPreview(); }}, 'Choose the tails again')] : []);
+      dlgShown = {ops, tails, r}; dlgApply.disabled = !r.valid; dlgMsg.className = r.valid ? 'ok small' : 'bad small'; dlgMsg.textContent = r.valid ? 'This is exactly what Apply does. Nothing is changed yet.' : r.choices.length ? 'Choose where the tail points; then you can apply it.' : 'It cannot be applied like this: it brings a new technical error.';
+    } catch (e) { if (turn === dlgTurn) tell(dlgMsg, e, 'Preview failed: '); } };
+  dlgOps.oninput = () => { dlgTurn++; dlgForget(); for (const k of Object.keys(dlgPicks)) delete dlgPicks[k]; dlgMsg.textContent = ''; };
   box.append(more('Edit dialogue', el('p', {class: 'muted small'}, 'Preview or apply page-scoped dialogue revisions (add, replace, remove) as a new draft without rewriting the appointed script.'), dlgOps,
-    el('div', {class: 'row'},
-      el('button', {class: 'ghost', onclick: async () => { try { const r = await post('/human/dialogue-revision-preview', {page: id, ops: JSON.parse(dlgOps.value)}); dlgMsg.className = 'ok small'; dlgMsg.textContent = `Preview valid=${r.valid}: +${r.diff.added.length} ~${r.diff.replaced.length} -${r.diff.removed.length}`; } catch (e) { tell(dlgMsg, e, 'Preview failed: '); } }}, 'Preview dialogue revision'),
-      el('button', {class: 'primary', onclick: async () => { try { const r = await post('/human/dialogue-revision-apply', {page: id, ops: JSON.parse(dlgOps.value)}); dlgMsg.className = 'ok small'; dlgMsg.textContent = `Applied draft revision ${r.new_revision}.`; await page(id); } catch (e) { tell(dlgMsg, e, 'Apply failed: '); } }}, 'Apply dialogue revision')), dlgMsg));
+    el('div', {class: 'row'}, el('button', {class: 'ghost', onclick: dlgPreview}, 'Preview dialogue revision'), dlgApply), dlgMsg, dlgSeen));
   $('#page-decisions').append(box);
   // details: exact versions, identities and the decision history
   const cur = d.versions.filter(v => head && v.identity.state_hash === head.hash && v.editor_revision === head.revision).pop();
@@ -1397,12 +1412,21 @@ function batchResult(box, out, list) {
     el('ul', {}, ...out.results.map(x => el('li', {'data-outcome': x.outcome}, `${name(x.id)} — ${OUTCOME_WORDS[x.outcome] || x.outcome}`, x.reason ? el('span', {class: 'muted'}, ' (' + why(x.reason) + ')') : ''))), el('p', {class: 'muted small'}, `Recorded as ${out.id}. Each answer is also kept with its own request.`));
   if (good) notice(box.firstChild.textContent, 'ok');
 }
+// A dialogue revision in the Studio's own words (dialogue_revisions.py): the preview, the Inbox and the window say the same.
+const CHANGE_GROUPS = [['What changes', ['text', 'speaker', 'panel', 'order', 'added', 'removed', 'tail', 'joined'], ''], ['What is lost', ['lost'], 'warn'], ['Why it cannot be applied', ['error'], 'bad'], ['Already on the page', ['already'], 'muted']];
+function dialogueChanges(r) {
+  return [el('p', {class: 'dialogue-summary'}, el('b', {}, r.summary)), ...CHANGE_GROUPS.map(([name, kinds, cls]) => { const ls = r.lines.filter(l => kinds.includes(l.kind)); return ls.length ? el('div', {class: ('dialogue-group ' + cls).trim(), 'data-group': name}, el('div', {class: 'dcard-kind'}, name), el('ul', {}, ...ls.map(l => el('li', {'data-change': l.kind}, l.text)))) : ''; })];
+}
+function tailQuestions(choices, picks, changed) {
+  return choices.map(c => { const s = el('select', {class: 'tail-choice', 'data-entry': c.entry_id, 'aria-label': c.question, onchange: () => { if (s.value) picks[c.entry_id] = s.value; else delete picks[c.entry_id]; changed(); }}, el('option', {value: ''}, 'Choose…'), ...c.options.map(o => el('option', {value: o.value}, o.label)));
+    return el('div', {class: 'card'}, el('p', {}, c.question), el('p', {class: 'muted small'}, 'The Studio does not guess. The tail points at:'), s); });
+}
 async function decisionCard(d, focused, picks) {
   const r = d.request, f = r.facts, msg = el('div', {class: 'decision-result', role: 'status'}), extra = {}, kids = []; let media = null, shown = false;
   const [title, impact] = askedWhat(r), group = INBOX_GROUP[r.kind] || 'all';
   // What the HUMAN looked at is said by the HUMAN: a page approval or FINAL by its picture being shown (as in Review), anything else by
   // ticking that they looked at it, which is possible only once everything the card shows (also its pictures) is there.
-  const byPicture = r.kind === 'PAGE_SELECT' || r.kind === 'PAGE_FINAL'; let pending = 0, broken = false, built = false;
+  const byPicture = r.kind === 'PAGE_SELECT' || r.kind === 'PAGE_FINAL'; let pending = 0, broken = false, built = false, ready = () => true;
   const pick = picks && !d.on_its_own ? el('input', {type: 'checkbox', class: 'decision-pick', disabled: '', 'aria-label': 'Select: ' + title, 'aria-describedby': r.id + '-hint'}) : null;
   const looked = byPicture ? null : el('input', {type: 'checkbox', class: 'decision-looked', disabled: '', onchange: () => sync()});
   const hint = el('p', {class: 'muted small', id: r.id + '-hint'}, byPicture ? 'You can confirm or select it once its picture is shown.' : 'Tick that you have looked at it; then you can confirm it or select it.');
@@ -1429,13 +1453,12 @@ async function decisionCard(d, focused, picks) {
   else if (r.kind === 'REFERENCE_RULING') { media = picture('/asset?path=' + encodeURIComponent(f.path), f.name); kids.push(el('div', {class: 'muted'}, `${f.name} (${f.kind.toLowerCase()}) · ${f.role || 'no role'} · now ${f.status_now || '—'}`), f.note ? el('p', {class: 'muted'}, 'Reason: ' + f.note) : ''); }
   else if (r.kind === 'LETTERING_UNLOCK') { kids.push(el('div', {}, `Balloon ${f.balloon_id}: “${f.text}”.`)); shown = true; }
   else if (r.kind === 'DIALOGUE_REVISION') {
-    const df = f.diff || {added: [], replaced: [], removed: [], unchanged_count: 0};
-    const lines = [
-      ...(df.added || []).map(x => `+ [${x.entry_id}] P${x.panel} ${x.speaker || '(caption)'}: ${x.text}`),
-      ...(df.replaced || []).map(x => `~ [${x.entry_id}] "${x.before.text}" -> "${x.after.text}"`),
-      ...(df.removed || []).map(x => `- [${x.entry_id}] P${x.panel} ${x.speaker || '(caption)'}: ${x.text}`),
-    ];
-    kids.push(el('div', {class: 'muted'}, `Proposal ${f.proposal_id} · ${df.unchanged_count || 0} balloon(s) unchanged`), el('pre', {class: 'mono small'}, lines.join('\n') || '(no changes)'));
+    if (!f.lines) kids.push(el('p', {class: 'bad'}, 'This request was made by an earlier version and does not say everything it changes. Decline it and ask for a new one.'));
+    else {
+      kids.push(el('div', {class: 'muted'}, `Proposal ${f.proposal_id} · ${f.diff.unchanged_count} line(s) unchanged`), ...dialogueChanges(f), f.note ? el('p', {class: 'muted'}, 'Note: ' + f.note) : '');
+      if (f.choices.length) { const tails = {}; extra._tails = () => tails; ready = () => f.choices.every(c => tails[c.entry_id]); kids.push(...tailQuestions(f.choices, tails, () => sync())); hint.textContent = 'Choose where each tail points and tick that you have looked at it; then you can confirm it.'; }
+      if (f.lines.some(l => l.kind === 'error')) ready = () => false;
+    }
     shown = true;
   }
   else { const all = await get('/api/work-orders'), w = all.work_orders.find(x => x.order.id === f.id); kids.push(el('div', {class: 'mono muted'}, `${f.id} · ${f.operation} · page ${f.page || '—'} · ${f.state}`), ...(w ? [el('div', {}, w.order.deliverables.join(' ')), w.order.result_language ? el('div', {class: 'muted'}, 'Result language: ' + w.order.result_language.language) : '', w.order.note ? el('div', {}, 'Note: ' + w.order.note) : ''] : []));
@@ -1473,13 +1496,13 @@ async function decisionCard(d, focused, picks) {
   const reqChanges = r.kind === 'WORK_ORDER_ACCEPT' ? el('button', {class: 'decision-changes', disabled: ''}, 'Request changes') : null;
   const no = el('button', {class: 'decision-no'}, 'Decline');
   const lookBtn = r.kind === 'PAGE_SELECT' ? el('button', {class: 'decision-look', onclick: () => look(f.page)}, 'Look closely') : '';
-  const isReady = () => shown && !broken && (!looked || looked.checked);
+  const isReady = () => shown && !broken && ready() && (!looked || looked.checked);
   function sync() { if (!built) return; if (looked) looked.disabled = !shown || broken; yes.disabled = !isReady() || (r.kind === 'PAGE_SELECT' && !!d.on_its_own); if (reqChanges) reqChanges.disabled = !isReady(); hint.hidden = isReady();
     if (pick) { pick.disabled = !isReady(); if (pick.disabled) pick.checked = false; const p = picks.get(r.id); if (p && p.ready) p.ready(); } }
   const body = () => ({id: r.id, request_sha256: r.request_sha256, ...(byPicture ? {shown: shown && !broken} : {looked: !!(looked && looked.checked)})});
   const send = answer => async () => { msg.className = 'muted'; msg.textContent = ''; try {
     const payload = {...body(), answer};
-    for (const [k, i] of Object.entries(extra)) { if (k === '_revision_scope') { const rs = i(); if (answer === 'REQUEST_CHANGES' && rs) payload.revision_scope = rs; } else payload[k] = i.value; }
+    for (const [k, i] of Object.entries(extra)) { if (k === '_revision_scope') { const rs = i(); if (answer === 'REQUEST_CHANGES' && rs) payload.revision_scope = rs; } else if (k === '_tails') { if (answer === 'CONFIRM') payload.tails = i(); } else payload[k] = i.value; }
     await human('/human/decision', payload);
     notice(answer === 'CONFIRM' ? 'Confirmed: ' + title.replace(/\?$/, '') : answer === 'REQUEST_CHANGES' ? 'Changes requested. Submitted result kept in history.' : 'Declined.', 'ok'); msg.className = 'ok'; msg.textContent = 'Recorded. Updating the Inbox…'; await inbox(); project().catch(() => {}); } catch (e) { tell(msg, e, '', ' Open the Inbox again to check the current status.'); } };
   yes.onclick = send('CONFIRM'); if (reqChanges) reqChanges.onclick = send('REQUEST_CHANGES'); no.onclick = send('DECLINE');

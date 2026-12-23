@@ -236,11 +236,13 @@ class Documents(unittest.TestCase):
         self.assertEqual(agent(self.proj, 'page.show', page='PAGE_002')['script']['state'], 'SCRIPT_CHANGED')
         self.assertIn('SCRIPT_DOES_NOT_HOLD_THE_PAGE_DIALOGUE', agent(self.proj, 'document.link_page', ok=False, project_id=PID, page='PAGE_002', document='SCRIPT', version_id=v2))
         # the page's dialogue is changed to the new line: it matches again, without a new link
-        bp = self.proj / 'pages' / 'PAGE_002' / 'DIALOGUE_BINDING.json'; original = bp.read_bytes(); b = json.loads(bp.read_text(encoding='utf-8')); b['entries'][0]['text'] = 'A NEW LINE IN ITS PLACE'; bp.write_bytes(jb(b))
-        self.assertEqual(dm.script_currentness(self.proj, 'PAGE_002')['state'], 'CURRENT')
-        b['entries'][0]['text'] = 'A line that is in no script'; bp.write_bytes(jb(b)); self.assertEqual(dm.script_currentness(self.proj, 'PAGE_002')['state'], 'SCRIPT_CHANGED', 'an edited line is checked too')
+        from sandwich_studio import dialogue_revisions as dr
+        at = lambda: {'page': 'PAGE_002', **{k: v for k, v in zip(('state_hash', 'revision'), (lambda h: (h['hash'], h['revision']))(agent(self.proj, 'lettering.show', page='PAGE_002')['head']))}}
+        at(); eid = json.loads((self.proj / 'pages/PAGE_002/DIALOGUE_BINDING.json').read_text(encoding='utf-8'))['entries'][0]['entry_id']; revise = lambda text: dr.apply(ws.Workspace(self.proj), 'PAGE_002', [{'op': 'replace', 'entry_id': eid, 'text': text}])
+        revise('A NEW LINE IN ITS PLACE'); self.assertEqual(dm.script_currentness(self.proj, 'PAGE_002')['state'], 'CURRENT')
+        revise('A line that is in no script'); self.assertEqual(dm.script_currentness(self.proj, 'PAGE_002')['state'], 'SCRIPT_CHANGED', 'an edited line is checked too')
         self.assertIn('SCRIPT_DOES_NOT_HOLD', agent(self.proj, 'document.link_page', ok=False, project_id=PID, page='PAGE_002', document='SCRIPT', version_id=v1))
-        bp.write_bytes(original)
+        for _ in range(2): agent(self.proj, 'lettering.undo', **at())
         relinked = agent(self.proj, 'document.link_page', project_id=PID, page='PAGE_001', document='SCRIPT', version_id=v2); self.assertIsNotNone(relinked['replaces_link_sha256'], 'a page may be linked again')
         st = self.studio(); r = agent(self.proj, 'decision.request', kind='DOCUMENT_APPOINT', document='SCRIPT', version_id=v1)
         self.assertEqual(r['about']['pages_that_would_change'], [], 'going back to v1 makes PAGE_002 match again')

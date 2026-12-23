@@ -8,8 +8,15 @@ the HUMAN.
 ## Reset to defaults
 
 *Reset to defaults* in the lettering editor (agent `lettering.reset_defaults`) gives a balloon what a new page gives
-it: the NORMAL balloon style, no emphasis, the page's font family and size, the creation width (its panel's width less
-a margin, 60 to 150 pt), normal body size, an automatic tail tip and attachment, and computed line breaks.
+it: the NORMAL balloon style, no emphasis, the page's font family and size, the creation width, normal body size, an
+automatic tail tip and attachment, and computed line breaks.
+
+- **The creation width follows the words.** It is the width of the text on one line with some room around it, at least
+  42 pt and at most the panel's width less a margin (150 pt at most, and 60 pt in a very narrow panel). A short answer
+  gets a small balloon; a line that is longer than that gets the widest one and is broken into lines. Until 0.8.0-beta.1 every balloon got
+  the widest one, so resetting a balloon from an older page can make it narrower. One Undo takes it back.
+- **A caption without a speaker stays a caption.** It has nobody to point at. A caption whose speaker has a known place
+  in the panel becomes a balloon with a tail again.
 
 - **Chosen line breaks are dropped** (also under a width lock); a later width change computes new ones.
 - **Locks are kept.** A locked width, body size, tail tip or tail attachment stays as it is, and the record says which
@@ -26,11 +33,37 @@ whole text, a balloon style, a text size (0 for the page default), or *Lock posi
 - **Preview first.** *Preview* makes the change on a copy. It shows what would change, and which findings it would add
   or remove. Nothing is saved.
 - **One revision.** *Apply* checks the change as a whole and saves it as one revision; one Undo takes all of it back.
-  If one part is refused (an unknown balloon, a face that is not qualified), nothing is changed.
+  If one part is refused (an unknown balloon, a face that is not qualified, a caption without a speaker that would get a
+  tail), nothing is changed, and the message names the balloon.
 - **Locks only go on.** A batch can lock; unlocking stays a HUMAN decision, one property at a time. An agent cannot
   undo a change that added locks.
 
-## Automatic placement
+## Captions
+
+The style *Caption box* draws a box without a tail. It can be put on any balloon and taken off again: a balloon that has
+a speaker gets its tail back. A caption that has no speaker, or whose speaker's place in the panel is not known, cannot
+get a tail (`CAPTION_HAS_NO_SPEAKER`, `SPEAKER_PLACE_NOT_KNOWN`); give it a speaker with *Edit dialogue* in Pages.
+
+## Editing the dialogue of a page
+
+*Edit dialogue* in Pages changes, adds or removes lines on a page that is already lettered. An assistant can only propose
+it (`page.propose_dialogue_revision`, then `decision.request kind=DIALOGUE_REVISION`); you decide in the Inbox. The
+appointed script is not rewritten.
+
+- **You see every change first:** text, speaker, panel, reading order, additions, removals and where tails point. The
+  window on the desktop says the same, shortened when it is long. What is applied is what you were shown; if anything
+  is different by then, nothing is applied.
+- **Everything else stays:** sizes, fonts, connections, layers and every balloon that is not edited. In the edited
+  balloon, bold and italic stay on the words that are still there. What cannot be kept is listed under *What is lost*.
+- **Lines of 10 to 18 words** with emphasis, or in a font or size that is not the default, get a compact balloon: this
+  version cannot lay them out in a normal balloon in a reasonable time. The preview says so. A caption of that length
+  loses its emphasis, and is refused in a font or size that is not the default.
+- **Tails.** A tail points at the speaker's own place when that is certain. Otherwise you choose: a place on the page, a
+  new place, or a caption without a tail. Nothing is applied before you have chosen.
+- **Problems.** A technical problem that was already on the page is shown and does not stop you. A new one, or one that
+  gets worse, does.
+- **Locks.** A change that would move a locked balloon or tail is refused and names it.
+
 
 *Place automatically* (agent `lettering.auto_place`, optionally for named balloons) places the balloons nobody has
 placed: those still at the position a new page gave them, not locked, and not moved by the HUMAN. Fixture and imported
@@ -50,7 +83,7 @@ balloons, and every balloon the HUMAN placed, stay where they are.
 *Line breaks…* (agent `lettering.reflow_options`) lists the line breaks a balloon can have at its width. Each option
 passed the exact fitter, and the best come first: fewest lines, then least height. *Use these lines*
 (`lettering.apply_reflow option=N`) keeps the chosen one. A later change of the width or the text computes new line
-breaks.
+breaks; a dialogue revision says so before it is applied.
 
 It is offered for balloons of the default type: the page's font and size, no emphasis, no compact layout. For other
 balloons the line breaks are computed.

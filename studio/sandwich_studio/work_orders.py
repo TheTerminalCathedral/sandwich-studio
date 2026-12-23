@@ -702,7 +702,7 @@ class Orders:
             parts.append('Full-page rework requested.')
         if ev.get('preserve'): parts.append('Preserve: ' + ev['preserve'])
         if ev.get('change'): parts.append('Change: ' + ev['change'])
-        note = ' '.join(parts)[:500] or f'Follow-up to {wid}'
+        note = ' '.join(parts) or f'Follow-up to {wid}'
         page = o['scope'].get('page')
         book_page = o['scope'].get('book_page')
         if page and page in self.w.page_ids():

@@ -144,10 +144,7 @@ class Decisions:
             return {'id': args['id'], 'operation': s['order']['operation'], 'page': s['order']['scope']['page'], 'order_sha256': s['order']['order_sha256'], 'state': s['state'], 'result_files': (s['result'] or {}).get('files'), **({'available_panels': avail_panels} if avail_panels else {})}
         if kind == 'DIALOGUE_REVISION':
             from . import dialogue_revisions as dr_mod
-            prop = dr_mod.show_proposal(self.w, args.get('page'), args.get('proposal_id'))
-            h = self.w.page(args['page'])['lettering']['head']
-            need(h is not None and h['hash'] == prop['base_head'] and h['revision'] == prop['base_revision'], 'DRAFT_CHANGED_SINCE_PROPOSAL')
-            return {'page': args['page'], 'proposal_id': prop['proposal_id'], 'proposal_sha256': prop['proposal_sha256'], 'base_head': prop['base_head'], 'base_revision': prop['base_revision'], 'diff': prop['diff'], 'note': prop.get('note')}
+            return dr_mod.proposal_facts(self.w, args.get('page'), args.get('proposal_id'))
         d = self.w.page_dir(page); h = ws.read_json(d / 'draft' / 'head.json'); s = self.w._snapshot(d, h['hash']); b = next((b for b in s['balloons'] if b['id'] == args.get('balloon_id')), None)
         need(b is not None, 'BALLOON_NOT_FOUND'); need(b['locks'].get(args.get('component')) is True, 'COMPONENT_IS_NOT_LOCKED')
         return {'page': page, 'balloon_id': b['id'], 'component': args['component'], 'text': b['text'], 'head': h['hash'], 'revision': h['revision']}
@@ -421,7 +418,7 @@ class Decisions:
         elif k == 'DIALOGUE_REVISION':
             from . import dialogue_revisions as dr_mod
             if unlock is not None and hasattr(unlock, 'require_no_editor'): unlock.require_no_editor()
-            result = dr_mod.apply_proposal(self.w, f['page'], f['proposal_id'], f['proposal_sha256'], request_id=rid)
+            result = dr_mod.apply_proposal(self.w, f['page'], f['proposal_id'], f['proposal_sha256'], request_id=rid, tails=body.get('tails') or None, shown=body.get('dialogue_shown'))
         elif k == 'PAGE_NUMBERING':
             from . import numbering
             result = numbering.confirm(self.w, f, rid, 'HUMAN_LOCAL_BROWSER_SESSION')
