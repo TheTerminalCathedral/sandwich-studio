@@ -63,7 +63,9 @@ FROZEN = {'0.4.0-beta.1': ('6c5a3e3279c998cee1d0f921e6d71c1a4eb6a53cf327bc6e5b8c
           '0.8.0-beta.1': ('231c63bdbc6b68d85e12142104fdfc773acd681a5dc3b87b0f843cf7acd23e57',
                            '1faa1aaaa5bab8f46ad30512968307874cfc3f2fd2c17a7d3d9582c37e0627fe'),
           '0.9.0-beta.1': ('7df3e25df72b61e5d20d2d78abbd614a16860d790760e7e3662bda38ad448911',
-                           'e8c01dd191afa6b2306589ff096a1f0e0156509620bc40f6c6d3da5380572758')}
+                           'e8c01dd191afa6b2306589ff096a1f0e0156509620bc40f6c6d3da5380572758'),
+          '0.9.1-beta.1': ('3d3f5245d60f89eb4d557a15f55b10d7836bfc1732f40b4cf872b97b7e0636a6',
+                           '25b6ff56c2ec55202d463f2fdc2c901eac962354f6c61fb01616f84807dd86c0')}
 
 
 def sha(b): return hashlib.sha256(b).hexdigest()

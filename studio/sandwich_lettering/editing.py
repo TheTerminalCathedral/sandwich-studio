@@ -1,6 +1,7 @@
 """Lettering editing beyond one property (WP05, P1). See docs/LETTERING-EDITING.md.
 
-- RESET_BALLOON_DEFAULTS (LET-016): a balloon back to the defaults a new page gets: NORMAL style, no emphasis, the
+- RESET_BALLOON_DEFAULTS (LET-016): a balloon back to the defaults a new page gets: NORMAL style (a caption that has
+  nobody to point at stays a caption), no emphasis, the
   page's font family and size, the creation width, normal body size, automatic tail tip and attachment, the computed
   line breaks. A locked component is kept, and said so. Its position stays: where a balloon sits is not a default.
 - BATCH_EDIT and PREVIEW_BATCH_EDIT (LET-023): one change for several balloons (reset, font family, font size, text
@@ -16,6 +17,7 @@
 Every change runs through the same commit as every other edit (layout, validation, one new revision); agents act on a
 claimed HUMAN instruction and never mark anything as HUMAN-protected."""
 import copy, math
+from . import speakers
 
 COMPONENTS = ('position', 'width', 'tail_tip', 'tail_attachment', 'body_scale')
 STYLES = ('REGULAR', 'BOLD', 'ITALIC', 'BOLD_ITALIC')
@@ -55,11 +57,14 @@ def creation_width(s, b, x=None):
     return round(w * 1e6)
 
 
-def reset(s, b, x=None):
+def reset(s, b, x=None, initial=None):
     """The balloon at its defaults, locks respected. Returns (what was reset, what a lock kept)."""
-    done, kept = [], []; ex = b['expressive']
-    if ex['balloon_style'] != 'NORMAL' or ex['spans']: done.append('style')
-    ex['balloon_style'] = 'NORMAL'; ex['spans'] = []; b.pop('compact_envelope', None)
+    done, kept = [], []; ex = b['expressive']; style = 'NORMAL'
+    if ex['balloon_style'] == 'CAPTION':  # its default is a tail only when there is somebody to point at
+        if speakers.can_have_a_tail(s, initial, b): speakers.ready_for_a_tail(s, initial, b)
+        else: style = 'CAPTION'
+    if ex['balloon_style'] != style or ex['spans']: done.append('style')
+    ex['balloon_style'] = style; ex['spans'] = []; b.pop('compact_envelope', None)
     for prop in ('font_family', 'font_size_micropt'):
         if (s.get('expressive_overrides') or {}).get(prop, {}).pop('balloon:' + b['id'], None) is not None: done.append(prop)
     if b['locks'].get('width'): kept.append('width')
@@ -77,8 +82,9 @@ def reset(s, b, x=None):
     return done, kept
 
 
-def batch(s, q, x):
-    """Apply one change to several balloons of this state (in place). Refused as a whole when any part is refused."""
+def batch(s, q, x, initial=None):
+    """Apply one change to several balloons of this state (in place). Refused as a whole when any part is refused, and the
+    refusal names the balloon."""
     ids = q.get('balloon_ids'); ch = q.get('changes')
     need(isinstance(ids, list) and 1 <= len(ids) <= MAX_BATCH and len(set(ids)) == len(ids) and all(isinstance(i, str) for i in ids), f'BATCH_BALLOONS_INVALID: 1 to {MAX_BATCH} different balloons')
     need(isinstance(ch, dict) and ch and set(ch) <= set(CHANGES), 'BATCH_CHANGES_INVALID: ' + ', '.join(CHANGES))
@@ -89,17 +95,26 @@ def batch(s, q, x):
     if 'lock' in ch: need(isinstance(ch['lock'], list) and ch['lock'] and set(ch['lock']) <= set(COMPONENTS), 'BATCH_CHANGES_INVALID: lock is a list of ' + ', '.join(COMPONENTS) + ' (unlocking is a HUMAN decision, one at a time)')
     if 'reset' in ch: need(ch['reset'] is True, 'BATCH_CHANGES_INVALID: reset is true')
     report = {}
-    for bid in ids:
+    def one(bid):
         b = balloon(s, bid); r = report[bid] = {}
-        if ch.get('reset'): r['reset'], r['kept_by_lock'] = reset(s, b, x)
+        if ch.get('reset'): r['reset'], r['kept_by_lock'] = reset(s, b, x, initial)
         h = x.text_hash(b['text'])
         for op, key, extra in (('SET_FONT_FAMILY', 'font_family', lambda v: {'scope': 'balloon', 'value': v}), ('SET_FONT_SIZE', 'font_size_micropt', lambda v: {'scope': 'balloon', 'value': v}),
                                ('SET_TEXT_STYLE', 'text_style', lambda v: {'style': v, 'start': 0, 'end': len(b['text'])}), ('SET_BALLOON_STYLE', 'balloon_style', lambda v: {'style': v})):
             if key not in ch: continue
             if op == 'SET_BALLOON_STYLE' and ch[key] != 'JAGGED': b.pop('compact_envelope', None)
             if op == 'SET_BALLOON_STYLE' and ch[key] == 'CAPTION': b.pop('compact_layout', None)
+            elif op == 'SET_BALLOON_STYLE': speakers.ready_for_a_tail(s, initial, b)
             x.mutate(s, {'operation': op, 'balloon_id': bid, 'dialogue_hash': h, **extra(ch[key])}, 'HUMAN_UI'); r[key] = ch[key]  # the engine's own checks; who asked is recorded by the caller
         for comp in ch.get('lock', []): b['locks'][comp] = True; r.setdefault('locked', []).append(comp)
+        x.fit_balloon(s, b, round(b['width_micropt'] / 1e6, 5))  # a balloon the change no longer fits is found here, by name
+    for bid in ids:
+        try: one(bid)
+        except x.E.wrap_search.CompactSearchLimit: raise ValueError(f'REFLOW_TIME_LIMIT: {bid}: working out its lines took too long, so nothing was changed. A line of 10 to 18 words with emphasis, or in another font or size, takes that long in a normal balloon: make that balloon compact first (Make compact), or leave it out of this change.') from None
+        except (ValueError, TypeError, ArithmeticError, LookupError, StopIteration) as ex:
+            why = str(ex) or type(ex).__name__
+            if bid in why: raise ValueError(why) from None
+            code, sep, rest = why.partition(':'); raise ValueError(f'{code}: {bid}' + (':' + rest if sep else ' stops this change; nothing was changed')) from None
     return {'operation': 'BATCH_EDIT', 'balloons': ids, 'changes': ch, 'per_balloon': report}
 
 

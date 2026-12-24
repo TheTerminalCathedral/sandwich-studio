@@ -333,8 +333,10 @@ def reload_workspace():
 
 
 def ask_human(what, *facts):
-    """The HUMAN answers in a window on the desktop. Never called while a lock is held."""
-    native.confirm([what + '?', '', *[native.plain(f, 260) for f in facts], '', f'Project: {native.plain(W.studio["display_name"])} ({W.config["project_id"]})', f'Studio: http://127.0.0.1:{PORT}/'])
+    """The HUMAN answers in a window on the desktop. Never called while a lock is held. What the HUMAN typed is shown whole
+    (its limit is 500 characters); a longer fact is shortened, and says so."""
+    whole = lambda f: native.plain(f, 520) if len(str(f)) <= 520 else native.plain(f, 480) + '… (shortened here; the Studio shows it whole)'
+    native.confirm([what + '?', '', *[whole(f) for f in facts], '', f'Project: {native.plain(W.studio["display_name"])} ({W.config["project_id"]})', f'Studio: http://127.0.0.1:{PORT}/'])
 
 
 PAGE_QUESTIONS = {'APPROVE_PAGE_VERSION': 'Approve this exact page version as SELECTED', 'WITHDRAW_PAGE_APPROVAL': 'Withdraw the active SELECTED approval', 'APPOINT_FINAL_PAGE': 'Record FINAL for this exact SELECTED page'}
@@ -362,6 +364,9 @@ def entered(final, body, ticked=None, checks=None):
 
 
 def decision_facts(f):
+    if 'change_sha256' in f:  # a dialogue revision: every change, as the Inbox says it
+        from . import dialogue_revisions as dr_mod
+        return [f"page: {f['page']}", *dr_mod.window_lines(f), *([f"note: {f['note']}"] if f.get('note') else [])]
     if 'ruling' in f and 'entity' in f: return [f"reference: {native.plain(f['name'], 80)} ({f['kind'].lower()}), {f['role'] or 'no role'}", f"file: {native.plain(f['path'], 120)}", f"ruling: {f['ruling']}", *([f"reason: {native.plain(f['note'], 200)}"] if f['note'] else [])]
     if 'changes' in f:  # a numbering: what moves, as the window can show it
         ch = ', '.join(f"{c['page']} {c['from'] or 'new'} to {c['to']}" for c in f['changes'][:12]) + (f" and {len(f['changes']) - 12} more" if len(f['changes']) > 12 else '')
@@ -827,10 +832,11 @@ class Handler(BaseHTTPRequestHandler):
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
                 from . import dialogue_revisions as dr_mod
                 if self.path.endswith('preview'):
-                    with LOCK: return self.json(dr_mod.preview(W, body.get('page'), body.get('ops'), actor='HUMAN', note=body.get('note')))
+                    with LOCK: return self.json(dr_mod.preview(W, body.get('page'), body.get('ops'), actor='HUMAN', note=body.get('note'), tails=body.get('tails') or None))
+                if not isinstance(body.get('change_sha256'), str): raise ValueError('PREVIEW_FIRST: look at what the revision changes before you apply it')
                 with EDITOR_LOCK:
                     require_no_editor()
-                    with LOCK: return self.json(dr_mod.apply(W, body.get('page'), body.get('ops'), actor='HUMAN', note=body.get('note')))
+                    with LOCK: return self.json(dr_mod.apply(W, body.get('page'), body.get('ops'), actor='HUMAN', note=body.get('note'), tails=body.get('tails') or None, shown=body['change_sha256']))
             if self.path == '/human/close-lettering': stop_editor(); return self.json(editor_status())
             if self.path == '/human/page-review':
                 if PROV and not PROV.info()['decisions_writable']: raise ValueError('DECISIONS_READ_ONLY_FOR_THIS_PROJECT: this project records its decisions itself')
@@ -907,13 +913,18 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: return self.json(creator.propose_script_from_page(W, A, body.get('page'), body.get('document'), label=body.get('label') or None, source_version=body.get('source_version') or 'CURRENT', actor='HUMAN'))
             if self.path == '/human/decision':  # the HUMAN answers what an agent asked
                 if 'actor' in body: raise ValueError('HUMAN_BROWSER_CHANNEL_REQUIRED')
-                with LOCK: r = decisions_mod.Decisions(W, A).check(body)
+                body.pop('dialogue_shown', None)  # set here only, from what the window shows
+                with LOCK:
+                    r = decisions_mod.Decisions(W, A).check(body); shown = r['facts']
+                    if r['kind'] == 'DIALOGUE_REVISION' and body['answer'] == 'CONFIRM':  # made again now, with the places the HUMAN chose: the window asks exactly this
+                        from . import dialogue_revisions as dr_mod
+                        now = dr_mod.confirmation(W, shown, body.get('tails') or None); shown = dict(shown, **{k: now[k] for k in ('summary', 'lines', 'chosen', 'change_sha256')}); body['dialogue_shown'] = now['change_sha256']
                 if body['answer'] == 'REQUEST_CHANGES':
                     rs = body.get('revision_scope') or {}
                     scope_line = f"Revision scope: {rs['kind']}" + (f" ({', '.join(rs.get('panels') or [])})" if rs.get('panels') else '') if rs.get('kind') else None
                     ask_human(f'Request changes on work order {r["facts"]["id"]}', *decision_facts(r['facts']), *([scope_line] if scope_line else []), *([f'Preserve: {body["preserve"]}'] if body.get('preserve') else []), *([f'Change: {body["change"]}'] if body.get('change') else []), 'This preserves the submitted result in history and records your feedback. It does not approve the result or authorize a follow-up work order.', f'Request: {r["id"]}')
                 else:
-                    ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(r['facts']), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
+                    ask_human(sentence(('' if body['answer'] == 'CONFIRM' else 'Decline the request to ') + r['question']), *decision_facts(shown), *(entered(r['kind'] == 'PAGE_FINAL', body, body.get('acknowledge_findings'), A.version(r['facts']['page'], r['facts']['version_id'])[0]['checks'] if r['kind'] == 'PAGE_SELECT' else None) if body['answer'] == 'CONFIRM' else []), *([f'Reason: {body["reason"]}'] if body.get('reason') else []), f'Request: {r["id"]}')
                 def unlock_lettering(f, rid): require_no_editor(); return artwork_mod.unlock_component(W, f, rid)
                 unlock_lettering.require_no_editor = require_no_editor
                 with EDITOR_LOCK, LOCK: return self.json(json.loads(json.dumps(decisions_mod.Decisions(W, A).answer(body, unlock_lettering), default=str)))
@@ -997,7 +1008,7 @@ def main(argv=None):
         if not START['window']: print('sandwich-studio: cannot start: ' + text, file=sys.stderr)
         return 2
     try:
-        W = ws.Workspace(a.project); A = approvals_mod.Approvals(W); PROV = providers.load(a.provider, W.root) if a.provider else None; PORT = a.port; EDITOR_PORT = a.editor_port or a.port + 1; NODE = a.node
+        W = ws.Workspace(a.project); A = approvals_mod.Approvals(W); PROV = providers.load(a.provider, W.root) if a.provider else None; PORT = a.port; EDITOR_PORT = a.editor_port or a.port + 1; NODE = a.node; from . import dialogue_revisions; dialogue_revisions.NODE = NODE
         if PORT == EDITOR_PORT: raise ValueError('EDITOR_PORT_MUST_DIFFER')
     except Exception as ex: return cannot(problems.explain(ex, a.project, startup=True))
     try: httpd = ExclusiveHTTPServer(('127.0.0.1', PORT), Handler)

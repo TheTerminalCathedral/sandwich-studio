@@ -281,6 +281,52 @@ def parse_scene_script(root, document, version_id=None):
     }
 
 
+def _written(words):
+    """The words of a script line as they can stand on the page: as written, or without the script's own marks (bold and
+    italic signs, a direction in brackets, quotation marks around all of it)."""
+    from . import documents as dm
+    raw = dm.normalise(words); bare = dm.normalise(re.sub(r'\*+|(?<!\w)_+|_+(?!\w)', '', raw)); out = [raw, bare, dm.normalise(re.sub(r'\([^()]*\)', ' ', bare))]
+    return out + [t[1:-1].strip() for t in out if len(t) > 2 and (t[0], t[-1]) in {('"', '"'), ("'", "'"), ('\u201c', '\u201d'), ('\u201e', '\u201c'), ('\u201d', '\u201d'), ('\u2018', '\u2019'), ('\u00ab', '\u00bb'), ('\u00bb', '\u00ab')}]
+
+
+def _read_as(row):
+    """How a script line can be read: [(its speaker, '-' for a caption, or None where the script leaves that open; its words)]."""
+    name = lambda t: '-' if re.sub(r'[\s#]*\d+$', '', t).upper() in CAPTION_SPEAKERS else t
+    if 'UNPARSED_LINE' not in row['reasons']:
+        return [(name(p.strip()), row['text']) for p in (re.split(r'/|\?|\s+or\s+', row['speaker'], flags=re.I) if 'AMBIGUOUS_SPEAKER' in row['reasons'] else [row['speaker'] or '-']) if p.strip()]
+    out = [(None, row['text'])]; m = re.match(r'([^:]{1,80}?)\s*:\s*(.+)$', row['text'])
+    if m: out.append((name(' '.join(re.sub(r'\([^()]*\)|\[[^\[\]]*\]|[*_#\u2022]+|^\s*[-\u2013]\s', ' ', m.group(1)).split())), re.sub(r'^[*_]+\s*', '', m.group(2))))  # MARA (off): words
+    return out
+
+
+def not_in_script(root, document, version_id, lines):
+    """The lines that are not lines of this version of the script: its words, said by whom the script says. A script line counts
+    once for each time it is there. One script line may be several balloons in a row, or be wrapped over a few lines."""
+    from sandwich_lettering import speakers
+    from . import documents as dm
+    rows = list(parse_scene_script(root, document, version_id)['entries']); lines = sorted(lines, key=lambda x: (x['panel'], x.get('reading_order', 0))); out = []; i = 0
+    cast = {speakers.key(n) for r in rows for n, _ in _read_as(r) if n and n != '-'}
+    def says(name, who):
+        """The same name; or a longer or shorter form of it (MARA in the script, Mara Voss on the page), unless that is another speaker of the script."""
+        if name is None or '-' in (name, who): return name is None or name == who
+        a, b = speakers.key(name), speakers.key(who); return a == b or b not in cast and (set(a.split()) <= set(b.split()) or set(b.split()) <= set(a.split()))
+    def find(x):
+        want = dm.normalise(x['text']); who = x['speaker'].strip() or '-'
+        for j in range(len(rows)):
+            for name, words in _read_as(rows[j]):
+                if not words or not says(name, who): continue
+                k = j
+                while want not in _written(words) and min(map(len, _written(words))) < len(want) and k - j < 6 and k + 1 < len(rows) and 'UNPARSED_LINE' in rows[k + 1]['reasons'] and rows[k + 1]['line'] == rows[k]['line'] + 1: k += 1; words += ' ' + rows[k]['text']
+                if want in _written(words): return j, k + 1
+        return None
+    while i < len(lines):
+        for n in range(1, 5):
+            part = lines[i:i + n]; hit = find(dict(part[0], text=' '.join(x['text'] for x in part))) if len(part) == n and len({x['speaker'] for x in part}) == 1 else None
+            if hit: del rows[hit[0]:hit[1]]; i += n; break
+        else: out.append({k: lines[i][k] for k in ('entry_id', 'panel', 'speaker', 'text')}); i += 1
+    return out
+
+
 def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialogue=None, from_plan=False, assign=None, python=None, work_order=None, script_document=None, script_entries=None, script_sha256=None):
     w = open_project(root); need(ws.PAGE_ID.match(page_id or '') is not None, 'PAGE_ID_INVALID'); need(page_id not in w.config['pages'], 'PAGE_EXISTS: never overwritten')
     need(isinstance(title, str) and title.strip() and len(title) <= 120, 'PAGE_TITLE_INVALID')
@@ -385,6 +431,8 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
             panel = f"P{row['panel']}"
             need(panel in boxes, f'SCRIPT_PANEL_NOT_IN_PAGE: {panel}')
             per_panel.setdefault(panel, []).append((n, {'id': f'S{n}', 'speaker': row['speaker'], 'text': row['text'], 'from_script': True}))
+        foreign = not_in_script(root, script_document, source_doc_prov['version_id'], [{'entry_id': f"{page_id}_P{r['panel']}_B{n}", 'panel': r['panel'], 'speaker': r['speaker'], 'text': r['text']} for n, r in enumerate(parsed_script_rows, 1)])
+        strange = {x['entry_id'] for x in foreign}; source_doc_prov['entries_not_in_script'] = [x['entry_id'] for x in foreign]
     else:
         for n, did in enumerate(ids, 1):
             d = idx[did]; panel = amap.get(did, 'P1'); per_panel.setdefault(panel, []).append((n, d))
@@ -403,7 +451,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
                 tgt_id = f'{panel}_{sp_key}_TARGET' if sp_key else None
                 bstyle = 'CAPTION' if not who else 'NORMAL'
                 entries.append({'entry_id': bid, 'panel': int(panel[1:]), 'reading_order': n, 'speaker': who, 'text': d['text']})
-                src_entries.append({'entry_id': bid, 'script_document': script_document, 'speaker': who, 'text': d['text']})
+                src_entries.append({'entry_id': bid, **({} if bid in strange else {'script_document': script_document}), 'speaker': who, 'text': d['text']})
             else:
                 who = chars[d['speaker']]['name']; tgt_id = f'{panel}_{d["speaker"]}_TARGET'.replace('-', '_'); bstyle = 'NORMAL'
                 entries.append({'entry_id': bid, 'panel': int(panel[1:]), 'reading_order': n, 'speaker': who, 'text': d['text']})
@@ -411,7 +459,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
             balloons.append({'id': bid, 'panel': panel, 'speaker': who, 'text': d['text'], 'order': n, 'target_id': tgt_id,
                              'origin_micropt': [round(x * 1e6), round(min(y, max(8.0, ph - 40)) * 1e6)], 'width_micropt': round(width * 1e6), 'tail_tip_micropt': None, 'body_scale_ppm': 1000000,
                              'locks': {'position': False, 'width': False, 'tail_tip': False, 'tail_attachment': False, 'body_scale': False}, 'protected_properties': [],
-                             'provenance': {'position': 'DEFAULT_PLACEMENT', 'width': 'DEFAULT_PLACEMENT', 'tail_tip': 'AUTO', 'dialogue': 'SCENE_SCRIPT' if d.get('from_script') else 'STORY_SOURCE', 'auto_eligible': True},
+                             'provenance': {'position': 'DEFAULT_PLACEMENT', 'width': 'DEFAULT_PLACEMENT', 'tail_tip': 'AUTO', 'dialogue': 'STORY_SOURCE' if not d.get('from_script') else 'NOT_IN_SCRIPT' if bid in strange else 'SCENE_SCRIPT', 'auto_eligible': True},
                              'expressive': {'balloon_style': bstyle, 'spans': [], 'text_sha256': sha(d['text'].encode())}})
     page = w.root / 'pages' / page_id
     try:
@@ -425,7 +473,7 @@ def add_page(root, page_id, title, art=None, art_asset=None, panels=None, dialog
         out = _write_page(w, page, page_id, title, cur, ids, idx, a, reg, regions, balloons, entries, src_entries, font, style, corpus, python, source_document=source_doc_prov)
         try: hints = unplaced_text(w, page_id, plan)
         except Exception: hints = []  # a hint never turns a page that was made into an error
-        return dict(out, dialogue_placed=[{'balloon': b['id'], 'panel': b['panel'], 'speaker': b['speaker'], 'text': b['text'][:80]} for b in balloons],
+        return dict(out, **({'not_in_script': foreign} if parsed_script_rows is not None else {}), dialogue_placed=[{'balloon': b['id'], 'panel': b['panel'], 'speaker': b['speaker'], 'text': b['text'][:80]} for b in balloons],
                     not_placed={'found': hints, 'note': ('Only spoken dialogue from the story becomes balloons. These lines describe text that is not placed '
                                 'on the page (a caption, narration, sound effect or sign): add it in the artwork, or as a balloon in the lettering editor.') if hints else
                                 'Only spoken dialogue from the story becomes balloons. Nothing in the page plan or the page direction suggests a caption or other text for this page.'})

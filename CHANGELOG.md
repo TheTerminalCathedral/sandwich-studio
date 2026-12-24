@@ -1,11 +1,50 @@
 # Changelog and status
 
-Sandwich Studio **`0.9.0-beta.1`** is currently an unfrozen release candidate (not yet published). **`0.8.0-beta.1`** is the
-latest published public GitHub pre-release; `0.7.0-beta.1`, `0.6.0-beta.3`, `0.6.0-beta.2`, `0.6.0-beta.1`, `0.5.0-beta.3`,
+Sandwich Studio **`0.9.1-beta.1`** is the latest public GitHub pre-release; `0.9.0-beta.1`, `0.8.0-beta.1`, `0.7.0-beta.1`, `0.6.0-beta.3`, `0.6.0-beta.2`, `0.6.0-beta.1`, `0.5.0-beta.3`,
 `0.5.0-beta.2` and `0.5.0-beta.1` before it. Earlier versions (`0.4.0-beta.1` and prior) were private beta candidates/pre-releases
 kept for historical provenance.
 
-## 0.9.0-beta.1 — Assistant-Agnostic Studio, Google Antigravity Compatibility & Production Workflows (release candidate)
+## 0.9.1-beta.1 — Safe dialogue editing (public pre-release)
+
+Fixes for editing the dialogue of a page that is already lettered, found in a review of 0.9.0-beta.1. Anyone who revises
+dialogue should use this version instead of 0.9.0-beta.1. The comic format is unchanged, and font qualifications that were
+renewed for 0.9.0-beta.1 stay valid.
+
+**Validated with simulated people, simulated assistants and synthetic comics only.** Real creator use of this version is not
+yet verified.
+
+- **A dialogue revision changes what it says and nothing else.** Sizes, fonts, bold and italic, connected balloons, layers and
+  chosen widths stay, on every balloon. In the edited balloon, emphasis stays on the words that are still there. Whatever
+  cannot be kept is listed before you confirm. Connected balloons no longer stop an unrelated edit.
+- **You see every change before you confirm it:** text, speaker, panel, reading order, additions, removals and tails, in
+  Pages, in the Inbox and in the window on the desktop.
+- **What is applied is what you were shown** (security fix). Confirming a dialogue revision is refused when it no longer comes
+  to exactly that.
+- **Tails.** A tail points at the speaker's own place when that is certain. Otherwise the Studio does not guess: you choose the
+  place, a new place, or a caption without a tail. A tail that already points at somebody else is shown.
+- **Errors that were on the page before**, and do not get worse, are shown and no longer stop a revision. New ones do. Line
+  breaks chosen for the old words are computed again.
+- **Captions** can be reset and given another style, alone or with other balloons. When a caption cannot get a tail, the
+  message says why. A change to several balloons that is refused names the balloon that stopped it.
+- **Script and story status** compare the dialogue the page has now, not the dialogue it was made with. A page made from a scene
+  script also opens in a comic that has an appointed story.
+- **Lines that are not in the script** are allowed on a page made from a scene script, marked as such, and no longer recorded as
+  coming from the script.
+- **Your change request reaches the follow-up work order whole;** it was cut at 500 characters.
+- **Guides.** `studio/UPGRADE.md` says what 0.8.0-beta.1 does with captions, dialogue revisions, alternate pages and dependent
+  requests. `studio/docs/LETTERING-EDITING.md` describes the reset widths, captions and dialogue editing.
+
+**Known limits.**
+
+- The lettering core is slow with lines of 10 to 18 words with emphasis, or in a font or size that is not the default: each
+  word more doubles the time, and a page with a line of 14 such words takes about half a minute to open. When a dialogue
+  revision gives such a line new words, up to 12 words keep the balloon if they fit its width; otherwise the line gets a
+  compact balloon, and the preview says so. The width of such a balloon may not be changeable in the editor. With 15 words
+  or more the time limit can stop a dialogue revision of that page.
+- As in 0.9.0-beta.1, a script line with two spaces in a row inside it gives a page whose lettering cannot be opened. Use
+  single spaces in the script; for a page that was already made, correct the script and make the page under another page ID.
+
+## 0.9.0-beta.1 — Assistant-Agnostic Studio, Google Antigravity Compatibility & Production Workflows (public pre-release)
 
 Assistant-agnostic workflows with first-class Google Antigravity support (alongside existing OpenAI Codex compatibility),
 opt-in local decision wakeup, tail-free caption boxes, page-scoped dialogue editing, combined revision/source review,

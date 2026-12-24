@@ -35,6 +35,8 @@ NODE = None
 
 
 def scene_for(s):
+    for b in s['balloons']:  # the engine looks a tail's place up by its id: name the balloon that has none
+        if (b.get('expressive') or {}).get('balloon_style') != 'CAPTION' and all(r['id'] != b.get('target_id') for r in s['regions']): raise ValueError(f"BALLOON_HAS_NO_PLACE_TO_POINT_AT: {b['id']}: a balloon with a tail needs the place of its speaker. Set its speaker with Edit dialogue in Pages, or make it a caption.")
     e.validate_state(s); e.xp.validate(s); panel_borders.layer(s, e.ROOT); dialogue_extensions.successor(s, e.ROOT); key = e.digest(s)  # Phase 3D: as the original scene_for
     if key not in SCENE_CACHE:
         if len(SCENE_CACHE) >= 8: SCENE_CACHE.pop(next(iter(SCENE_CACHE)))
@@ -112,7 +114,7 @@ GEOMETRY = ('MOVE', 'RESIZE', 'BODY_SCALE', 'TAIL_TIP', 'TAIL_ATTACHMENT')  # Ph
 EXPRESSIVE = {'SET_TEXT_STYLE', 'SET_BALLOON_STYLE', 'SET_FONT_SIZE', 'SET_FONT_FAMILY'}
 EDITING = {'RESET_BALLOON_DEFAULTS', 'BATCH_EDIT', 'AUTO_PLACE', 'APPLY_REFLOW'}  # WP05 P1: editing.py
 EDITING_READS = {'PREVIEW_BATCH_EDIT', 'REFLOW_OPTIONS'}
-from . import native
+from . import native, speakers
 AGENT_TOKEN = os.environ.pop('SANDWICH_EDITOR_AGENT_TOKEN', None)  # given by the Studio that started this editor
 STUDIO_URL = os.environ.pop('SANDWICH_STUDIO_URL', '')
 READ_ONLY = ('GET_STATE', 'EXPORT', 'PREVIEW_COMPACT_BALLOON', 'PREVIEW_BATCH_EDIT', 'REFLOW_OPTIONS')
@@ -201,7 +203,7 @@ def bounded_command(q, origin='AGENT'):
             if q.get('base_hash') != h['hash'] or q.get('revision') != h['revision']: raise ValueError('STATE_CONFLICT_STALE_WRITE')
         from . import editing
         if q['operation'] == 'REFLOW_OPTIONS': return editing.reflow_options(e, e.xp, s, editing.balloon(s, q.get('balloon_id')))
-        before = scene_for(s); t = copy.deepcopy(s); prov = editing.batch(t, q, e.xp); after = scene_for(t)
+        before = scene_for(s); t = copy.deepcopy(s); prov = editing.batch(t, q, e.xp, e.read(H / 'INITIAL_STATE.json')); after = scene_for(t)
         return {'status': 'PREVIEW', 'balloons': prov['balloons'], 'changes': prov['per_balloon'], 'findings': editing.findings_diff(before, after),
                 'note': 'Nothing was saved. Applying it makes one new revision that one Undo takes back.'}
     with LOCK:
@@ -233,6 +235,7 @@ def bounded_command(q, origin='AGENT'):
             if op in EXPRESSIVE:
                 if op == 'SET_BALLOON_STYLE' and q.get('style') != 'JAGGED': next(b for b in s['balloons'] if b['id'] == q['balloon_id']).pop('compact_envelope', None)
                 if op == 'SET_BALLOON_STYLE' and q.get('style') == 'CAPTION': next(b for b in s['balloons'] if b['id'] == q['balloon_id']).pop('compact_layout', None)
+                elif op == 'SET_BALLOON_STYLE': speakers.ready_for_a_tail(s, e.read(H / 'INITIAL_STATE.json'), next(b for b in s['balloons'] if b['id'] == q['balloon_id']))
                 provenance = e.xp.mutate(s, q, 'HUMAN_UI')  # the engine's own gate; who really asked is recorded below
             else:
                 provenance = e.bubble_features.mutate(s, q, scene_for(s), e, 'HUMAN_UI')
@@ -264,9 +267,9 @@ def bounded_command(q, origin='AGENT'):
             if not allowed: raise ValueError('HUMAN_UI_AUTHORITY_REQUIRED')
             from . import editing
             if op == 'RESET_BALLOON_DEFAULTS':
-                b = editing.balloon(s, q.get('balloon_id')); done, kept = editing.reset(s, b, e.xp); provenance = {'operation': op, 'balloon': b['id'], 'reset': done, 'kept_by_lock': kept}
+                b = editing.balloon(s, q.get('balloon_id')); done, kept = editing.reset(s, b, e.xp, e.read(H / 'INITIAL_STATE.json')); provenance = {'operation': op, 'balloon': b['id'], 'reset': done, 'kept_by_lock': kept}
                 if origin == 'HUMAN_UI': b['protected_properties'] = sorted(set(b.get('protected_properties', []) + [p for p in ('width', 'body_scale', 'tail_tip', 'tail_attachment') if p not in kept]))  # the HUMAN chose these defaults
-            elif op == 'BATCH_EDIT': provenance = editing.batch(s, q, e.xp)
+            elif op == 'BATCH_EDIT': provenance = editing.batch(s, q, e.xp, e.read(H / 'INITIAL_STATE.json'))
             elif op == 'AUTO_PLACE':
                 only = q.get('balloon_ids')
                 if only is not None and not (isinstance(only, list) and all(isinstance(i, str) for i in only) and len(only) <= editing.MAX_BATCH): raise ValueError('BATCH_BALLOONS_INVALID')

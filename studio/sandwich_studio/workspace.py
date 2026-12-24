@@ -111,9 +111,9 @@ class Workspace:
         from . import story as st_mod
         out = []
         for pid in self.page_ids():
-            try: b = read_json(self.within(self.page_dir(pid) / 'DIALOGUE_BINDING.json', 'dialogue binding')).get('story_source'); after = st_mod.page_currentness(b, manifest) if b else None
+            try: b = read_json(self.within(self.page_dir(pid) / 'DIALOGUE_BINDING.json', 'dialogue binding')); after = st_mod.page_currentness(b.get('story_source'), manifest, b['entries'], self.dialogue(pid)[0]) if b.get('story_source') else None
             except (ValueError, OSError, KeyError, TypeError, AttributeError): after = 'UNKNOWN_PAGE_NOT_READABLE'
-            if after: out.append({'page': pid, 'currentness_after': after})
+            if after and after != 'NOT_FROM_STORY': out.append({'page': pid, 'currentness_after': after})
         return out
 
     def story_file(self, version_id, rel):
@@ -191,6 +191,13 @@ class Workspace:
         need(is_hash(h), 'REVISION_HASH_INVALID'); p = self.within(d / 'draft' / 'snapshots' / f'{h}.json', 'snapshot'); need(p.is_file(), 'REVISION_NOT_FOUND')
         s = read_json(p); need(digest(s) == h, 'REVISION_SNAPSHOT_CORRUPT'); return s
 
+    def dialogue(self, page_id):
+        """(the lines the page's draft holds now, the lines it was made with). DIALOGUE_BINDING.json
+        keeps what the page was made with and is never rewritten."""
+        d = self.page_dir(page_id); line = lambda s: [{'entry_id': b['id'], 'panel': int(b['panel'][1:]), 'reading_order': b['order'], 'speaker': b['speaker'], 'text': b['text']} for b in s['balloons']]
+        first = line(read_json(self.within(d / 'INITIAL_STATE.json', 'initial state'))); hp = self.within(d / 'draft' / 'head.json', 'head')
+        now = line(self._snapshot(d, read_json(hp)['hash'])) if hp.is_file() else first; return now, first
+
     def page(self, page_id):
         """One page. A preview that is being moved into place at this moment is looked at again, not called damaged."""
         d = self.page_dir(page_id) / 'exports'
@@ -230,21 +237,30 @@ class Workspace:
         saved = sorted((self.saved_revision(page_id, h, brief=True) for h in whole), key=lambda r: r['head_revision'] if type(r.get('head_revision')) is int else -1)
         incomplete = [{'state_hash': h, 'problem': 'INCOMPLETE_PREVIEW: an interrupted save left only part of this preview. It does not count. Your draft is safe; save a preview again if you need this one.'} for h in found if h not in whole]
         art = self.path(src['path'], 'page artwork')
-        b = read_json(self.within(d / 'DIALOGUE_BINDING.json', 'dialogue binding')).get('story_source')
+        bound = read_json(self.within(d / 'DIALOGUE_BINDING.json', 'dialogue binding')); b = bound.get('story_source')
         story_state = 'NOT_FROM_STORY'
         if b:
             from . import story as st_mod
             cur = st_mod.Store(self.root).current() if (self.root / 'sources/story/proposals').is_dir() else None
-            story_state = st_mod.page_currentness(b, cur['version']['manifest'] if cur else None)
+            story_state = st_mod.page_currentness(b, cur['version']['manifest'] if cur else None, bound['entries'], self.dialogue(page_id)[0])
         return {'id': page_id, 'title': rec['title'], 'order': rec['order'], 'masters': rec.get('masters', []), 'story_beat': rec.get('story_beat'),
                 'artwork': {'path': src['path'], 'sha256': src['sha256'], 'current': art.is_file() and sha(art) == src['sha256'], 'replaced': src != initial['registration']['source'],
                             'initial': initial['registration']['source']},
                 'lettering': {'state': 'NOT_STARTED' if head is None else 'WORKING', 'head': head, 'revisions': revisions, 'balloons': len(initial['balloons'])},
-                'saved_revisions': saved, 'incomplete_previews': incomplete, 'unfinished_saves': export_store.unfinished(d / 'exports'), 'review_state': 'WORKING', 'story_source': {'state': story_state, 'version_id': (b or {}).get('version_id')}, 'script': self._script(page_id)}
+                'saved_revisions': saved, 'incomplete_previews': incomplete, 'unfinished_saves': export_store.unfinished(d / 'exports'), 'review_state': 'WORKING', 'story_source': {'state': story_state, 'version_id': (b or {}).get('version_id')}, 'script': self._script(page_id),
+                'script_source': self._script_source(page_id, bound.get('source_document'))}
 
     def _script(self, page_id):
         from . import documents
         return documents.page_state(self.root, page_id) if (self.page_dir(page_id) / 'SCRIPT_LINK.json').is_file() else {'state': 'NOT_LINKED'}
+
+    def _script_source(self, page_id, src):
+        """For a page made from a scene script: which of its lines, as they are now, are not lines of that script version."""
+        if not src: return None
+        from . import authoring
+        out = {k: src.get(k) for k in ('document', 'version_id', 'label')}
+        try: return dict(out, not_in_script=authoring.not_in_script(self.root, src['document'], src['version_id'], self.dialogue(page_id)[0]))
+        except (ValueError, OSError, KeyError, TypeError, AttributeError) as ex: return dict(out, not_in_script=None, problem=said(ex)[:200])
 
     def history(self, page_id):
         self.within(self.page_dir(page_id) / 'draft' / 'history.jsonl', 'history')
@@ -320,6 +336,6 @@ class Workspace:
                 rec = self.config['pages'][p]; pages.append({'id': p, 'title': rec['title'], 'order': rec['order'], 'artwork': {'path': None, 'sha256': None, 'current': False, 'replaced': False, 'initial': None}, 'review_state': 'PAGE_NOT_READABLE', 'lettering_state': 'PAGE_NOT_READABLE', 'head_revision': None, 'saved': 0, 'incomplete_previews': 0,
                               'story_source': {'state': 'UNKNOWN', 'version_id': None}, 'problem': said(ex)[:300]}); continue
             pages.append({'id': pg['id'], 'title': pg['title'], 'order': pg['order'], 'artwork': pg['artwork'], 'review_state': pg['review_state'],
-                          'lettering_state': pg['lettering']['state'], 'head_revision': (pg['lettering']['head'] or {}).get('revision'), 'saved': sum(r['verified'] for r in pg['saved_revisions']), 'incomplete_previews': len(pg['incomplete_previews']), 'story_source': pg['story_source'], 'script': pg['script']})
+                          'lettering_state': pg['lettering']['state'], 'head_revision': (pg['lettering']['head'] or {}).get('revision'), 'saved': sum(r['verified'] for r in pg['saved_revisions']), 'incomplete_previews': len(pg['incomplete_previews']), 'story_source': pg['story_source'], 'script': pg['script'], 'script_source': pg['script_source']})
         return {'project_id': self.config['project_id'], 'display_name': self.studio['display_name'], 'config_schema': self.config['schema'], 'studio_schema': self.studio['schema'],
                 'directories': self.studio['directories'], 'pages': pages}

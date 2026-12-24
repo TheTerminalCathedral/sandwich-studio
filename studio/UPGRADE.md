@@ -156,16 +156,6 @@ the new one and changes no lettering, revision, SELECTED or FINAL:
 
 After renewing with a new version, the old version asks for its own renewal if you go back.
 
-### Page dialogue revisions and rollback to 0.8.0-beta.1
-
-Starting in 0.9.0-beta.1, editing dialogue on an existing page writes a page-scoped `DIALOGUE_REVISION/v1` record
-referenced by `panel_dialogue_revision` in the new draft revision (preserving `DIALOGUE_BINDING.json`,
-`INITIAL_STATE.json`, and all earlier draft revisions). Existing 0.5.0-beta.1 through 0.8.0-beta.1 pages without
-`panel_dialogue_revision` load, validate, and render identically. If you roll back to 0.8.0-beta.1 after writing a
-`DIALOGUE_REVISION/v1` on a page, the older 0.8.0-beta.1 lettering core does not recognize `panel_dialogue_revision`
-and refuses to open that draft with `UNSUPPORTED_STATE_FEATURE` (failing closed without silent data loss). Pages
-without `panel_dialogue_revision`, and earlier revisions before the dialogue revision, remain readable.
-
 ## 5. Something went wrong, or you want to go back
 
 - **Before `select`**: nothing has changed. Keep using the old version.
@@ -185,6 +175,31 @@ without `panel_dialogue_revision`, and earlier revisions before the dialogue rev
 
 **What 0.5.0-beta.1 can read after 0.5.0-beta.2.** The project format is the same: 0.5.0-beta.2 adds `feedback check`
 and changes guides, nothing inside a comic. Going back is a program switch only.
+
+**What 0.9.0-beta.1 can read after 0.9.1-beta.1.** The same comic format.
+- **Dialogue revisions.** Pages revised with 0.9.1-beta.1 open in 0.9.0-beta.1 and look the same. Do not revise
+  dialogue there: 0.9.0-beta.1 can lose sizes, emphasis and connections, and can point a tail at the wrong character.
+- **Open requests.** A dialogue revision that was waiting in the Inbox from 0.9.0-beta.1 does not say everything it
+  changes. 0.9.1-beta.1 shows it as changed and does not apply it: decline it, and ask your assistant for a new one.
+- **Font qualification.** Pages renewed with 0.9.0-beta.1 stay renewed in 0.9.1-beta.1, and the other way round.
+
+**What 0.8.0-beta.1 can read after 0.9.0-beta.1 or 0.9.1-beta.1.** Pages that use none of the following open as before.
+Pages with bold or italic text ask for their font qualification again (section 4). Nothing is deleted: everything is
+there again when you go forward.
+- **Captions.** A page with a caption box (a balloon without a tail) does not open: `BALLOON_STYLE_INVALID`. Undo in the
+  editor of the newer version first, or give the balloon another style there. A page that was *made* with a caption,
+  as from a scene script, has no earlier state without it and does not open in 0.8.0-beta.1 at all.
+- **Dialogue revisions.** A page whose current draft holds a dialogue revision does not open: `DIALOGUE_AUTHORITY_CHANGED`.
+  Undo the revision in the newer version before you go back; earlier drafts are kept and open. The script the page was
+  made with (`DIALOGUE_BINDING.json`) is never rewritten.
+- **Alternate pages.** 0.8.0-beta.1 does not know that a page is an alternate of another one. It shows a waiting
+  alternate as a page of the book, also in the reader and in exports, and refuses to insert pages. After an alternate was
+  *promoted* into the book, the reader, the production view, the numbering and exports say `NUMBERING_DAMAGED`; the
+  Studio starts and the pages themselves open. **Do not export a book or change its numbering in 0.8.0-beta.1 while the
+  comic has alternate pages.**
+- **Requests that depend on another one.** 0.8.0-beta.1 does not know the dependency. It lets you confirm such a request
+  although the one before it is open or was declined. Answer or decline these requests before you go back.
+- Withdrawn requests and work orders with requested changes are read as they are.
 
 **What 0.7.0-beta.1 can read after 0.8.0-beta.1.** The same comic format.
 - **Added records.** Exports are written beside the comic in `Sandwich exports`, never inside it. Pages approved

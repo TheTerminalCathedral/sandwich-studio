@@ -83,7 +83,7 @@ class Decisions:
 
     def request(self, rid):
         r = ws.read_json(self.dir(rid) / 'REQUEST.json'); need(r.get('schema') == SCHEMA and r['id'] == rid and r['project_id'] == self.w.config['project_id'], 'DECISION_CORRUPT')
-        need(ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r['request_sha256'], 'DECISION_CORRUPT'); return r
+        need(ws.digest({k: v for k, v in r.items() if k != 'request_sha256'}) == r['request_sha256'], 'DECISION_CORRUPT'); return dict(r, question=KINDS.get(r['kind'], r['question']))  # the Studio's own question, whatever the file says
 
     # ---- what exactly would be decided (recomputed at every look and again at the answer) ----
     def facts(self, kind, args):
@@ -144,10 +144,7 @@ class Decisions:
             return {'id': args['id'], 'operation': s['order']['operation'], 'page': s['order']['scope']['page'], 'order_sha256': s['order']['order_sha256'], 'state': s['state'], 'result_files': (s['result'] or {}).get('files'), **({'available_panels': avail_panels} if avail_panels else {})}
         if kind == 'DIALOGUE_REVISION':
             from . import dialogue_revisions as dr_mod
-            prop = dr_mod.show_proposal(self.w, args.get('page'), args.get('proposal_id'))
-            h = self.w.page(args['page'])['lettering']['head']
-            need(h is not None and h['hash'] == prop['base_head'] and h['revision'] == prop['base_revision'], 'DRAFT_CHANGED_SINCE_PROPOSAL')
-            return {'page': args['page'], 'proposal_id': prop['proposal_id'], 'proposal_sha256': prop['proposal_sha256'], 'base_head': prop['base_head'], 'base_revision': prop['base_revision'], 'diff': prop['diff'], 'note': prop.get('note')}
+            return dr_mod.proposal_facts(self.w, args.get('page'), args.get('proposal_id'))
         d = self.w.page_dir(page); h = ws.read_json(d / 'draft' / 'head.json'); s = self.w._snapshot(d, h['hash']); b = next((b for b in s['balloons'] if b['id'] == args.get('balloon_id')), None)
         need(b is not None, 'BALLOON_NOT_FOUND'); need(b['locks'].get(args.get('component')) is True, 'COMPONENT_IS_NOT_LOCKED')
         return {'page': page, 'balloon_id': b['id'], 'component': args['component'], 'text': b['text'], 'head': h['hash'], 'revision': h['revision']}
@@ -156,6 +153,7 @@ class Decisions:
         """direct: the HUMAN decides it now (see direct()): never folded into an agent's open request, never held back by the limit."""
         need(note is None or (isinstance(note, str) and len(note) <= 500 and note.isprintable()), 'DECISION_NOTE_INVALID: one line, up to 500 characters')
         need(isinstance(args, dict) and all(isinstance(v, str) and len(v) <= 200 for v in args.values()), 'DECISION_ARGUMENTS_INVALID'); f = self.facts(kind, args)
+        if kind == 'DIALOGUE_REVISION': from . import dialogue_revisions as dr_mod; dr_mod.check_proposal(self.w, f)
         dep_sha = None
         if depends_on is not None:
             need(isinstance(depends_on, str) and ID.match(depends_on) is not None, 'DEPENDS_ON_INVALID: give a decision request id')
@@ -421,7 +419,7 @@ class Decisions:
         elif k == 'DIALOGUE_REVISION':
             from . import dialogue_revisions as dr_mod
             if unlock is not None and hasattr(unlock, 'require_no_editor'): unlock.require_no_editor()
-            result = dr_mod.apply_proposal(self.w, f['page'], f['proposal_id'], f['proposal_sha256'], request_id=rid)
+            result = dr_mod.apply_proposal(self.w, f['page'], f['proposal_id'], f['proposal_sha256'], request_id=rid, tails=body.get('tails') or None, shown=body.get('dialogue_shown'))
         elif k == 'PAGE_NUMBERING':
             from . import numbering
             result = numbering.confirm(self.w, f, rid, 'HUMAN_LOCAL_BROWSER_SESSION')

@@ -13,7 +13,7 @@ HUMAN ── browser ──► sandwich_studio (127.0.0.1) ──► the comic's
 | Part | Responsibility |
 |---|---|
 | `sandwich_studio/server.py`, `web/` | the Studio, its HUMAN session, closing in order |
-| `actions.py`, `agent` journal | the 67 operations Codex may ask for; every change is journaled |
+| `actions.py`, `agent` journal | the 144 operations an assistant may ask for; every change is journaled |
 | `connection.py` | the connection code: bound to project id, folder and program version |
 | `decisions.py`, `sandwich_lettering/native.py` | requests to the HUMAN, and the confirmation window |
 | `approvals.py` | review versions, SELECTED, FINAL: immutable, chained events |
